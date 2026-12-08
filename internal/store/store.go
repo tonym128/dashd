@@ -414,6 +414,7 @@ var migrations = []migration{
 	v10RereadUnknownAntigravity,
 	v11RereadAntigravity,
 	v12Planning,
+	v13RereadAntigravityWorkspace,
 }
 
 // execScript turns a multi-statement script into a migration step.
