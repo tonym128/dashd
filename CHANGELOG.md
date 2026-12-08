@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-08
+
+### Fixed
+
+- **Antigravity project attribution:** the workspace is now read from the
+  conversation's `trajectory_metadata_blob` (`file://` URI) instead of being
+  guessed from step payloads, where a file tool's argument made the most-edited
+  file - or even a source file's contents - the session's project. Candidates
+  from the legacy step-payload fallback are validated as clean absolute paths.
+  Headless one-shot conversations with no workspace stay unassigned.
+- **Schema v13:** drops Antigravity scan cursors so every conversation is
+  re-read once and re-sent as a replacement, correcting the project on already
+  stored session and call rows (push clients correct the server's copy).
+
 ## [0.12.0] - 2026-11-28
 
 ### Added
