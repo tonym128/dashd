@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tonym128/dashd/internal/model"
 	_ "modernc.org/sqlite"
@@ -296,14 +297,89 @@ func (p *AntigravityParser) consumeStep(b *sessionBuilder, idx int64, stepType, 
 
 // agyReadWorkspace finds the conversation's working directory.
 //
-// Which submessage holds it depends on which front-end wrote the conversation,
-// so three known paths are tried and the most frequent answer wins. The
-// alternatives are a cache miss, not a correctness question, so a database that
-// has none of them simply reports an unknown workspace.
+// The authoritative answer is the conversation's own metadata: the "main" row of
+// trajectory_metadata_blob carries the workspace as a file:// URI in field 1.1
+// (repeated in field 7), which both the CLI and the IDE write. Only a database
+// without it falls back to looking through step payloads.
+//
+// A conversation with no workspace at all, such as a headless one-shot prompt,
+// reports an empty one rather than a guess.
 func agyReadWorkspace(db *sql.DB) string {
+	if ws := agyMetadataWorkspace(db); ws != "" {
+		return ws
+	}
+	return agyStepWorkspace(db)
+}
+
+// agyMetadataWorkspace reads the workspace URI from trajectory_metadata_blob.
+func agyMetadataWorkspace(db *sql.DB) string {
+	var blob []byte
+	if err := db.QueryRow(
+		`SELECT data FROM trajectory_metadata_blob WHERE id = 'main'`).Scan(&blob); err != nil {
+		// No such table (an older writer) or no row: not an error, just no answer.
+		return ""
+	}
+	for _, path := range [][]int32{{1, 1}, {7}} {
+		if ws := agyWorkspaceFromURI(protoPath(blob, path)); ws != "" {
+			return ws
+		}
+	}
+	return ""
+}
+
+// agyWorkspaceFromURI turns a file:// URI into a clean absolute path, or "" if
+// the value is not one.
+func agyWorkspaceFromURI(raw []byte) string {
+	s := string(raw)
+	if !strings.HasPrefix(s, "file://") {
+		return ""
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "file" {
+		return ""
+	}
+	return cleanWorkspacePath(u.Path)
+}
+
+// cleanWorkspacePath accepts only what looks like a directory path: absolute,
+// one line, printable and of sane length. File contents that happen to start
+// with "/" — a C comment, say — fail every one of these.
+func cleanWorkspacePath(p string) string {
+	if len(p) < 2 || len(p) > 1024 || p[0] != '/' || strings.HasPrefix(p, "//") {
+		return ""
+	}
+	for _, r := range p {
+		if r < 0x20 || r == 0x7f || r == utf8.RuneError {
+			return ""
+		}
+	}
+	return strings.TrimRight(p, "/")
+}
+
+// protoPath follows nested length-delimited fields and returns the last one's
+// bytes, or nil if any step is missing.
+func protoPath(data []byte, path []int32) []byte {
+	raw := data
+	for _, field := range path {
+		f, found := ProtoField(raw, field, 2)
+		if !found {
+			return nil
+		}
+		raw = f.Bytes
+	}
+	return raw
+}
+
+// agyStepWorkspace is the fallback for databases without trajectory metadata.
+//
+// Which step submessage holds the workspace depends on the front-end that wrote
+// the conversation, so the known paths are tried and the most frequent answer
+// wins. Step payload field 140.1.2 is deliberately not among them: it is a file
+// tool's argument, holding the file's path or even its contents, and counting
+// it made the most-edited file — or a source file's text — the "project".
+func agyStepWorkspace(db *sql.DB) string {
 	paths := [][]int32{
 		{28, 2},
-		{140, 1, 2},
 		{19, 12, 1, 42, 11, 1},
 	}
 	counts := map[string]int{}
@@ -319,21 +395,7 @@ func agyReadWorkspace(db *sql.DB) string {
 			continue
 		}
 		for _, path := range paths {
-			raw := blob
-			ok := true
-			for _, field := range path {
-				f, found := ProtoField(raw, field, 2)
-				if !found {
-					ok = false
-					break
-				}
-				raw = f.Bytes
-			}
-			if !ok || len(raw) == 0 {
-				continue
-			}
-			v := string(raw)
-			if len(v) > 0 && v[0] == '/' {
+			if v := cleanWorkspacePath(string(protoPath(blob, path))); v != "" {
 				counts[v]++
 			}
 		}
