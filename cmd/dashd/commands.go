@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/store"
 	"github.com/tonym128/dashd/internal/web"
 )
@@ -129,6 +130,9 @@ type pushStatus struct {
 	LastErrorAt   string `json:"last_error_at,omitempty"`
 	TrackedFiles  int    `json:"tracked_files"`
 	ServerHealthy *bool  `json:"server_healthy,omitempty"`
+	// Limits are the plan-limit windows, when any are configured.
+	Limits     []limits.Status `json:"limits,omitempty"`
+	LimitsNote string          `json:"limits_note,omitempty"`
 }
 
 func runStatus(ctx context.Context, o options, st *store.Store, out io.Writer) error {
@@ -159,6 +163,7 @@ func runStatus(ctx context.Context, o options, st *store.Store, out io.Writer) e
 			s.ServerHealthy = &healthy
 		}
 	}
+	s.Limits, s.LimitsNote = statusLimits(ctx, o, st, s.Remote)
 	if o.jsonOut {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
@@ -184,6 +189,10 @@ func runStatus(ctx context.Context, o options, st *store.Store, out io.Writer) e
 		row("last error", "none")
 	}
 	row("tracked files", strconv.Itoa(s.TrackedFiles))
+	printLimits(out, s.Limits, time.Now())
+	if s.LimitsNote != "" {
+		row("limits", s.LimitsNote)
+	}
 	return nil
 }
 

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Plan-limit tracking:** a `-limits-file` defines subscription accounts and
+  their usage windows (5-hour blocks, fixed weekly periods, rolling windows)
+  with token or list-price dollar limits. dashd derives each window from stored
+  calls, combined across machines, and shows usage, share of the limit, reset
+  time, burn rate and when the current pace reaches the limit. Shown on the
+  Planning view with insights, at `GET /api/limits`, through the `get_limits`
+  MCP tool and in `dashd status`.
+- **`-provider-usage`** (off by default): `push` and `serve-and-scan` read
+  Claude's own limit utilization from Anthropic's usage endpoint with Claude
+  Code's local OAuth token. The token is never refreshed, stored or pushed;
+  only percentages and reset times are sent, in a new `provider_usage` field
+  of the ingest payload.
+- **Schema v14:** `provider_usage` table for those readings.
+
 ## [0.13.0] - 2026-12-08
 
 ### Fixed

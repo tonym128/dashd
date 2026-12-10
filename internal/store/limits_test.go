@@ -1,0 +1,86 @@
+package store
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/tonym128/dashd/internal/limits"
+	"github.com/tonym128/dashd/internal/model"
+)
+
+func limitCall(uid, machine, agent string, at time.Time) model.Call {
+	return model.Call{SessionUID: uid, Agent: agent, Machine: machine, Model: "claude-sonnet-4-5", CallKey: at.String(),
+		Time: at, Day: at.Local().Format("2006-01-02"), InputTokens: 100, OutputTokens: 50, CacheReadTokens: 1000,
+		CacheWriteTokens: 10, CostUSD: 0.5, Priced: true}
+}
+
+func TestLimitStatusesCombineMachines(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "l.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	for _, s := range []struct{ uid, machine, agent string }{
+		{"a", "laptop", "claude"}, {"b", "desk", "claude"}, {"c", "desk", "codex"},
+	} {
+		calls := []model.Call{limitCall(s.uid, s.machine, s.agent, now.Add(-90*time.Minute)), limitCall(s.uid, s.machine, s.agent, now.Add(-30*time.Minute))}
+		if err := st.ReplaceSession(model.SessionWrite{Session: model.Session{UID: s.uid, Agent: s.agent, Machine: s.machine}, Calls: calls}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := limits.Config{Accounts: []limits.Account{{Name: "max", Agents: []string{"claude"}, Provider: limits.ProviderClaude,
+		Windows: []limits.Window{{Name: "5-hour", Kind: limits.KindBlock, Hours: 5, LimitTokens: 10000, ProviderWindow: "five_hour"}}}}}
+
+	// The reading is stored once per machine and replaced, not appended.
+	for _, u := range []float64{10, 33} {
+		if err := st.SaveProviderReadings("laptop", []limits.Reading{{Provider: "claude", Window: "five_hour", Utilization: u,
+			ResetsAt: now.Add(time.Hour), ObservedAt: now.Add(-time.Minute)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.SaveProviderReadings("laptop", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := st.LimitStatuses(context.Background(), cfg, now)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("statuses = %+v %v", got, err)
+	}
+	s := got[0]
+	// Both machines' claude calls, not codex: 4 calls of 1160 tokens.
+	if s.Calls != 4 || s.Tokens != 4*1160 || s.Cost != 2 {
+		t.Fatalf("combined = %d calls %d tokens $%v", s.Calls, s.Tokens, s.Cost)
+	}
+	if s.Provider == nil || s.Provider.Utilization != 33 || s.Provider.Machine != "laptop" || !s.Provider.ResetsAt.Equal(now.Add(time.Hour)) {
+		t.Fatalf("provider = %+v", s.Provider)
+	}
+
+	// One machine only, and cache reads left out.
+	cfg.Accounts[0].Machines = []string{"desk"}
+	cfg.Accounts[0].ExcludeCacheReads = true
+	got, err = st.LimitStatuses(context.Background(), cfg, now)
+	if err != nil || got[0].Calls != 2 || got[0].Tokens != 2*160 || got[0].Provider != nil {
+		t.Fatalf("desk only = %+v %v", got, err)
+	}
+
+	// No accounts: nothing measured.
+	if got, err := st.LimitStatuses(context.Background(), limits.Config{}, now); err != nil || got != nil {
+		t.Fatalf("no accounts = %+v %v", got, err)
+	}
+
+	// Renaming a machine carries its readings.
+	if _, err := st.RenameMachine("laptop", "laptop2"); err != nil {
+		t.Fatal(err)
+	}
+	rs, err := st.ProviderReadings(context.Background(), now.Add(-time.Hour))
+	if err != nil || len(rs) != 1 || rs[0].Machine != "laptop2" {
+		t.Fatalf("after rename = %+v %v", rs, err)
+	}
+	// Old readings are left out.
+	if rs, _ := st.ProviderReadings(context.Background(), now); len(rs) != 0 {
+		t.Fatalf("stale readings returned: %+v", rs)
+	}
+}

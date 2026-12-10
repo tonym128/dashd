@@ -7,7 +7,11 @@
 // it have been rotated away.
 package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/tonym128/dashd/internal/limits"
+)
 
 // Agent identifies which tool wrote a session log. The values match the
 // directory names and agent commands the Python implementation used, so an
@@ -228,6 +232,10 @@ type IngestRequest struct {
 	LastError string `json:"last_error,omitempty"`
 	// Version is the client's dashd version.
 	Version string `json:"version,omitempty"`
+	// ProviderUsage is the latest utilization the client read from a
+	// provider's own usage endpoint, sent only with -provider-usage. It holds
+	// percentages and reset times, never the credential used to read them.
+	ProviderUsage []limits.Reading `json:"provider_usage,omitempty"`
 }
 
 // IngestResponse is what POST /api/ingest answers.

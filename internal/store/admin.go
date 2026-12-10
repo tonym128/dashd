@@ -287,6 +287,7 @@ func (s *Store) RenameMachine(from, to string) (int64, error) {
 			`UPDATE session SET machine = ? WHERE machine = ?`,
 			`UPDATE rate_limit SET machine = ? WHERE machine = ?`,
 			`UPDATE commit_log SET machine = ? WHERE machine = ?`,
+			`UPDATE OR REPLACE provider_usage SET machine = ? WHERE machine = ?`,
 			`UPDATE OR REPLACE budget SET name = ? WHERE scope = 'machine' AND name = ?`,
 		} {
 			if _, err := tx.Exec(q, to, from); err != nil {

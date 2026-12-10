@@ -91,6 +91,11 @@ type remoteSink struct {
 	order    []string
 	orphaned []string
 
+	// usage, when set, reads provider limit utilization; see
+	// sendProviderUsage.
+	usage   usageReader
+	usageAt time.Time
+
 	// git sends commits of the projects seen; see sendCommits.
 	git        bool
 	gitAt      time.Time
@@ -316,6 +321,9 @@ func (r *remoteSink) runPass(ctx context.Context, scanner *scan.Scanner) error {
 	if err == nil {
 		if gerr := r.sendCommits(ctx); gerr != nil {
 			r.log.Warn("could not send commits", "error", gerr)
+		}
+		if uerr := r.sendProviderUsage(ctx); uerr != nil {
+			r.log.Warn("could not send provider usage", "error", uerr)
 		}
 	}
 	if r.instanceChanged {

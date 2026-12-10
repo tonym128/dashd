@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/gitlog"
+	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/model"
 	"github.com/tonym128/dashd/internal/scan"
 	"github.com/tonym128/dashd/internal/source"
@@ -270,6 +271,9 @@ func run(o options, command string, stdout io.Writer) error {
 			withState(st).
 			withRedaction(redact, o.redactTitles)
 		rsink.git = o.git
+		if o.providerUsage {
+			rsink.usage = providerReader(o)
+		}
 		if o.resync {
 			if err := rsink.resetCursors("requested with -resync"); err != nil {
 				return err
@@ -338,6 +342,9 @@ func run(o options, command string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if srv.Limits, err = limits.Load(o.limitsFile); err != nil {
+		return err
+	}
 	srv.IngestEnabled = ingestEnabled(o, command)
 	srv.RepriceFunc = func(rctx context.Context) (int, error) { return st.Reprice(rctx, priceFn) }
 	srv.ScanInfo = scanner.Status
@@ -381,6 +388,15 @@ func run(o options, command string, stdout io.Writer) error {
 		}()
 		if o.git {
 			go runGitCollector(ctx, st, o.machine, log)
+		}
+		if o.providerUsage {
+			go runProviderUsage(ctx, providerReader(o), func(rs []limits.Reading) error {
+				err := st.SaveProviderReadings(o.machine, rs)
+				if err == nil {
+					srv.BumpGeneration()
+				}
+				return err
+			}, log)
 		}
 		// Deferred after the store's Close above, so it runs *before* it on every
 		// exit path, including a listener that failed to bind. The scanner is the
