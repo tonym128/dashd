@@ -157,6 +157,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/line", s.handleLineAPI)
 	mux.HandleFunc("/api/analytics", s.handleAnalyticsAPI)
 	mux.HandleFunc("/api/team", s.handleTeamAPI)
+	mux.HandleFunc("/api/leaderboard", s.handleLeaderboardAPI)
 	mux.HandleFunc("/api/me/sharing", s.handleSharingAPI)
 	mux.HandleFunc("/api/me", s.handleMeAPI)
 	mux.HandleFunc("/api/admin/overview", s.handleAdminOverview)

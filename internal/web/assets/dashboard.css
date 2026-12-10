@@ -1966,3 +1966,20 @@ progress.budget-over::-moz-progress-bar { background: var(--accent-red); }
 .admin-secret input { flex: 1; min-width: 260px; font-family: ui-monospace, monospace; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); }
 .admin-actions { white-space: nowrap; }
 .signed-in-as { font-size: 13px; align-self: center; }
+/* Leaderboard */
+.leaderboard-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.leaderboard-metrics { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.leaderboard-metrics .btn[aria-pressed="true"] { background: var(--accent-blue); border-color: var(--accent-blue); color: #fff; }
+.leaderboard-by-label { color: var(--text-secondary); }
+.leader-rank { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; border-radius: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.leader-rank-1 { background: var(--accent-yellow); color: #fff; }
+.leader-rank-2 { background: var(--text-secondary); color: var(--bg-primary); }
+.leader-rank-3 { background: var(--accent-purple); color: #fff; }
+.leader-move { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+.leader-up { color: var(--accent-green); }
+.leader-down { color: var(--accent-red); }
+.leader-new { color: var(--accent-blue); }
+.leader-bar-cell { min-width: 180px; display: flex; align-items: center; gap: 8px; }
+.leader-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--bg-tertiary); overflow: hidden; }
+.leader-bar span { display: block; height: 100%; background: var(--accent-blue); border-radius: 4px; }
+.leader-value { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }

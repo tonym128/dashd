@@ -406,6 +406,16 @@ The same figures are at `GET /api/analytics`, through the `get_session_analytics
 
 Only counts, names and flags are stored: the subagent type, the number of tool calls a response asked for, and whether a call followed a compaction. No prompt or response text is read into the database. Subagents and compactions are recorded for Claude Code, which writes them to its logs; other agents' calls count as the main agent's. Upgrading re-reads Claude Code's logs still on disk once, to fill these in for past sessions.
 
+## Leaderboard
+
+The Leaderboard view ranks models, agents, projects, repositories, machines or developers by cost, tokens, output tokens, calls or speed (output tokens per second of model time). It follows the page's filters. With a date range such as Last 7 days, each entry shows how many places it moved against the period of the same length just before (▲ 2, ▼ 1, or *new*). The top three get medals, and each row has a bar scaled to the leader.
+
+Ranking by speed counts only entries with at least 30 seconds of timed calls, so one quick call doesn't top the board. Entries with nothing to rank (no cost, say) are left out.
+
+Developers follow the Team view's rule. Those who keep their usage private are folded into one unranked *Private* row, and ranks are counted among the entries the viewer can see, so a gap in the numbering can't give a private developer's place away. Every other dimension still includes private usage.
+
+The same board is at `GET /api/leaderboard?by=model&metric=cost&limit=10&range=7d` and through the `get_leaderboard` MCP tool.
+
 ## Read-only API, SQL queries & MCP
 
 Give LLMs, scripts and external services a `-read-token` (`DASHD_READ_TOKEN` / `-read-token-file`): it grants read-only access to the dashboard, read APIs, `/api/query` and `/mcp`, and refuses `/api/ingest`, `/api/reprice` and `/api/admin/*`.
@@ -422,6 +432,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/stats` | Database totals, machines and per-source scan status |
 | `GET /api/limits` | Plan-limit windows: usage, share of the limit, reset, burn rate, projected limit time, provider reading |
 | `GET /api/line?session=<id>` | The status-line summary: today's, the week's and the month's spend, tokens, speed and top model, a session's cost, the tightest limit window. `fields`, `sep`, `format` and `output=text` render the line |
+| `GET /api/leaderboard?by=&metric=&limit=` | Ranks `model`, `agent`, `project`, `repo`, `machine` or `developer` by `cost`, `tokens`, `output`, `calls` or `tps`, with each entry's rank in the previous period; takes the usual filters |
 | `GET /api/analytics?session=<id>` | Session analytics: main agent vs subagents, tool follow-up costs, efficiency; with `session`, its context pressure and subagent sessions |
 | `GET /api/sessions` | Paginated sessions (`limit`, `offset`, `sort`) |
 | `GET /api/export?kind=calls&format=json` | Streaming CSV/JSON export (`kind=calls\|sessions\|projects\|models\|machines\|daily\|tools\|tags`) |
@@ -442,7 +453,7 @@ dashd query    -remote https://dashd.example.com -read-token-file ~/.config/dash
 
 ### Model Context Protocol (MCP)
 
-`dashd` exposes eight read-only MCP tools (`get_summary`, `list_sessions`, `get_insights`, `get_digest`, `get_limits`, `get_session_analytics`, `get_schema`, `query_sql`) over both **stdio** and **Streamable HTTP** (`POST /mcp`):
+`dashd` exposes ten read-only MCP tools (`get_summary`, `list_sessions`, `get_insights`, `get_digest`, `get_limits`, `get_session_analytics`, `get_team`, `get_leaderboard`, `get_schema`, `query_sql`) over both **stdio** and **Streamable HTTP** (`POST /mcp`):
 
 ```json
 {
@@ -547,7 +558,7 @@ Several people can push to one server. Each person's usage is attributed to them
 - **Privacy:** each developer's usage is **private by default**. It counts toward every total, project and repository figure, but their name and per-person figures appear only to them and to admins. On the Team view, private developers are one unnamed "Private (N developers)" row. A developer opts in with the toggle on the Team view (`POST /api/me/sharing`), or an admin runs `dashd developer share -developer alice` (`unshare` reverses it; `developer list` shows who shares).
   - Filtering by a private developer (`?developer=carol`) is refused with 403 for other viewers.
   - Raw SQL (`/api/query`, `/api/schema`, and the MCP `query_sql` and `get_schema` tools) reaches every row, so it needs an admin token while anyone is private.
-- **Leaderboards:** the Team view, `GET /api/team` and the MCP `get_team` tool list developers and repositories by cost.
+- **Leaderboards:** the Team view, `GET /api/team` and the MCP `get_team` tool list developers and repositories by cost. The [Leaderboard](#leaderboard) view ranks developers by tokens, calls or speed too, with movement since the previous period.
 - **Budgets:** `"scope": "developer"` limits one person's spend. A proxy started with `-developer` attributes its calls.
 
 ## Admin view & single sign-on

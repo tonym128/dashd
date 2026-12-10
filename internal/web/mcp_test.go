@@ -68,7 +68,7 @@ func TestMCPHTTP(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("tools/list: got %d", rec.Code)
 	}
-	for _, name := range []string{"get_summary", "list_sessions", "get_insights", "get_digest", "get_limits", "get_session_analytics", "get_team", "get_schema", "query_sql"} {
+	for _, name := range []string{"get_summary", "list_sessions", "get_insights", "get_digest", "get_limits", "get_session_analytics", "get_team", "get_leaderboard", "get_schema", "query_sql"} {
 		if !strings.Contains(rec.Body.String(), `"`+name+`"`) {
 			t.Errorf("tools/list missing %q", name)
 		}
@@ -88,6 +88,8 @@ func TestMCPHTTP(t *testing.T) {
 		{"get_limits", `{}`, `"windows": []`, false},
 		{"get_session_analytics", `{}`, `"efficiency"`, false},
 		{"get_team", `{}`, `"developers"`, false},
+		{"get_leaderboard", `{"by":"agent","metric":"tokens","range":"30d"}`, `"entries"`, false},
+		{"get_leaderboard", `{"by":"nope"}`, `by must be`, true},
 		{"get_schema", `{}`, `"call"`, false},
 		{"query_sql", `{"sql":"SELECT COUNT(*) AS n FROM call","limit":5}`, `"row_count"`, false},
 		{"query_sql", `{"sql":"DELETE FROM call"}`, `only SELECT`, true},
