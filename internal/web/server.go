@@ -30,7 +30,7 @@ import (
 	"github.com/tonym128/dashd/internal/store"
 )
 
-//go:embed assets/dashboard.css assets/dashboard.js assets/app.js assets/session.js assets/tables.js
+//go:embed assets/dashboard.css assets/dashboard.js assets/app.js assets/session.js assets/tables.js assets/admin.js
 var assets embed.FS
 
 //go:embed templates/*.html
@@ -91,6 +91,9 @@ type Server struct {
 	Version string
 	// TrustProxy uses X-Forwarded-For for rate limiting.
 	TrustProxy bool
+	// Auth describes how sign-in is configured, for the admin view.
+	Auth      AuthSummary
+	startedAt time.Time
 	// PruneFunc, BackupFunc power the admin endpoints. Optional.
 	PruneFunc func(ctx context.Context, before time.Time, opt store.PruneOptions) (int64, error)
 
@@ -123,7 +126,7 @@ func New(st *store.Store, log *slog.Logger) (*Server, error) {
 		log = slog.Default()
 	}
 	return &Server{store: st, log: log, tmpl: tmpl, Generated: time.Now,
-		HealthCacheTTL: healthCacheTTL, IngestEnabled: true,
+		HealthCacheTTL: healthCacheTTL, IngestEnabled: true, startedAt: time.Now(),
 		ingestLimiter: rateLimiter{rate: 20, burst: 100}}, nil
 }
 
@@ -155,6 +158,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/analytics", s.handleAnalyticsAPI)
 	mux.HandleFunc("/api/team", s.handleTeamAPI)
 	mux.HandleFunc("/api/me/sharing", s.handleSharingAPI)
+	mux.HandleFunc("/api/me", s.handleMeAPI)
+	mux.HandleFunc("/api/admin/overview", s.handleAdminOverview)
+	mux.HandleFunc("/api/admin/tokens", s.handleAdminTokens)
+	mux.HandleFunc("/api/admin/developers", s.handleAdminDevelopers)
+	mux.HandleFunc("/api/admin/users", s.handleAdminUsers)
 	mux.HandleFunc("/api/schema", s.handleSchemaAPI)
 	mux.HandleFunc("/api/query", s.handleQueryAPI)
 	mux.HandleFunc("/mcp", s.handleMCP)
@@ -182,7 +190,7 @@ func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 	switch name {
 	case "dashboard.css":
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	case "dashboard.js", "app.js", "session.js", "tables.js":
+	case "dashboard.js", "app.js", "session.js", "tables.js", "admin.js":
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	default:
 		http.NotFound(w, r)
@@ -287,6 +295,12 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	// The payload goes into two inline <script> blocks, so it needs the nonce
 	// from withSecurityHeaders: the CSP permits those blocks and nothing else.
 	data.Nonce = nonceFrom(ctx)
+	// Who is looking decides these, so they are never taken from the cache.
+	data.Team = s.teamEnabled(ctx)
+	data.Admin = adminAllowed(r)
+	me := s.me(r)
+	data.SignedInAs = me.Email
+	data.AuthEnabled = s.AuthEnabled || me.Method != "open"
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.tmpl.ExecuteTemplate(w, "index.html", data); err != nil {
@@ -306,9 +320,12 @@ func (s *Server) errorPage(w http.ResponseWriter, code int, title string, err er
 type pageData struct {
 	// Team shows the Team view: some usage is attributed to a developer, or
 	// the viewer's token names one.
-	Team      bool
-	Generated string
-	StatCards []statCard
+	Team bool
+	// Admin shows the Admin view; SignedInAs names a single sign-on user.
+	Admin      bool
+	SignedInAs string
+	Generated  string
+	StatCards  []statCard
 	// Nonce is the per-response CSP nonce, carried to the two inline <script>
 	// blocks that hold the payload and the filter state.
 	Nonce       string
@@ -588,7 +605,6 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	}
 	burnNoteText += " Days are bucketed in " + tzName(now) + "."
 	return pageData{
-		Team:            s.teamEnabled(ctx),
 		Generated:       now.Format("2006-01-02 15:04:05"),
 		GeneratedEpoch:  now.Unix(),
 		StatCards:       stat,

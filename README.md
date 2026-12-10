@@ -509,6 +509,39 @@ Several people can push to one server. Each person's usage is attributed to them
 - **Leaderboards:** the Team view, `GET /api/team` and the MCP `get_team` tool list developers and repositories by cost.
 - **Budgets:** `"scope": "developer"` limits one person's spend. A proxy started with `-developer` attributes its calls.
 
+## Admin view & single sign-on
+
+Admins get an **Admin** tab on the dashboard. On a server with no tokens, it is offered only to browsers on the same machine. From it you can:
+
+- **Tokens:** issue ingest, read and admin tokens (shown once), and revoke them. This is the same as `dashd token`.
+- **Single sign-on users:** add people, change their role (`read` or `admin`) and developer, disable them, sign them out of every browser, or remove them.
+- **Developers:** share a developer's usage with the team, or make it private again.
+- **Server:** version, schema, database size and how sign-in is configured, next to the existing maintenance tools.
+
+dashd refuses any change that would leave no way to sign in as an admin. That covers revoking the last admin token, demoting or disabling the last admin user, and issuing a first `read` token (which turns sign-in on) while no admin credential exists.
+
+### Single sign-on (OpenID Connect)
+
+Any OpenID Connect provider works, for example Google, Microsoft Entra ID, Okta, Authentik, Keycloak or Tailscale's `tsidp`. Register a web application with the redirect URI `https://<your dashd>/auth/sso/callback`, then:
+
+```bash
+dashd serve -oidc-issuer https://accounts.google.com -oidc-client-id <id> \
+  -oidc-client-secret-file /run/secrets/oidc -public-url https://dashd.example.com \
+  -oidc-admins you@example.com -oidc-allowed-domains example.com -oidc-name Google
+```
+
+- **Who can sign in:**
+  - Users added in the Admin view or with `dashd user add -email alice@example.com [-role admin] [-developer alice]`.
+  - `-oidc-admins`, who are always admins. This is how the first admin gets in.
+  - With `-oidc-allowed-domains`, anyone with a verified email at those domains, as a read-only user.
+  - Everyone else is refused with a message asking them to contact an admin. An email address the provider has not verified is always refused.
+- **Developer:** a new user is linked to the developer named by their email address, so their own private usage is visible to them. Set `-developer` (or edit it in the Admin view) to link them to the developer their ingest token pushes as.
+- **Accounts:** a user is tied to the first provider account that signs in with their email. If the provider recreates the account, use Reset in the Admin view.
+- **Sessions:** last `-oidc-session-ttl` (default 7 days). Only a hash is stored in the database, so signing a user out or disabling them takes effect at once.
+- **Other credentials:** tokens keep working alongside single sign-on, for push agents, scripts and the MCP server.
+- **Provider requirements:** the provider must use https. The ID token is checked against the provider's published keys (RS, PS, ES and EdDSA algorithms), along with its issuer, audience, expiry and nonce. The sign-in uses the authorization code flow with PKCE.
+- **`-public-url`:** sets the redirect URI. Without it, the URI is derived from the request's host, and from `X-Forwarded-Proto` with `-trust-proxy`.
+
 ## Security
 
 By default, `dashd` binds to `127.0.0.1` with no authentication, refuses cross-site writes and DNS-rebinding requests, and does not accept pushes. A non-loopback address needs a token: browsers sign in at `/login`, API clients send `Authorization: Bearer <token>`. See [SECURITY.md](SECURITY.md) for the roles, token files and threat model.

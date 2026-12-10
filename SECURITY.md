@@ -62,6 +62,18 @@ out. Each developer's usage is private to them and admins until they opt in;
 while anyone is private, raw SQL (`/api/query`, `/api/schema` and the MCP
 equivalents) needs an admin token, because SQL can read every row.
 
+Single sign-on (`-oidc-issuer`) uses the OpenID Connect authorization code
+flow with PKCE, a one-time state tied to the browser by a cookie, and a nonce.
+The ID token's signature is checked against the provider's published keys.
+`none` and HMAC algorithms are refused, as are tokens with the wrong issuer,
+audience or nonce, expired tokens and unverified email addresses. A signed-in
+browser holds a random session secret. Only its SHA-256 is stored, so an admin
+signing a user out, disabling them or removing them takes effect on the next
+request. A user is pinned to the provider account (`sub`) that first signed in
+with their email. The client secret is read from a file or the environment,
+never a flag. The admin view refuses changes that would leave no way to sign
+in as an admin.
+
 API clients send `Authorization: Bearer <token>`. Browsers are sent to `/login`,
 which sets a cookie: `HttpOnly`, `SameSite=Strict`, `Secure` over TLS, and an
 HMAC of the token rather than the token itself, so rotating the token signs

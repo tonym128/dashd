@@ -1959,3 +1959,10 @@ progress.budget-over::-moz-progress-bar { background: var(--accent-red); }
 .admin-card label { font-size: 13px; }
 .admin-card input, .admin-card select { font-size: 13px; }
 .empty-state span { font-size: 13px; }
+
+/* Admin view */
+.admin-secret { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 16px 12px; padding: 12px; border: 1px solid var(--accent-color, var(--border-color)); border-radius: 8px; background: var(--bg-tertiary); }
+.admin-secret p { flex-basis: 100%; margin: 0; }
+.admin-secret input { flex: 1; min-width: 260px; font-family: ui-monospace, monospace; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); }
+.admin-actions { white-space: nowrap; }
+.signed-in-as { font-size: 13px; align-self: center; }

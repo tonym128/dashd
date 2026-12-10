@@ -26,12 +26,13 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "stats", "query", "mcp", "proxy", "line", "token", "developer"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
 
 // subcommands are the commands that take a second word: `dashd token create`.
 var subcommands = map[string][]string{
 	"token":     {"create", "list", "revoke"},
 	"developer": {"list", "share", "unshare"},
+	"user":      {"list", "add", "remove", "signout"},
 }
 
 // options is the parsed command line.
@@ -77,8 +78,24 @@ type options struct {
 	tokenLabel string
 	tokenID    string
 	// machineSet is true when -machine was given rather than defaulted, so
-	// `token create` binds a machine only when asked to.
+	// `token create` binds a machine only when asked to. roleSet likewise
+	// tells `user add` to keep its own default role.
 	machineSet bool
+	roleSet    bool
+	// email and disabled configure `dashd user`.
+	email    string
+	disabled bool
+
+	// Single sign-on with an OpenID Connect provider.
+	oidcIssuer           string
+	oidcClientID         string
+	oidcClientSecret     string
+	oidcClientSecretFile string
+	oidcAdmins           string
+	oidcAllowedDomains   string
+	oidcName             string
+	oidcSessionTTL       time.Duration
+	publicURL            string
 
 	acceptIngest   bool
 	insecureNoAuth bool
@@ -169,11 +186,26 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.machine, "machine", defaultHostname(),
 		"machine name attached to scanned sessions and calls")
 	fs.StringVar(&o.tokenRole, "role", "ingest",
-		"for 'token create', the token's role: ingest (push only), read (dashboard and read APIs) or admin")
+		"for 'token create', the token's role: ingest (push only), read (dashboard and read APIs) or admin; for 'user add', read (default) or admin")
 	fs.StringVar(&o.tokenLabel, "label", "",
 		"for 'token create', a note to tell tokens apart in 'token list'")
 	fs.StringVar(&o.tokenID, "id", "",
 		"for 'token revoke', the id 'token list' shows")
+	fs.StringVar(&o.email, "email", "", "for 'user add|remove|signout', the person's email address")
+	fs.BoolVar(&o.disabled, "disabled", false, "for 'user add', add or set the user as disabled (signs them out)")
+	fs.StringVar(&o.oidcIssuer, "oidc-issuer", "",
+		"turn on single sign-on with this OpenID Connect issuer URL (e.g. https://accounts.google.com)")
+	fs.StringVar(&o.oidcClientID, "oidc-client-id", "", "the OpenID Connect client id registered for dashd")
+	fs.StringVar(&o.oidcClientSecretFile, "oidc-client-secret-file", "",
+		"read the OpenID Connect client secret from this file (or DASHD_OIDC_CLIENT_SECRET); omit for a public client")
+	fs.StringVar(&o.oidcAdmins, "oidc-admins", "",
+		"comma-separated emails that are always admins when they sign in with single sign-on")
+	fs.StringVar(&o.oidcAllowedDomains, "oidc-allowed-domains", "",
+		"comma-separated email domains whose verified users may sign in as read-only without being added first")
+	fs.StringVar(&o.oidcName, "oidc-name", "single sign-on", "the provider's name on the sign-in button")
+	fs.DurationVar(&o.oidcSessionTTL, "oidc-session-ttl", 7*24*time.Hour, "how long a single sign-on sign-in lasts")
+	fs.StringVar(&o.publicURL, "public-url", "",
+		"the dashboard's external URL (e.g. https://dashd.example.com); the sign-on redirect URI is this plus /auth/sso/callback")
 	fs.StringVar(&o.developer, "developer", "",
 		"who scanned, pushed or proxied usage belongs to (a token issued to a developer overrides it); for 'token create' and 'developer', the developer")
 	fs.StringVar(&o.remote, "remote", "",
@@ -313,8 +345,11 @@ func parseArgs(argv []string) (options, string, error) {
 	}
 
 	fs.Visit(func(f *flag.Flag) {
-		if f.Name == "machine" {
+		switch f.Name {
+		case "machine":
 			o.machineSet = true
+		case "role":
+			o.roleSet = true
 		}
 	})
 	if len(positional) >= 1 {
@@ -389,6 +424,7 @@ Commands:
   line            print one status line (today, session, limit %) for Claude Code, tmux or a prompt
   token           issue, list or revoke tokens: token create -role ingest -developer alice
   developer       list developers, or share / unshare one's usage: developer share -developer alice
+  user            single sign-on users: user add -email alice@example.com -role admin; list, remove, signout
 
 Flags:
 `)

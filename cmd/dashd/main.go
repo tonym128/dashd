@@ -188,6 +188,8 @@ func run(o options, command string, stdout io.Writer) error {
 		return runToken(ctx, o, st, stdout)
 	case "developer":
 		return runDeveloper(ctx, o, st, stdout)
+	case "user":
+		return runUser(ctx, o, st, stdout)
 	case "status":
 		return runStatus(ctx, o, st, stdout)
 	case "backup":
@@ -371,7 +373,7 @@ func run(o options, command string, stdout io.Writer) error {
 	srv.RepriceFunc = func(rctx context.Context) (int, error) { return st.Reprice(rctx, priceFn) }
 	srv.ScanInfo = scanner.Status
 	srv.ScanDuration = scanner.LastDuration
-	srv.AuthEnabled = o.authToken != "" || o.readToken != ""
+	srv.AuthEnabled = o.authToken != "" || o.readToken != "" || o.oidcIssuer != ""
 	srv.PriceAdmin = priceAdmin{st, pricer}
 	srv.CatalogueModels = pricer.LiveModelKeys
 	srv.PriceStatus = &web.PriceStatus{}
@@ -434,7 +436,13 @@ func run(o options, command string, stdout io.Writer) error {
 	}
 	// Authentication is a wrapper rather than something the dashboard knows
 	// about, so this file decides policy and web/ stays a dashboard.
+	sso, err := ssoConfig(o, st)
+	if err != nil {
+		return err
+	}
+	srv.Auth = authSummary(o, sso)
 	var handler http.Handler = web.WithAuthConfig(web.AuthConfig{
+		SSO:           sso,
 		Tokens:        st,
 		UIToken:       o.authToken,
 		ReadToken:     o.readToken,
@@ -444,7 +452,7 @@ func run(o options, command string, stdout io.Writer) error {
 		TrustProxy:    o.trustProxy,
 		Log:           log,
 	}, srv.Handler())
-	if o.authToken == "" && o.readToken == "" {
+	if o.authToken == "" && o.readToken == "" && sso == nil {
 		// With no token the Host header is the only thing standing between a
 		// DNS-rebinding page and the whole dashboard.
 		handler = web.WithHostCheck(splitList(o.allowedHosts), handler)
@@ -526,7 +534,7 @@ func checkExposure(o options) error {
 	if o.tlsCert != "" && o.tlsKey == "" || o.tlsCert == "" && o.tlsKey != "" {
 		return fmt.Errorf("-tls-cert and -tls-key must be given together")
 	}
-	if !exposedToNetwork(o.addr) || o.authToken != "" || o.readToken != "" || o.insecureNoAuth {
+	if !exposedToNetwork(o.addr) || o.authToken != "" || o.readToken != "" || o.oidcIssuer != "" || o.insecureNoAuth {
 		return nil
 	}
 	return fmt.Errorf("refusing to serve on %s without -auth-token: that would publish every project path, "+

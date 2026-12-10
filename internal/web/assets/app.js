@@ -37,10 +37,14 @@
             headers: { 'Content-Type': 'application/json', 'X-Dashd-Request': '1' },
             body: JSON.stringify(body || {}),
         });
+        const text = await resp.text();
         let payload = null;
-        try { payload = await resp.json(); } catch (_) {}
+        try { payload = JSON.parse(text); } catch (_) {}
         if (!resp.ok) {
-            const reason = resp.status === 403 ? 'admin access required' : 'status ' + resp.status;
+            // The server's own reason, when it gave a short plain one.
+            const said = (text || '').trim();
+            const reason = said && said.length < 300 && !said.startsWith('<') ? said
+                : resp.status === 403 ? 'admin access required' : 'status ' + resp.status;
             throw new Error(reason);
         }
         return payload || {};

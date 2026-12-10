@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Admin view:** an Admin tab, for admins only, to issue and revoke tokens,
+  manage single sign-on users (role, developer, disable, sign out, remove),
+  share or unshare developers, and see the server's version, schema, database
+  size and sign-in setup. `GET /api/admin/overview`, `POST /api/admin/tokens`,
+  `/api/admin/users` and `/api/admin/developers` back it, and `GET /api/me`
+  says who a request is signed in as. Changes that would leave no way to sign
+  in as an admin are refused.
+- **Single sign-on with OpenID Connect:** `-oidc-issuer`, `-oidc-client-id`,
+  `-oidc-client-secret-file`, `-oidc-admins`, `-oidc-allowed-domains`,
+  `-oidc-name`, `-oidc-session-ttl` and `-public-url`. Uses the code flow with
+  PKCE, checks the ID token's signature against the provider's keys, and keeps
+  sessions on the server so they can be revoked. Uses only the standard
+  library; no new dependencies.
+- **`dashd user list|add|remove|signout`** for single sign-on users.
+- **Schema v17:** `sso_user` and `web_session` tables.
+
 ## [0.15.0] - 2026-12-11
 
 ### Added
