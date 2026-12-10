@@ -357,7 +357,7 @@ when = true
 `dashd-tray` is an optional companion that puts today's spend and the tightest plan-limit window in the macOS menu bar, the Windows notification area or a Linux system tray. It uses the server's JSON API with a read token, so it works against a local `serve-and-scan` or a central server.
 
 - **What it shows:**
-  - The icon turns amber at 80% of a limit, red at 100%, and grey when the server can't be reached. On macOS the menu bar also shows the amount and percentage.
+  - The icon is dashd's gauge mark. Its arc fills to the tightest limit's percentage and turns amber at 80%, red at 100%, and grey when the server can't be reached. On macOS the menu bar also shows the amount and percentage.
   - The menu lists today, the last 7 and 30 days and the month to date, each with its change against the period before, plus the limit window and when it resets.
   - It also has **Open dashboard**, **Refresh now**, **Start at login** and **Quit**.
 - **Install:** download `dashd-tray_<version>_<os>_<arch>` from the release.

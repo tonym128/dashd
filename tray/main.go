@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -83,7 +84,7 @@ type tray struct {
 
 func (t *tray) ready() {
 	t.refresh = make(chan struct{}, 1)
-	setIcon(LevelUnknown)
+	setIcon(Status{Err: errNotRead})
 	systray.SetTitle("dashd")
 	systray.SetTooltip("dashd: loading…")
 	for range lineSlots {
@@ -144,7 +145,7 @@ func (t *tray) poll() {
 }
 
 func (t *tray) show(s Status) {
-	setIcon(s.Level())
+	setIcon(s)
 	systray.SetTitle(s.Title())
 	systray.SetTooltip(s.Tooltip())
 	lines := s.Lines()
@@ -158,16 +159,19 @@ func (t *tray) show(s Status) {
 	}
 }
 
+// errNotRead stands for a status before the first read: a grey icon.
+var errNotRead = errors.New("not read yet")
+
 // setIcon uses each platform's own form: a template image macOS recolours
 // for the menu bar (colour only when a limit needs attention), an .ico on
 // Windows, and a PNG elsewhere.
-func setIcon(l Level) {
-	switch {
+func setIcon(s Status) {
+	switch l := s.Level(); {
 	case runtime.GOOS == "darwin" && (l == LevelOK || l == LevelUnknown):
-		systray.SetTemplateIcon(TemplatePNG(), IconPNG(l))
+		systray.SetTemplateIcon(TemplatePNG(s), IconPNG(s))
 	case runtime.GOOS == "windows":
-		systray.SetIcon(ICO(IconPNG(l)))
+		systray.SetIcon(ICO(IconPNG(s)))
 	default:
-		systray.SetIcon(IconPNG(l))
+		systray.SetIcon(IconPNG(s))
 	}
 }

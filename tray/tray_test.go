@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"image/color"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
@@ -102,16 +103,33 @@ func TestResetTextAndMoney(t *testing.T) {
 }
 
 func TestIcons(t *testing.T) {
-	for _, l := range []Level{LevelUnknown, LevelOK, LevelWarn, LevelOver} {
-		img, err := png.Decode(bytes.NewReader(IconPNG(l)))
-		if err != nil || img.Bounds().Dx() != iconSize {
-			t.Fatalf("level %v: %v", l, err)
+	for _, st := range []Status{{Err: errNotRead}, {}, {HasPct: true, Percent: 42}, {HasPct: true, Percent: 85}, {HasPct: true, Percent: 130}} {
+		for _, data := range [][]byte{IconPNG(st), TemplatePNG(st)} {
+			img, err := png.Decode(bytes.NewReader(data))
+			if err != nil || img.Bounds().Dx() != iconSize {
+				t.Fatalf("%+v: %v", st, err)
+			}
 		}
 	}
-	if _, err := png.Decode(bytes.NewReader(TemplatePNG())); err != nil {
-		t.Fatal(err)
+	// The arc takes the level's colour and fills to the percentage: at the
+	// top of the bowl (27, 23) it is filled at 85%, not at 10%.
+	at := func(st Status, x, y int) color.NRGBA {
+		img, _ := png.Decode(bytes.NewReader(IconPNG(st)))
+		return color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
 	}
-	p := IconPNG(LevelOK)
+	if c := at(Status{HasPct: true, Percent: 85}, 27, 23); c != levelColor[LevelWarn] {
+		t.Errorf("85%%: %v", c)
+	}
+	if c := at(Status{HasPct: true, Percent: 10}, 27, 23); c == levelColor[LevelOK] || c == tileColor {
+		t.Errorf("10%%: the top of the bowl should be the faint track, got %v", c)
+	}
+	if c := at(Status{}, 0, 0); c.A != 0 {
+		t.Errorf("the tile's corner should be transparent: %v", c)
+	}
+	if c := at(Status{}, 49, 30); c != inkColor {
+		t.Errorf("stem: %v", c)
+	}
+	p := IconPNG(Status{})
 	ico := ICO(p)
 	if binary.LittleEndian.Uint16(ico[2:]) != 1 || binary.LittleEndian.Uint32(ico[14:]) != uint32(len(p)) ||
 		binary.LittleEndian.Uint32(ico[18:]) != 22 || !bytes.Equal(ico[22:], p) {

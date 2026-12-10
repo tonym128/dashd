@@ -26,7 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Schema v17:** `sso_user` and `web_session` tables.
 - **`dashd-tray`:** an optional menu bar / notification area app for macOS,
   Windows and Linux showing today's spend and the tightest plan-limit window
-  (the icon turns amber at 80% and red at 100%), with the period costs in its
+  (the gauge icon fills to the limit's percentage and turns amber at 80% and red at 100%), with the period costs in its
   menu, Open dashboard, and Start at login. It reads the server's API with a
   read token. Released as separate downloads; the macOS build is a menu bar
   `.app`.
