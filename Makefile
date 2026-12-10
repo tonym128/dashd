@@ -40,7 +40,7 @@ IMAGE ?= dashd:dev
 STATICCHECK_CHECKS := -checks=inherit,-U1000,-S1011
 
 .DEFAULT_GOAL := help
-.PHONY: help build test test-race cover cover-check vet fmt fmt-check lint check run scan install docker-build clean
+.PHONY: help build test test-race cover cover-check vet fmt fmt-check lint check tray-check run scan install docker-build clean
 
 help: ## Show this help
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -88,8 +88,13 @@ lint: ## Run staticcheck
 # It runs the tests under the race detector and enforces the coverage floor,
 # which is what CI does; `go test ./...` alone is a faster but weaker gate that
 # misses exactly the defect class -race exists to catch.
-check: fmt-check vet lint test-race cover-check ## Format, vet, staticcheck, tests under -race, coverage floor
+check: fmt-check vet lint test-race cover-check tray-check ## Format, vet, staticcheck, tests under -race, coverage floor, tray
 	@echo "ok"
+
+# The tray app is its own module (it needs a GUI library the server does not),
+# so ./... does not reach it.
+tray-check: ## Vet and test the tray app
+	cd tray && $(GO) vet ./... && $(GO) test -race ./...
 
 run: build ## Build and serve the dashboard
 	./$(BINARY) serve-and-scan
