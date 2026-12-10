@@ -129,7 +129,22 @@ type RateLimitRow struct {
 func (s *Store) RateLimits(ctx context.Context, f Filter, limit int) ([]RateLimitRow, int, error) {
 	// The table has no model or project column; those axes do not apply.
 	f.Models, f.Projects, f.UnpricedOnly = nil, nil, false
+	// Nor a developer: that is its session's.
+	devs := f.Developers
+	f.Developers = nil
 	where, args := f.where("", "ts")
+	if len(devs) > 0 {
+		clause := "EXISTS (SELECT 1 FROM session ds WHERE ds.uid = rate_limit.session_uid AND ds.developer IN (" +
+			inPlaceholders(len(devs)) + "))"
+		if where == "" {
+			where = " WHERE " + clause
+		} else {
+			where += " AND " + clause
+		}
+		for _, d := range devs {
+			args = append(args, d)
+		}
+	}
 	var total int
 	if err := s.q.QueryRowContext(ctx, `SELECT COUNT(*) FROM rate_limit`+where, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("rate limits: %w", err)

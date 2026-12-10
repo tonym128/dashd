@@ -151,6 +151,11 @@ type Session struct {
 	// "general-purpose". Both are empty for a main session.
 	ParentUID string `json:",omitempty"`
 	Subagent  string `json:",omitempty"`
+
+	// Developer is the person the session's usage belongs to. A server sets it
+	// from the ingest token that pushed the session, or from the push agent's
+	// -developer when the token names nobody; empty when unattributed.
+	Developer string `json:",omitempty"`
 }
 
 // SessionWrite is everything a parser produced for one session log: the calls,
@@ -275,6 +280,20 @@ type IngestRequest struct {
 	// provider's own usage endpoint, sent only with -provider-usage. It holds
 	// percentages and reset times, never the credential used to read them.
 	ProviderUsage []limits.Reading `json:"provider_usage,omitempty"`
+	// Developer is who the pushing agent says it runs for (-developer). A
+	// token issued to a developer overrides it, so a token can only ever
+	// push as its own developer.
+	Developer string `json:"developer,omitempty"`
+	// ProjectRepos maps project directories pushed from this machine to the
+	// git repository each is a checkout of, sent only with -git.
+	ProjectRepos []ProjectRepo `json:"project_repos,omitempty"`
+}
+
+// ProjectRepo is one project directory and the repository it checks out,
+// such as "github.com/tonym128/dashd".
+type ProjectRepo struct {
+	Project string `json:"project"`
+	Repo    string `json:"repo"`
 }
 
 // IngestResponse is what POST /api/ingest answers.

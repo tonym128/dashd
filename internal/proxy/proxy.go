@@ -58,6 +58,10 @@ type Config struct {
 	Agent string
 	// Machine is the machine name attached to recorded calls.
 	Machine string
+	// Developer is who recorded calls are attributed to, for developer
+	// budgets; a remote server attributes by the ingest token instead when
+	// the token names a developer.
+	Developer string
 	// DefaultProject is the project label when X-Dashd-Project is not set.
 	DefaultProject string
 	// SkipAgents is a list of case-insensitive User-Agent substrings to bypass
@@ -245,7 +249,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// without limit". What is skipped is the recording, so a skipped call
 	// is counted from the scanned logs, never twice.
 	if p.cfg.Gate != nil {
-		attrs := budget.Attrs{Agent: reqMeta.agent, Model: reqMeta.reqModel, Machine: p.cfg.Machine, Project: reqMeta.project}
+		attrs := budget.Attrs{Agent: reqMeta.agent, Model: reqMeta.reqModel, Machine: p.cfg.Machine, Project: reqMeta.project, Developer: p.cfg.Developer}
 		if !p.gate(w, r, kind, attrs) {
 			return
 		}
@@ -355,7 +359,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			cost, _ = p.cfg.GatePricer(call.Model, call.InputTokens, call.OutputTokens+call.ReasoningTokens,
 				call.CacheReadTokens, call.CacheWriteTokens, call.CacheWrite1hTokens, call.Time)
 		}
-		p.cfg.Gate.Record(budget.Attrs{Agent: call.Agent, Model: call.Model, Machine: call.Machine, Project: call.Project}, cost, call.Time)
+		p.cfg.Gate.Record(budget.Attrs{Agent: call.Agent, Model: call.Model, Machine: call.Machine, Project: call.Project, Developer: p.cfg.Developer}, cost, call.Time)
 	}
 }
 

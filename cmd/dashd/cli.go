@@ -26,7 +26,13 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "stats", "query", "mcp", "proxy", "line"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "stats", "query", "mcp", "proxy", "line", "token", "developer"}
+
+// subcommands are the commands that take a second word: `dashd token create`.
+var subcommands = map[string][]string{
+	"token":     {"create", "list", "revoke"},
+	"developer": {"list", "share", "unshare"},
+}
 
 // options is the parsed command line.
 type options struct {
@@ -62,6 +68,17 @@ type options struct {
 	ingestTokenFile   string
 	adminTokenFile    string
 	machineTokensFile string
+	// developer attributes usage to a person; see the team features.
+	developer string
+	// sub is the second word of a command that takes one (token create).
+	sub string
+	// tokenRole, tokenLabel and tokenID configure `dashd token`.
+	tokenRole  string
+	tokenLabel string
+	tokenID    string
+	// machineSet is true when -machine was given rather than defaulted, so
+	// `token create` binds a machine only when asked to.
+	machineSet bool
 
 	acceptIngest   bool
 	insecureNoAuth bool
@@ -151,6 +168,14 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"for 'doctor', parse one agent's logs without storing anything and report what was found")
 	fs.StringVar(&o.machine, "machine", defaultHostname(),
 		"machine name attached to scanned sessions and calls")
+	fs.StringVar(&o.tokenRole, "role", "ingest",
+		"for 'token create', the token's role: ingest (push only), read (dashboard and read APIs) or admin")
+	fs.StringVar(&o.tokenLabel, "label", "",
+		"for 'token create', a note to tell tokens apart in 'token list'")
+	fs.StringVar(&o.tokenID, "id", "",
+		"for 'token revoke', the id 'token list' shows")
+	fs.StringVar(&o.developer, "developer", "",
+		"who scanned, pushed or proxied usage belongs to (a token issued to a developer overrides it); for 'token create' and 'developer', the developer")
 	fs.StringVar(&o.remote, "remote", "",
 		"remote dashd base URL for 'push' (e.g. https://dashd.example.com; also DASHD_REMOTE)")
 	fs.BoolVar(&o.once, "once", false,
@@ -287,6 +312,20 @@ func parseArgs(argv []string) (options, string, error) {
 		rest = rest[1:]
 	}
 
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "machine" {
+			o.machineSet = true
+		}
+	})
+	if len(positional) >= 1 {
+		if subs, ok := subcommands[positional[0]]; ok {
+			if len(positional) < 2 || !slices.Contains(subs, positional[1]) {
+				return o, "", fmt.Errorf("%s needs one of: %s", positional[0], strings.Join(subs, ", "))
+			}
+			o.sub = positional[1]
+			positional = append(positional[:1], positional[2:]...)
+		}
+	}
 	if len(positional) > 1 {
 		return o, "", fmt.Errorf("unexpected argument %q: dashd takes one command and any number of flags",
 			positional[1])
@@ -348,6 +387,8 @@ Commands:
   mcp             run a read-only Model Context Protocol (MCP) server over stdio (local DB or -remote)
   proxy           transparent HTTP proxy for ollama, llama-server, OpenAI and Anthropic APIs
   line            print one status line (today, session, limit %) for Claude Code, tmux or a prompt
+  token           issue, list or revoke tokens: token create -role ingest -developer alice
+  developer       list developers, or share / unshare one's usage: developer share -developer alice
 
 Flags:
 `)

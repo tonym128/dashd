@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tonym128/dashd/internal/store"
 )
 
 // Role is what an authenticated request is allowed to do.
@@ -56,10 +58,27 @@ type AuthConfig struct {
 	// rate limiting and logging. Only enable behind a proxy you control.
 	TrustProxy bool
 	Log        *slog.Logger
+	// Tokens, when set, also accepts the tokens `dashd token create` issued
+	// into the database, each with a role and optionally a developer and a
+	// machine. They are looked up on use, so one issued or revoked while the
+	// server runs takes effect without a restart.
+	Tokens TokenStore
+}
+
+// TokenStore is where issued tokens are kept; *store.Store is one.
+type TokenStore interface {
+	LookupToken(ctx context.Context, hash string) (store.Token, bool, error)
+	TokenHash(ctx context.Context, id string) (store.Token, string, bool, error)
+	TokenCounts(ctx context.Context) (map[string]int, error)
 }
 
 func (c AuthConfig) any() bool {
 	return c.UIToken != "" || c.ReadToken != "" || c.IngestToken != "" || c.AdminToken != "" || len(c.MachineTokens) > 0
+}
+
+// staticUI reports whether a static token protects the dashboard.
+func (c AuthConfig) staticUI() bool {
+	return c.UIToken != "" || c.ReadToken != "" || c.AdminToken != ""
 }
 
 // WithAuth requires a bearer token on every request except /healthz.
@@ -79,7 +98,7 @@ func WithSplitAuth(uiToken, ingestToken string, log *slog.Logger, next http.Hand
 
 // WithAuthConfig wraps next with token, cookie and role checks.
 func WithAuthConfig(cfg AuthConfig, next http.Handler) http.Handler {
-	if !cfg.any() {
+	if !cfg.any() && cfg.Tokens == nil {
 		return next
 	}
 	if cfg.Log == nil {
@@ -98,6 +117,41 @@ type authHandler struct {
 	next         http.Handler
 	loginLimiter rateLimiter
 	failLog      throttledLog
+
+	// counts caches how many issued tokens of each role are live, which
+	// decides whether a route is protected at all.
+	countsMu sync.Mutex
+	counts   map[string]int
+	countsAt time.Time
+}
+
+// tokenCounts is the live issued-token count by role, cached for a few
+// seconds: it is read on every request.
+func (a *authHandler) tokenCounts(ctx context.Context) map[string]int {
+	if a.cfg.Tokens == nil {
+		return nil
+	}
+	a.countsMu.Lock()
+	defer a.countsMu.Unlock()
+	if a.counts != nil && time.Since(a.countsAt) < 5*time.Second {
+		return a.counts
+	}
+	c, err := a.cfg.Tokens.TokenCounts(ctx)
+	if err != nil {
+		// Fail closed: an unreadable token table protects every route
+		// rather than opening it.
+		a.cfg.Log.Warn("could not count issued tokens", "error", err)
+		return map[string]int{store.TokenRoleAdmin: 1, store.TokenRoleRead: 1, store.TokenRoleIngest: 1}
+	}
+	a.counts, a.countsAt = c, time.Now()
+	return c
+}
+
+// resetCounts forgets the cached counts; tests issue tokens mid-run.
+func (a *authHandler) resetCounts() {
+	a.countsMu.Lock()
+	a.counts = nil
+	a.countsMu.Unlock()
 }
 
 // routeRole is the minimum role a path needs.
@@ -143,19 +197,21 @@ func roleAllows(have, need Role, path string) bool {
 // required reports the role a route needs given what is configured. A route
 // whose protecting token is not configured is open, which keeps the historical
 // behaviour: -ingest-token alone protects ingest and leaves the UI open.
-func (a *authHandler) required(path string) Role {
+func (a *authHandler) required(ctx context.Context, path string) Role {
 	need := routeRole(path)
+	counts := a.tokenCounts(ctx)
+	issuedUI := counts[store.TokenRoleRead]+counts[store.TokenRoleAdmin] > 0
 	switch need {
 	case RoleIngest:
-		if !a.cfg.any() {
+		if !a.cfg.any() && len(counts) == 0 {
 			return RoleNone
 		}
 	case RoleRead, RoleUI:
-		if a.cfg.UIToken == "" && a.cfg.ReadToken == "" && a.cfg.AdminToken == "" {
+		if !a.cfg.staticUI() && !issuedUI {
 			return RoleNone
 		}
 	case RoleAdmin:
-		if a.cfg.UIToken == "" && a.cfg.ReadToken == "" && a.cfg.AdminToken == "" {
+		if !a.cfg.staticUI() && !issuedUI {
 			// No token protects admin routes; the server's loopback rule
 			// (see adminAllowed) decides instead.
 			return RoleNone
@@ -164,12 +220,23 @@ func (a *authHandler) required(path string) Role {
 	return need
 }
 
+// unprotected reports whether no token of any kind exists, in which case the
+// handler steps aside entirely, as WithAuthConfig does for a server
+// configured with none.
+func (a *authHandler) unprotected(ctx context.Context) bool {
+	return !a.cfg.any() && len(a.tokenCounts(ctx)) == 0
+}
+
 func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// /healthz stays open on purpose. A healthcheck is a process supervisor
 	// asking whether the thing is up; making it carry a secret means the token
 	// ends up in the container healthcheck command, in the compose file and in
 	// every uptime monitor's config, which spreads it much further than the one
 	// request it protects. It also returns only aggregate counts.
+	if a.unprotected(r.Context()) {
+		a.next.ServeHTTP(w, r)
+		return
+	}
 	switch r.URL.Path {
 	case "/healthz":
 		a.next.ServeHTTP(w, r)
@@ -182,10 +249,11 @@ func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	need := a.required(r.URL.Path)
-	role, machine, viaCookie := a.authenticate(r)
+	need := a.required(r.Context(), r.URL.Path)
+	id, viaCookie := a.authenticate(r)
+	role := id.role
 	if need == RoleNone {
-		a.next.ServeHTTP(w, withAuthContext(r, maxRole(role, RoleNone), machine, true))
+		a.next.ServeHTTP(w, withAuthContext(r, id, true))
 		return
 	}
 
@@ -201,14 +269,7 @@ func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing X-Dashd-Request header", http.StatusForbidden)
 		return
 	}
-	a.next.ServeHTTP(w, withAuthContext(r, role, machine, false))
-}
-
-func maxRole(a, b Role) Role {
-	if a > b {
-		return a
-	}
-	return b
+	a.next.ServeHTTP(w, withAuthContext(r, id, false))
 }
 
 func (a *authHandler) reject(w http.ResponseWriter, r *http.Request, need Role) {
@@ -238,38 +299,49 @@ func acceptsHTML(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "text/html")
 }
 
-// authenticate returns the strongest role the request proves, the machine a
-// machine-bound token pins it to, and whether the proof was a cookie.
-func (a *authHandler) authenticate(r *http.Request) (Role, string, bool) {
+// identity is who a request proved itself to be.
+type identity struct {
+	role Role
+	// machine pins an ingest token to the one machine it may push as.
+	machine string
+	// developer is the person an issued token belongs to: the only developer
+	// it may push as, and the one whose figures it may always see.
+	developer string
+	// tokenID is the issued token used, for a cookie minted from it.
+	tokenID string
+}
+
+// authenticate returns who the request proves to be, and whether the proof
+// was a cookie.
+func (a *authHandler) authenticate(r *http.Request) (identity, bool) {
 	if tok := bearerToken(r); tok != "" {
-		role, machine := a.roleForToken(tok)
-		if role > RoleNone {
-			return role, machine, false
+		if id := a.identityForToken(r.Context(), tok); id.role > RoleNone {
+			return id, false
 		}
 	}
 	if c, err := r.Cookie(cookieName); err == nil {
-		if role := a.roleForCookie(c.Value); role > RoleNone {
-			return role, "", true
+		if id := a.identityForCookie(r.Context(), c.Value); id.role > RoleNone {
+			return id, true
 		}
 	}
-	return RoleNone, "", false
+	return identity{}, false
 }
 
-func (a *authHandler) roleForToken(tok string) (Role, string) {
+func (a *authHandler) identityForToken(ctx context.Context, tok string) identity {
 	if a.cfg.AdminToken != "" && constantTimeMatch(a.cfg.AdminToken, tok) {
-		return RoleAdmin, ""
+		return identity{role: RoleAdmin}
 	}
 	if a.cfg.UIToken != "" && constantTimeMatch(a.cfg.UIToken, tok) {
 		if a.cfg.AdminToken == "" {
-			return RoleAdmin, ""
+			return identity{role: RoleAdmin}
 		}
-		return RoleUI, ""
+		return identity{role: RoleUI}
 	}
 	if a.cfg.ReadToken != "" && constantTimeMatch(a.cfg.ReadToken, tok) {
-		return RoleRead, ""
+		return identity{role: RoleRead}
 	}
 	if a.cfg.IngestToken != "" && constantTimeMatch(a.cfg.IngestToken, tok) {
-		return RoleIngest, ""
+		return identity{role: RoleIngest}
 	}
 	// Every machine token is compared, matched or not, so the time taken
 	// does not say which entry (if any) was close.
@@ -280,9 +352,40 @@ func (a *authHandler) roleForToken(tok string) (Role, string) {
 		}
 	}
 	if matched != "" {
-		return RoleIngest, matched
+		return identity{role: RoleIngest, machine: matched}
 	}
-	return RoleNone, ""
+	return a.issuedIdentity(ctx, tok)
+}
+
+// issuedIdentity looks a token up among the issued ones. The lookup is by
+// hash, an indexed equality on a value an attacker cannot choose to be close
+// to a real one, so it leaks nothing a constant-time compare would hide.
+func (a *authHandler) issuedIdentity(ctx context.Context, tok string) identity {
+	if a.cfg.Tokens == nil || !strings.HasPrefix(tok, "dashd_") || len(tok) > 200 {
+		return identity{}
+	}
+	t, ok, err := a.cfg.Tokens.LookupToken(ctx, store.HashToken(tok))
+	if err != nil {
+		a.cfg.Log.Warn("could not look up a token", "error", err)
+		return identity{}
+	}
+	if !ok {
+		return identity{}
+	}
+	return issuedRole(t)
+}
+
+func issuedRole(t store.Token) identity {
+	id := identity{developer: t.Developer, machine: t.Machine, tokenID: t.ID}
+	switch t.Role {
+	case store.TokenRoleAdmin:
+		id.role = RoleAdmin
+	case store.TokenRoleRead:
+		id.role = RoleRead
+	case store.TokenRoleIngest:
+		id.role = RoleIngest
+	}
+	return id
 }
 
 // ---------------------------------------------------------------- cookies
@@ -292,6 +395,9 @@ const cookieName = "dashd_auth"
 // cookieValue is "<role>.<mac>", where the MAC is keyed by the token that
 // grants the role. The server keeps no session state: rotating the token
 // invalidates every cookie minted from it, which is what rotation should do.
+//
+// A cookie minted from an issued token is "tok.<id>.<mac>" instead, keyed by
+// the token's stored hash, so revoking the token ends its cookies too.
 func cookieValue(role Role, key string) string {
 	name := "ui"
 	switch role {
@@ -303,6 +409,30 @@ func cookieValue(role Role, key string) string {
 	m := hmac.New(sha256.New, []byte(key))
 	m.Write([]byte("dashd-cookie-v1:" + name))
 	return name + "." + hex.EncodeToString(m.Sum(nil))
+}
+
+func issuedCookieValue(id, hash string) string {
+	m := hmac.New(sha256.New, []byte(hash))
+	m.Write([]byte("dashd-cookie-v1:tok:" + id))
+	return "tok." + id + "." + hex.EncodeToString(m.Sum(nil))
+}
+
+func (a *authHandler) identityForCookie(ctx context.Context, v string) identity {
+	if rest, ok := strings.CutPrefix(v, "tok."); ok {
+		id, _, ok := strings.Cut(rest, ".")
+		if !ok || a.cfg.Tokens == nil || len(id) > 64 {
+			return identity{}
+		}
+		t, hash, found, err := a.cfg.Tokens.TokenHash(ctx, id)
+		if err != nil || !found || !hmac.Equal([]byte(v), []byte(issuedCookieValue(id, hash))) {
+			return identity{}
+		}
+		if t.Role == store.TokenRoleIngest {
+			return identity{}
+		}
+		return issuedRole(t)
+	}
+	return identity{role: a.roleForCookie(v)}
 }
 
 func (a *authHandler) roleForCookie(v string) Role {
@@ -389,7 +519,8 @@ func (a *authHandler) serveLogin(w http.ResponseWriter, r *http.Request) {
 			render(http.StatusTooManyRequests, "Too many attempts. Wait a minute and try again.")
 			return
 		}
-		role, _ := a.roleForToken(strings.TrimSpace(r.PostFormValue("token")))
+		id := a.identityForToken(r.Context(), strings.TrimSpace(r.PostFormValue("token")))
+		role := id.role
 		if role < RoleRead {
 			if a.failLog.allow("login:"+ip, time.Now()) {
 				a.cfg.Log.Warn("failed dashboard login", "ip", ip)
@@ -397,16 +528,27 @@ func (a *authHandler) serveLogin(w http.ResponseWriter, r *http.Request) {
 			render(http.StatusUnauthorized, "That token is not valid.")
 			return
 		}
-		key := a.cfg.UIToken
-		switch {
-		case role == RoleAdmin && a.cfg.AdminToken != "":
-			key = a.cfg.AdminToken
-		case role == RoleRead:
-			key = a.cfg.ReadToken
+		value := ""
+		if id.tokenID != "" {
+			_, hash, found, err := a.cfg.Tokens.TokenHash(r.Context(), id.tokenID)
+			if err != nil || !found {
+				render(http.StatusUnauthorized, "That token is not valid.")
+				return
+			}
+			value = issuedCookieValue(id.tokenID, hash)
+		} else {
+			key := a.cfg.UIToken
+			switch {
+			case role == RoleAdmin && a.cfg.AdminToken != "":
+				key = a.cfg.AdminToken
+			case role == RoleRead:
+				key = a.cfg.ReadToken
+			}
+			value = cookieValue(role, key)
 		}
 		http.SetCookie(w, &http.Cookie{
 			Name:     cookieName,
-			Value:    cookieValue(role, key),
+			Value:    value,
 			Path:     "/",
 			MaxAge:   30 * 24 * 3600,
 			HttpOnly: true,
@@ -449,14 +591,13 @@ func safeNext(next string) string {
 type authCtxKey struct{}
 
 type authInfo struct {
-	role    Role
-	machine string
+	identity
 	// open is true when no token protected the route, so loopback rules apply.
 	open bool
 }
 
-func withAuthContext(r *http.Request, role Role, machine string, open bool) *http.Request {
-	return r.WithContext(context.WithValue(r.Context(), authCtxKey{}, authInfo{role: role, machine: machine, open: open}))
+func withAuthContext(r *http.Request, id identity, open bool) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), authCtxKey{}, authInfo{identity: id, open: open}))
 }
 
 // BoundMachine returns the machine a machine-bound ingest token pins this
@@ -464,6 +605,39 @@ func withAuthContext(r *http.Request, role Role, machine string, open bool) *htt
 func BoundMachine(ctx context.Context) string {
 	info, _ := ctx.Value(authCtxKey{}).(authInfo)
 	return info.machine
+}
+
+// issuedToken reports whether the request was authenticated by a token
+// `dashd token create` issued.
+func issuedToken(ctx context.Context) bool {
+	info, _ := ctx.Value(authCtxKey{}).(authInfo)
+	return info.tokenID != ""
+}
+
+// BoundDeveloper returns the developer the request's issued token belongs
+// to, or "".
+func BoundDeveloper(ctx context.Context) string {
+	info, _ := ctx.Value(authCtxKey{}).(authInfo)
+	return info.developer
+}
+
+// Viewer is who is looking at usage figures, for the developer privacy
+// rules: an admin sees every developer; anyone else sees themselves (when
+// their token names them) and the developers who share.
+type Viewer struct {
+	Developer string
+	Admin     bool
+}
+
+// ViewerFrom reads the viewer from a request's context. A request no token
+// protected (a single-user server, or the stdio MCP server) is an admin: it
+// is the setup that has always seen everything.
+func ViewerFrom(ctx context.Context) Viewer {
+	info, ok := ctx.Value(authCtxKey{}).(authInfo)
+	if !ok || info.open {
+		return Viewer{Developer: info.developer, Admin: true}
+	}
+	return Viewer{Developer: info.developer, Admin: info.role >= RoleAdmin}
 }
 
 // adminAllowed reports whether r may run an admin action. With a token

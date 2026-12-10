@@ -140,7 +140,7 @@ func (s *Store) EachCallTokens(ctx context.Context, f Filter, fn func(model stri
 // SpendRow is spend for one project, agent, model and machine since each of
 // several start times.
 type SpendRow struct {
-	Project, Agent, Model, Machine string
+	Project, Agent, Model, Machine, Developer string
 	// Since[i] is the spend from starts[i] on.
 	Since []float64
 }
@@ -164,8 +164,8 @@ func (s *Store) SpendSince(ctx context.Context, starts []time.Time) ([]SpendRow,
 		}
 	}
 	args = append(args, earliest.Unix())
-	q := `SELECT COALESCE(project,''), COALESCE(agent,''), COALESCE(model,''), COALESCE(machine,''), ` +
-		strings.Join(cols, ", ") + ` FROM call WHERE ts >= ? AND ts > 0 GROUP BY 1, 2, 3, 4`
+	q := `SELECT COALESCE(project,''), COALESCE(agent,''), COALESCE(model,''), COALESCE(machine,''), COALESCE(developer,''), ` +
+		strings.Join(cols, ", ") + ` FROM call WHERE ts >= ? AND ts > 0 GROUP BY 1, 2, 3, 4, 5`
 	rows, err := s.q.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("spend since: %w", err)
@@ -174,7 +174,7 @@ func (s *Store) SpendSince(ctx context.Context, starts []time.Time) ([]SpendRow,
 	var out []SpendRow
 	for rows.Next() {
 		r := SpendRow{Since: make([]float64, len(starts))}
-		dest := []any{&r.Project, &r.Agent, &r.Model, &r.Machine}
+		dest := []any{&r.Project, &r.Agent, &r.Model, &r.Machine, &r.Developer}
 		for i := range r.Since {
 			dest = append(dest, &r.Since[i])
 		}

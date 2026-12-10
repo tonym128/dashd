@@ -96,6 +96,10 @@ type remoteSink struct {
 	usage   usageReader
 	usageAt time.Time
 
+	// developer is sent with every push (-developer); a token issued to a
+	// developer overrides it on the server.
+	developer string
+
 	// git sends commits of the projects seen; see sendCommits.
 	git        bool
 	gitAt      time.Time
@@ -234,6 +238,9 @@ func (r *remoteSink) SendHeartbeat(lastErr error) error {
 }
 
 func (r *remoteSink) postIngest(payload model.IngestRequest) error {
+	if payload.Developer == "" {
+		payload.Developer = r.developer
+	}
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	if err := json.NewEncoder(gz).Encode(payload); err != nil {
@@ -380,8 +387,16 @@ func (r *remoteSink) sendCommits(ctx context.Context) error {
 		return nil
 	}
 	r.gitAt = time.Now()
-	commits := gitlog.Collect(ctx, r.gitProjects(), time.Now().Add(-gitWindow))
-	if len(commits) == 0 {
+	projects := r.gitProjects()
+	commits := gitlog.Collect(ctx, projects, time.Now().Add(-gitWindow))
+	// The repository each project checks out, so the server can add up one
+	// repository's checkouts across machines. The path is redacted like
+	// every other; the repository name carries no credentials.
+	repos := gitlog.Repos(ctx, projects)
+	for i := range repos {
+		repos[i].Project = r.redactPath(repos[i].Project)
+	}
+	if len(commits) == 0 && len(repos) == 0 {
 		return nil
 	}
 	if len(commits) > maxCommitsSent {
@@ -393,7 +408,7 @@ func (r *remoteSink) sendCommits(ctx context.Context) error {
 			commits[i].Subject = ""
 		}
 	}
-	return r.postIngest(model.IngestRequest{Machine: r.machine, Version: version, Commits: commits})
+	return r.postIngest(model.IngestRequest{Machine: r.machine, Version: version, Commits: commits, ProjectRepos: repos})
 }
 
 func (r *remoteSink) recordOutcome(err error) {

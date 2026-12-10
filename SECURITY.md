@@ -51,6 +51,17 @@ its own token:
 only push as its own machine, whatever the request body says, so a stolen
 laptop cannot overwrite another machine's sessions.
 
+`dashd token create` issues tokens kept in the database instead (roles
+`ingest`, `read`, `admin`). Only a SHA-256 hash of each is stored, the
+plaintext is printed once, and `dashd token revoke` takes effect within
+seconds. An ingest token issued to a developer fixes the developer of every
+row it pushes; a session uid pushed by a different developer or machine is
+namespaced rather than written over. Browser sign-in with an issued token sets
+a cookie bound to that token's id and hash, so revoking it signs the browser
+out. Each developer's usage is private to them and admins until they opt in;
+while anyone is private, raw SQL (`/api/query`, `/api/schema` and the MCP
+equivalents) needs an admin token, because SQL can read every row.
+
 API clients send `Authorization: Bearer <token>`. Browsers are sent to `/login`,
 which sets a cookie: `HttpOnly`, `SameSite=Strict`, `Secure` over TLS, and an
 HMAC of the token rather than the token itself, so rotating the token signs

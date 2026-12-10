@@ -15,10 +15,13 @@ import (
 // Values are matched by the same normalisation the parsers apply to model names,
 // so a filter typed by hand matches what the page displays.
 type Filter struct {
-	Models       []string
-	Agents       []string
-	Projects     []string
-	Machines     []string
+	Models   []string
+	Agents   []string
+	Projects []string
+	Machines []string
+	// Developers narrows to the developers named. A viewer may only name
+	// developers whose figures they may see; the web layer checks that.
+	Developers   []string
 	UnpricedOnly bool
 	DateFrom     *time.Time
 	DateTo       *time.Time
@@ -67,6 +70,12 @@ func (f Filter) whereExtra(colPrefix, tsCol string, bounds ...string) (string, [
 		clauses = append(clauses, p("machine")+" IN ("+inPlaceholders(len(f.Machines))+")")
 		for _, mc := range f.Machines {
 			args = append(args, mc)
+		}
+	}
+	if len(f.Developers) > 0 {
+		clauses = append(clauses, p("developer")+" IN ("+inPlaceholders(len(f.Developers))+")")
+		for _, d := range f.Developers {
+			args = append(args, d)
 		}
 	}
 	if f.UnpricedOnly {
@@ -158,6 +167,14 @@ func (f Filter) whereToolCall(colPrefix string) (string, []any) {
 			args = append(args, mc)
 		}
 	}
+	if len(f.Developers) > 0 {
+		// tool_call carries no developer: its session does.
+		clauses = append(clauses, "EXISTS (SELECT 1 FROM session ds WHERE ds.uid = "+p("session_uid")+
+			" AND ds.developer IN ("+inPlaceholders(len(f.Developers))+"))")
+		for _, d := range f.Developers {
+			args = append(args, d)
+		}
+	}
 	if f.UnpricedOnly {
 		clauses = append(clauses,
 			"EXISTS (SELECT 1 FROM call uc WHERE uc.session_uid = "+p("session_uid")+" AND uc.priced = 0)")
@@ -218,6 +235,12 @@ func (f Filter) whereSession(colPrefix string) (string, []any) {
 		clauses = append(clauses, p("machine")+" IN ("+inPlaceholders(len(f.Machines))+")")
 		for _, mc := range f.Machines {
 			args = append(args, mc)
+		}
+	}
+	if len(f.Developers) > 0 {
+		clauses = append(clauses, p("developer")+" IN ("+inPlaceholders(len(f.Developers))+")")
+		for _, d := range f.Developers {
+			args = append(args, d)
 		}
 	}
 	if f.UnpricedOnly {

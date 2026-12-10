@@ -74,6 +74,9 @@ func (s *Scanner) scanDB(ctx context.Context, src DBSource, states map[string]mo
 			if s.cfg.Machine != "" && sess.Machine == "" {
 				sess.Machine = s.cfg.Machine
 			}
+			if s.cfg.Developer != "" && sess.Developer == "" {
+				sess.Developer = s.cfg.Developer
+			}
 			if err := s.cfg.Sink.ReplaceSession(sess); err != nil {
 				return seen, changed, ingested, fmt.Errorf("store %s: %w", sess.UID, err)
 			}

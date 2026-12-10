@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Team features:** usage is attributed to a developer, set by the token
+  that pushed it (`dashd token create -role ingest -developer alice`) or by the
+  push agent's `-developer`. A token issued to a developer cannot push as
+  anyone else. The new Team view, `GET /api/team` and the `get_team` MCP tool
+  rank developers and repositories; projects are combined across machines by
+  their git `origin` remote. Each developer's usage is private by default:
+  counted in every total, but named only to them and admins until they opt in
+  on the Team view or with `dashd developer share`. Filtering by a private
+  developer is refused, and raw SQL needs an admin token while anyone is
+  private.
+- **`dashd token create|list|revoke`:** issue `ingest`, `read` and `admin`
+  tokens stored as hashes in the database, instead of editing token files.
+  Existing static tokens keep working; a server with no tokens stays open.
+- **Developer budgets:** budget `"scope": "developer"`; `dashd proxy
+  -developer` attributes the proxy's calls.
+- **Schema v16:** `developer` on calls and sessions, and `developer`,
+  `api_token` and `project_repo` tables.
+
+Upgrade the server before push agents: older servers ignore the new
+`developer` and `project_repos` ingest fields.
+
 ## [0.14.0] - 2026-12-10
 
 ### Added

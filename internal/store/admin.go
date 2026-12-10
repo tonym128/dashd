@@ -195,20 +195,36 @@ func (s *Store) backupBeforeMigration(version int) {
 // function of what is already stored, so every later push from either machine
 // lands on the same row, and one machine can never replace another's session.
 func (s *Store) ResolveIngestUID(uid, machine string) (string, error) {
-	if machine == "" {
+	return s.ResolveIngestOwner(uid, machine, "")
+}
+
+// ResolveIngestOwner is ResolveIngestUID for a push that also names its
+// developer. A session stored for another developer is never replaced: the
+// push is namespaced as "<machine>::<developer>::<uid>" instead, so two
+// developers whose machines share a name cannot overwrite each other. A row
+// stored without a developer (history from before developers existed) is
+// claimed by whichever developer pushes it.
+func (s *Store) ResolveIngestOwner(uid, machine, developer string) (string, error) {
+	if machine == "" && developer == "" {
 		return uid, nil
 	}
-	var owner string
-	err := s.q.QueryRow(`SELECT machine FROM session WHERE uid = ?`, uid).Scan(&owner)
+	var owner, ownerDev string
+	err := s.q.QueryRow(`SELECT machine, developer FROM session WHERE uid = ?`, uid).Scan(&owner, &ownerDev)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return uid, nil
 	case err != nil:
 		return "", err
-	case owner == "" || owner == machine:
+	}
+	sameMachine := machine == "" || owner == "" || owner == machine
+	sameDev := developer == "" || ownerDev == "" || ownerDev == developer
+	if sameMachine && sameDev {
 		return uid, nil
 	}
-	return machine + "::" + uid, nil
+	if developer == "" {
+		return machine + "::" + uid, nil
+	}
+	return machine + "::" + developer + "::" + uid, nil
 }
 
 // ---------------------------------------------------------------- scan state

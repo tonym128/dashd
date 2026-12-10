@@ -93,6 +93,8 @@ type Config struct {
 	// Machine names the host these logs come from. When set, every ingested
 	// session, call, and tool call is tagged with this machine name.
 	Machine string
+	// Developer, when set, attributes every ingested session to this person.
+	Developer string
 
 	// OpenCodeDB, when set, adds OpenCode as a source. It is handled separately
 	// because every session lives in one shared database: the unit of work is a
@@ -426,6 +428,9 @@ func (s *Scanner) ingest(path string, prev model.ScanState, parser source.Parser
 	if s.cfg.Machine != "" && sess.Machine == "" {
 		sess.Machine = s.cfg.Machine
 	}
+	if s.cfg.Developer != "" && sess.Developer == "" {
+		sess.Developer = s.cfg.Developer
+	}
 	incremental := next.Offset > prev.Offset && prev.Offset > 0 && same
 	if incremental {
 		err = s.cfg.Sink.AppendSession(sess)
@@ -549,6 +554,9 @@ func (s *Scanner) scanOpenCode(ctx context.Context, states map[string]model.Scan
 		// applies to the file sources, from the same evidence.
 		if s.cfg.Machine != "" && sess.Machine == "" {
 			sess.Machine = s.cfg.Machine
+		}
+		if s.cfg.Developer != "" && sess.Developer == "" {
+			sess.Developer = s.cfg.Developer
 		}
 		commit := s.cfg.Sink.AppendSession
 		if prev[id].Offset == 0 {

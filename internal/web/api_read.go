@@ -168,6 +168,9 @@ func (s *Server) handleSchemaAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if !s.sqlAllowedFor(w, r.Context()) {
+		return
+	}
 	tables, err := s.store.Schema(r.Context())
 	if err != nil {
 		s.log.Error("schema api failed", "error", err)
@@ -186,6 +189,9 @@ type queryRequest struct {
 // and GET /api/query?sql=...&limit=... to execute a single read-only SQL query
 // against the store.
 func (s *Server) handleQueryAPI(w http.ResponseWriter, r *http.Request) {
+	if !s.sqlAllowedFor(w, r.Context()) {
+		return
+	}
 	var req queryRequest
 	switch r.Method {
 	case http.MethodGet:

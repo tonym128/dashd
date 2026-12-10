@@ -54,7 +54,8 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if !s.IngestEnabled {
+	// A token issued for pushing is itself the operator asking for ingest.
+	if !s.IngestEnabled && !issuedToken(r.Context()) {
 		http.Error(w, "ingest is disabled on this server; start it with -accept-ingest or an -ingest-token", http.StatusForbidden)
 		return
 	}
@@ -62,6 +63,8 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	limitKey := "ip:" + clientIP(r, s.TrustProxy)
 	if bound != "" {
 		limitKey = "machine:" + bound
+	} else if dev := BoundDeveloper(r.Context()); dev != "" {
+		limitKey = "developer:" + dev
 	}
 	if !s.ingestLimiter.allow(limitKey, time.Now()) {
 		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
@@ -111,6 +114,21 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Machine != "" && !validMachine(req.Machine) {
 		http.Error(w, "invalid machine name (letters, digits, space, . _ -; max 64)", http.StatusBadRequest)
+		return
+	}
+	// Likewise a token issued to a developer decides the developer, so no
+	// one can push usage as somebody else. A token that names nobody (the
+	// shared -ingest-token, a machine token) takes the agent's -developer.
+	developer := BoundDeveloper(r.Context())
+	if developer == "" {
+		developer = req.Developer
+	}
+	if developer != "" && !store.ValidDeveloper(developer) {
+		http.Error(w, "invalid developer name (letters, digits, . _ @ -; max 64)", http.StatusBadRequest)
+		return
+	}
+	if len(req.ProjectRepos) > maxIngestCommits {
+		http.Error(w, fmt.Sprintf("too many project repositories in one request (max %d)", maxIngestCommits), http.StatusRequestEntityTooLarge)
 		return
 	}
 
@@ -167,7 +185,9 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, fmt.Sprintf("unknown mode %q", item.Mode), http.StatusBadRequest)
 			return
 		}
-		uid, err := s.store.ResolveIngestUID(sess.UID, sess.Machine)
+		// The developer is the request's, never a per-session field.
+		sess.Developer = developer
+		uid, err := s.store.ResolveIngestOwner(sess.UID, sess.Machine, developer)
 		if err != nil {
 			s.log.Error("ingest uid lookup failed", "uid", sess.UID, "error", err)
 			http.Error(w, "ingest failed", http.StatusInternalServerError)
@@ -176,7 +196,7 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		// A subagent's parent is mapped the same way as the session itself,
 		// so the link lands on the parent this machine pushed.
 		if sess.ParentUID != "" {
-			if sess.ParentUID, err = s.store.ResolveIngestUID(sess.ParentUID, sess.Machine); err != nil {
+			if sess.ParentUID, err = s.store.ResolveIngestOwner(sess.ParentUID, sess.Machine, developer); err != nil {
 				s.log.Error("ingest uid lookup failed", "uid", sess.ParentUID, "error", err)
 				http.Error(w, "ingest failed", http.StatusInternalServerError)
 				return
@@ -191,7 +211,7 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	}
 	orphaned := make([]string, 0, len(req.Orphaned))
 	for _, uid := range req.Orphaned {
-		resolved, err := s.store.ResolveIngestUID(uid, req.Machine)
+		resolved, err := s.store.ResolveIngestOwner(uid, req.Machine, developer)
 		if err == nil {
 			orphaned = append(orphaned, resolved)
 		}
@@ -204,6 +224,11 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.store.SaveCommits(req.Machine, req.Commits); err != nil {
 		s.log.Error("save commits failed", "machine", req.Machine, "error", err)
+		http.Error(w, "ingest failed", http.StatusInternalServerError)
+		return
+	}
+	if err := s.store.SaveProjectRepos(req.Machine, req.ProjectRepos); err != nil {
+		s.log.Error("save project repositories failed", "machine", req.Machine, "error", err)
 		http.Error(w, "ingest failed", http.StatusInternalServerError)
 		return
 	}

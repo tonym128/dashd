@@ -91,7 +91,7 @@ func TestPeriods(t *testing.T) {
 }
 
 func TestMatches(t *testing.T) {
-	a := Attrs{Agent: "ollama", Model: "GPT-5-mini", Machine: "desk", Project: "/w/client-a/app"}
+	a := Attrs{Agent: "ollama", Model: "GPT-5-mini", Machine: "desk", Project: "/w/client-a/app", Developer: "alice"}
 	tags := func(tag, project string) bool { return tag == "clientA" && strings.HasPrefix(project, "/w/client-a") }
 	for _, tc := range []struct {
 		b    Budget
@@ -104,6 +104,8 @@ func TestMatches(t *testing.T) {
 		{Budget{Scope: ScopeModel, Match: "gpt-5"}, false},
 		{Budget{Scope: ScopeModel, Match: "gpt-5-mini"}, true},
 		{Budget{Scope: ScopeMachine, Match: "desk"}, true},
+		{Budget{Scope: ScopeDeveloper, Match: "Alice"}, true},
+		{Budget{Scope: ScopeDeveloper, Match: "bob"}, false},
 		{Budget{Scope: ScopeProject, Match: "/w/client-a"}, true},
 		{Budget{Scope: ScopeProject, Match: "/w/client-b"}, false},
 		{Budget{Scope: ScopeTag, Match: "clientA"}, true},
