@@ -219,7 +219,7 @@ func TestLimitLine(t *testing.T) {
 			t.Errorf("line %q missing %q", got, want)
 		}
 	}
-	if r, ok := providerReader(options{home: "/h"}).(limits.ClaudeReader); !ok || r.CredentialsPath != "/h/.claude/.credentials.json" {
+	if r, ok := providerReader(options{home: "/h"}).(limits.ClaudeReader); !ok || r.CredentialsPath != filepath.Join("/h", ".claude", ".credentials.json") {
 		t.Fatalf("reader = %+v", r)
 	}
 }
