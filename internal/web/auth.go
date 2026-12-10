@@ -245,7 +245,8 @@ func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
-	case "/healthz":
+	case "/healthz", "/favicon.svg", "/favicon.ico":
+		// The icon is public too, so the sign-in page can show it.
 		a.next.ServeHTTP(w, r)
 		return
 	case "/login":
@@ -493,6 +494,7 @@ var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sign in · dashd</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
 :root{color-scheme:light dark;--bg:#0f1115;--card:#171a21;--text:#e6e8ee;--muted:#9aa3b2;--accent:#5b8def;--err:#f87171}
 @media (prefers-color-scheme: light){:root{--bg:#f5f6f8;--card:#fff;--text:#14171f;--muted:#5b6475}}
