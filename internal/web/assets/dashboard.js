@@ -1777,11 +1777,12 @@ updateSortIcons('tools-table', toolSort);
 
     // View tabs (overview, sessions, breakdown, system, all)
     const viewTabsEl = document.getElementById('view-tabs');
-    const validViews = new Set(['overview', 'insights', 'sessions', 'breakdown', 'planning', 'team', 'system', 'all']);
+    const validViews = new Set(['overview', 'insights', 'sessions', 'breakdown', 'planning', 'team', 'system', 'admin', 'all']);
     function setActiveView(view) {
         if (!validViews.has(view)) view = 'overview';
         // The Team view exists only on a server with developers.
         if (view === 'team' && !document.getElementById('team-section')) view = 'overview';
+        if (view === 'admin' && !document.getElementById('admin-console')) view = 'overview';
         if (viewTabsEl && viewTabsEl.querySelectorAll) {
             viewTabsEl.querySelectorAll('[data-view-tab]').forEach(tab => {
                 const active = tab.dataset.viewTab === view;
@@ -1802,6 +1803,7 @@ updateSortIcons('tools-table', toolSort);
             });
         }
         if (view === 'team' || view === 'all') loadTeam();
+        if ((view === 'admin' || view === 'all') && typeof window.dashdLoadAdmin === 'function') window.dashdLoadAdmin();
         try { localStorage.setItem('dashd:view', view); } catch (_) {}
         if (typeof history !== 'undefined' && history.replaceState) {
             history.replaceState(null, '', '#' + view);

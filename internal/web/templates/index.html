@@ -25,6 +25,7 @@
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-planning" tabindex="-1" data-view-tab="planning">Planning</button>
         {{if .Team}}<button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-team" tabindex="-1" data-view-tab="team">Team</button>{{end}}
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-system" tabindex="-1" data-view-tab="system">System</button>
+        {{if .Admin}}<button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-admin" tabindex="-1" data-view-tab="admin">Admin</button>{{end}}
       </nav>
     <div class="topbar-actions">
       <span class="generated-meta" id="generated-meta" data-epoch="{{.GeneratedEpoch}}" title="Data as of {{.Generated}}">Updated {{.Generated}}</span>
@@ -42,6 +43,7 @@
       <button type="button" id="theme-toggle" class="btn btn-icon" aria-label="Toggle light/dark theme" title="Toggle light/dark theme">&#9788;</button>
       <button type="button" id="shortcuts-help" class="btn btn-icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
       {{if .AuthEnabled}}
+      {{if .SignedInAs}}<span class="muted signed-in-as" title="Signed in with single sign-on">{{.SignedInAs}}</span>{{end}}
       <form method="post" action="/logout" class="logout-form"><button type="submit" class="btn btn-secondary" title="Sign out of this browser">Sign out</button></form>
       {{end}}
     </div>
@@ -739,7 +741,65 @@
     {{end}}
   </div>
 
-  <div class="section" data-view-section="system" id="admin-section">
+  {{if .Admin}}
+  <div class="section" data-view-section="admin" id="admin-console">
+    <div class="section-header"><span>Server</span><span class="badge" id="admin-you"></span></div>
+    <div class="admin-grid" id="admin-server"><div class="admin-card"><p>Loading…</p></div></div>
+  </div>
+
+  <div class="section" data-view-section="admin">
+    <div class="section-header"><span>Tokens</span><span class="badge">for push agents, scripts and sign-in</span></div>
+    <p class="section-note">An <strong>ingest</strong> token only pushes usage; one issued to a developer can only push as them. A <strong>read</strong> token opens the dashboard and read APIs; an <strong>admin</strong> token also opens this view. Issuing the first read or admin token turns sign-in on. dashd keeps only a hash: copy a new token when it is shown.</p>
+    <form class="inline-form" id="admin-token-form">
+      <label for="admin-token-role">Role</label>
+      <select id="admin-token-role"><option value="ingest">ingest</option><option value="read">read</option><option value="admin">admin</option></select>
+      <label for="admin-token-developer">Developer</label>
+      <input id="admin-token-developer" maxlength="64" placeholder="optional" pattern="[A-Za-z0-9][A-Za-z0-9._@-]*">
+      <label for="admin-token-machine">Machine</label>
+      <input id="admin-token-machine" maxlength="64" placeholder="optional, ingest only">
+      <label for="admin-token-label">Label</label>
+      <input id="admin-token-label" maxlength="200" placeholder="e.g. alice's laptop">
+      <button type="submit" class="btn btn-primary">Issue token</button>
+    </form>
+    <div class="admin-secret" id="admin-token-secret" hidden role="status">
+      <p><strong>Copy this token now.</strong> It will not be shown again.</p>
+      <input type="text" id="admin-token-secret-value" readonly aria-label="New token">
+      <button type="button" class="btn btn-secondary" id="admin-token-copy">Copy</button>
+    </div>
+    <table id="admin-tokens-table">
+      <thead><tr><th>ID</th><th>Role</th><th>Developer</th><th>Machine</th><th>Label</th><th>Created</th><th>State</th><th></th></tr></thead>
+      <tbody id="admin-tokens-tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="section" data-view-section="admin" id="admin-users-section">
+    <div class="section-header"><span>Single sign-on users</span><span class="badge" id="admin-sso-badge"></span></div>
+    <p class="section-note" id="admin-sso-note"></p>
+    <form class="inline-form" id="admin-user-form">
+      <label for="admin-user-email">Email</label>
+      <input id="admin-user-email" type="email" maxlength="254" required>
+      <label for="admin-user-role">Role</label>
+      <select id="admin-user-role"><option value="read">read</option><option value="admin">admin</option></select>
+      <label for="admin-user-developer">Developer</label>
+      <input id="admin-user-developer" maxlength="64" placeholder="defaults to their email" pattern="[A-Za-z0-9][A-Za-z0-9._@-]*">
+      <button type="submit" class="btn btn-primary">Add or update</button>
+    </form>
+    <table id="admin-users-table">
+      <thead><tr><th>Email</th><th>Name</th><th>Role</th><th>Developer</th><th>Last sign-in</th><th class="numeric">Sessions</th><th>State</th><th></th></tr></thead>
+      <tbody id="admin-users-tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="section" data-view-section="admin">
+    <div class="section-header"><span>Developers</span><span class="badge">usage is private until shared</span></div>
+    <table id="admin-developers-table">
+      <thead><tr><th>Developer</th><th>Usage</th><th></th></tr></thead>
+      <tbody id="admin-developers-tbody"></tbody>
+    </table>
+  </div>
+  {{end}}
+
+  <div class="section" data-view-section="system admin" id="admin-section">
     <div class="section-header"><span>Maintenance</span><span class="badge">admin</span></div>
     <div class="admin-grid">
       <div class="admin-card">
@@ -866,6 +926,7 @@
 <script src="/assets/dashboard.js"></script>
 <script src="/assets/app.js"></script>
 <script src="/assets/tables.js"></script>
+{{if .Admin}}<script src="/assets/admin.js"></script>{{end}}
 </body>
 </html>
 {{end}}

@@ -418,6 +418,7 @@ var migrations = []migration{
 	v14ProviderUsage,
 	v15SessionAnalytics,
 	v16Developers,
+	v17SSO,
 }
 
 // execScript turns a multi-statement script into a migration step.

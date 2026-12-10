@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,4 +151,100 @@ func openTeamStore(t *testing.T) *Store {
 	}
 	t.Cleanup(func() { st.Close() })
 	return st
+}
+
+func TestUsersAndSessions(t *testing.T) {
+	st := openTeamStore(t)
+	ctx := context.Background()
+	if err := st.SaveUser(User{Email: " Alice@Example.com ", Role: UserRoleAdmin, Developer: "alice", Name: "A"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []User{
+		{Email: "nope", Role: UserRoleRead},
+		{Email: "Name <x@y.z>", Role: UserRoleRead},
+		{Email: "b@example.com", Role: "root"},
+		{Email: "b@example.com", Role: UserRoleRead, Developer: "bad name"},
+		{Email: "b@example.com", Role: UserRoleRead, Name: strings.Repeat("x", 201)},
+	} {
+		if err := st.SaveUser(bad); err == nil {
+			t.Errorf("SaveUser(%+v) accepted", bad)
+		}
+	}
+	u, ok, err := st.User(ctx, "ALICE@example.com")
+	if err != nil || !ok || u.Role != UserRoleAdmin || u.Developer != "alice" {
+		t.Fatalf("user = %+v %v %v", u, ok, err)
+	}
+	if devs, _ := st.Developers(ctx); len(devs) != 1 {
+		t.Errorf("developer not recorded: %+v", devs)
+	}
+	if n, _ := st.AdminUsers(ctx); n != 1 {
+		t.Errorf("admins = %d", n)
+	}
+	secret, err := st.CreateSession("alice@example.com", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, _ := st.LookupSession(ctx, secret); !ok || got.Email != "alice@example.com" {
+		t.Errorf("lookup = %+v %v", got, ok)
+	}
+	for _, bad := range []string{"", "dashd_x", secret + "x", sessionPrefix + strings.Repeat("a", 120)} {
+		if _, ok, _ := st.LookupSession(ctx, bad); ok {
+			t.Errorf("LookupSession(%q) found", bad)
+		}
+	}
+	res, _ := st.QueryReadOnly(ctx, "SELECT hash FROM web_session", 5)
+	if len(res.Rows) != 1 || res.Rows[0][0] == secret {
+		t.Errorf("session stored in the clear: %+v", res)
+	}
+	if users, _ := st.Users(ctx); len(users) != 1 || users[0].Sessions != 1 {
+		t.Errorf("users = %+v", users)
+	}
+	// Sign-ins record the subject once, and the name each time.
+	_ = st.RecordLogin("alice@example.com", "s1", "Alice")
+	_ = st.RecordLogin("alice@example.com", "s2", "")
+	u, _, _ = st.User(ctx, "alice@example.com")
+	if u.Subject != "s1" || u.Name != "Alice" || u.LastLogin == 0 {
+		t.Errorf("after logins = %+v", u)
+	}
+	_ = st.ResetSubject("alice@example.com")
+	if u, _, _ = st.User(ctx, "alice@example.com"); u.Subject != "" {
+		t.Error("subject not reset")
+	}
+	// Expired and ended sessions do not look up.
+	short, _ := st.CreateSession("alice@example.com", -time.Second)
+	if _, ok, _ := st.LookupSession(ctx, short); ok {
+		t.Error("expired session found")
+	}
+	if err := st.EndSession(secret); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := st.LookupSession(ctx, secret); ok {
+		t.Error("ended session found")
+	}
+	// Disabling signs out; deleting removes.
+	again, _ := st.CreateSession("alice@example.com", time.Hour)
+	if err := st.SaveUser(User{Email: "alice@example.com", Role: UserRoleAdmin, Disabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := st.LookupSession(ctx, again); ok {
+		t.Error("disabled user's session found")
+	}
+	if n, _ := st.AdminUsers(ctx); n != 0 {
+		t.Errorf("disabled admin counted: %d", n)
+	}
+	if n, err := st.EndSessions("alice@example.com"); err != nil || n != 0 {
+		t.Errorf("EndSessions = %d %v", n, err)
+	}
+	if ok, _ := st.DeleteUser("alice@example.com"); !ok {
+		t.Error("delete failed")
+	}
+	if ok, _ := st.DeleteUser("alice@example.com"); ok {
+		t.Error("deleted twice")
+	}
+	if DeveloperForEmail(strings.Repeat("a", 70)+"@x.io") != "" || DeveloperForEmail("bo@x.io") != "bo@x.io" {
+		t.Error("DeveloperForEmail")
+	}
+	if v, err := st.SchemaVersion(); err != nil || v < 17 {
+		t.Errorf("schema = %d %v", v, err)
+	}
 }

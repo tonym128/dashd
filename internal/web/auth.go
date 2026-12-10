@@ -63,6 +63,9 @@ type AuthConfig struct {
 	// machine. They are looked up on use, so one issued or revoked while the
 	// server runs takes effect without a restart.
 	Tokens TokenStore
+	// SSO, when set, offers single sign-on with an OpenID Connect provider,
+	// and protects the dashboard.
+	SSO *SSOConfig
 }
 
 // TokenStore is where issued tokens are kept; *store.Store is one.
@@ -98,11 +101,14 @@ func WithSplitAuth(uiToken, ingestToken string, log *slog.Logger, next http.Hand
 
 // WithAuthConfig wraps next with token, cookie and role checks.
 func WithAuthConfig(cfg AuthConfig, next http.Handler) http.Handler {
-	if !cfg.any() && cfg.Tokens == nil {
+	if !cfg.any() && cfg.Tokens == nil && cfg.SSO == nil {
 		return next
 	}
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
+	}
+	if cfg.SSO != nil && cfg.SSO.SessionTTL <= 0 {
+		cfg.SSO.SessionTTL = 7 * 24 * time.Hour
 	}
 	return &authHandler{
 		cfg:          cfg,
@@ -117,6 +123,7 @@ type authHandler struct {
 	next         http.Handler
 	loginLimiter rateLimiter
 	failLog      throttledLog
+	sso          ssoState
 
 	// counts caches how many issued tokens of each role are live, which
 	// decides whether a route is protected at all.
@@ -200,7 +207,7 @@ func roleAllows(have, need Role, path string) bool {
 func (a *authHandler) required(ctx context.Context, path string) Role {
 	need := routeRole(path)
 	counts := a.tokenCounts(ctx)
-	issuedUI := counts[store.TokenRoleRead]+counts[store.TokenRoleAdmin] > 0
+	issuedUI := counts[store.TokenRoleRead]+counts[store.TokenRoleAdmin] > 0 || a.cfg.SSO != nil
 	switch need {
 	case RoleIngest:
 		if !a.cfg.any() && len(counts) == 0 {
@@ -224,7 +231,7 @@ func (a *authHandler) required(ctx context.Context, path string) Role {
 // handler steps aside entirely, as WithAuthConfig does for a server
 // configured with none.
 func (a *authHandler) unprotected(ctx context.Context) bool {
-	return !a.cfg.any() && len(a.tokenCounts(ctx)) == 0
+	return !a.cfg.any() && a.cfg.SSO == nil && len(a.tokenCounts(ctx)) == 0
 }
 
 func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -246,6 +253,15 @@ func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case "/logout":
 		a.serveLogout(w, r)
+		return
+	case ssoLoginPath, ssoCallbackPath:
+		if a.cfg.SSO == nil {
+			http.NotFound(w, r)
+		} else if r.URL.Path == ssoLoginPath {
+			a.serveSSOLogin(w, r)
+		} else {
+			a.serveSSOCallback(w, r)
+		}
 		return
 	}
 
@@ -309,6 +325,8 @@ type identity struct {
 	developer string
 	// tokenID is the issued token used, for a cookie minted from it.
 	tokenID string
+	// user is the email of someone signed in with single sign-on.
+	user string
 }
 
 // authenticate returns who the request proves to be, and whether the proof
@@ -418,6 +436,9 @@ func issuedCookieValue(id, hash string) string {
 }
 
 func (a *authHandler) identityForCookie(ctx context.Context, v string) identity {
+	if secret, ok := strings.CutPrefix(v, ssoCookiePrefix); ok {
+		return a.identityForSession(ctx, secret)
+	}
 	if rest, ok := strings.CutPrefix(v, "tok."); ok {
 		id, _, ok := strings.Cut(rest, ".")
 		if !ok || a.cfg.Tokens == nil || len(id) > 64 {
@@ -482,30 +503,34 @@ label{display:block;font-size:13px;margin-bottom:6px}
 input{box-sizing:border-box;width:100%;padding:10px 12px;border-radius:8px;border:1px solid #3a4150;background:transparent;color:inherit;font:inherit}
 button{margin-top:16px;width:100%;padding:10px;border:0;border-radius:8px;background:var(--accent);color:#fff;font:inherit;cursor:pointer}
 .err{color:var(--err);font-size:14px;margin-bottom:12px}
+.sso{display:block;text-align:center;margin:12px 0 4px;padding:10px;border-radius:8px;background:var(--accent);color:#fff;text-decoration:none}
+.or{text-align:center;margin:12px 0}
 </style></head><body>
 <form method="post" action="/login">
-<h1>dashd</h1><p>Enter the dashboard token to continue.</p>
+<h1>dashd</h1>
 {{if .Error}}<div class="err" role="alert">{{.Error}}</div>{{end}}
+{{if .SSO}}<a class="sso" href="/auth/sso/login?next={{.Next}}">Sign in with {{.SSO}}</a>
+<p class="or">or use a token</p>{{else}}<p>Enter the dashboard token to continue.</p>{{end}}
 <label for="token">Token</label>
 <input id="token" name="token" type="password" autocomplete="current-password" required autofocus>
 <input type="hidden" name="next" value="{{.Next}}">
 <button type="submit">Sign in</button>
 </form></body></html>`))
 
-func (a *authHandler) serveLogin(w http.ResponseWriter, r *http.Request) {
-	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-	h.Set("X-Frame-Options", "DENY")
-	h.Set("Referrer-Policy", "same-origin")
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Cache-Control", "no-store")
-
-	next := safeNext(r.FormValue("next"))
-	render := func(code int, msg string) {
-		h.Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(code)
-		_ = loginTmpl.Execute(w, map[string]string{"Error": msg, "Next": next})
+func (a *authHandler) renderLogin(w http.ResponseWriter, code int, msg, next string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
+	sso := ""
+	if a.cfg.SSO != nil {
+		sso = a.cfg.SSO.Name
 	}
+	_ = loginTmpl.Execute(w, map[string]string{"Error": msg, "Next": next, "SSO": sso})
+}
+
+func (a *authHandler) serveLogin(w http.ResponseWriter, r *http.Request) {
+	setLoginHeaders(w)
+	next := safeNext(r.FormValue("next"))
+	render := func(code int, msg string) { a.renderLogin(w, code, msg, next) }
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
 		render(http.StatusOK, "")
@@ -571,6 +596,13 @@ func (a *authHandler) serveLogout(w http.ResponseWriter, r *http.Request) {
 	if !sameOrigin(r) {
 		http.Error(w, "cross-origin logout refused", http.StatusForbidden)
 		return
+	}
+	if c, err := r.Cookie(cookieName); err == nil && a.cfg.SSO != nil {
+		if secret, ok := strings.CutPrefix(c.Value, ssoCookiePrefix); ok {
+			if err := a.cfg.SSO.Users.EndSession(secret); err != nil {
+				a.cfg.Log.Warn("could not end a session", "error", err)
+			}
+		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: isSecureRequest(r, a.cfg.TrustProxy)})
