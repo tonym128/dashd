@@ -33,3 +33,10 @@ func autostartFile(exe string) []byte {
 }
 
 func openURL(u string) error { return exec.Command("open", u).Start() }
+
+// notify shows a notification. The text goes in as arguments, never into the
+// script, so nothing in it can be read as AppleScript.
+func notify(title, body string) error {
+	return exec.Command("osascript", "-e", "on run argv", "-e",
+		"display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, body).Run()
+}

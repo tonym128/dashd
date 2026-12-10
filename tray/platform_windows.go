@@ -2,7 +2,9 @@ package main
 
 import (
 	"errors"
+	"os"
 	"os/exec"
+	"syscall"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -37,4 +39,23 @@ func setAutostart(exe string, on bool) error {
 
 func openURL(u string) error {
 	return exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Start()
+}
+
+// toastScript shows a toast through the Windows Runtime, as PowerShell, so
+// no module is needed. The text comes from the environment, never from the
+// script, so nothing in it can be read as PowerShell.
+const toastScript = `[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+$t = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+$x = $t.GetElementsByTagName('text')
+$x.Item(0).AppendChild($t.CreateTextNode($env:DASHD_NOTIFY_TITLE)) | Out-Null
+$x.Item(1).AppendChild($t.CreateTextNode($env:DASHD_NOTIFY_BODY)) | Out-Null
+$app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($t))`
+
+// notify shows a toast notification.
+func notify(title, body string) error {
+	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", toastScript)
+	cmd.Env = append(os.Environ(), "DASHD_NOTIFY_TITLE="+title, "DASHD_NOTIFY_BODY="+body)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return cmd.Run()
 }

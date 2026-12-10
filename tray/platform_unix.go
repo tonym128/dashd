@@ -27,3 +27,8 @@ func autostartFile(exe string) []byte {
 }
 
 func openURL(u string) error { return exec.Command("xdg-open", u).Start() }
+
+// notify shows a desktop notification through the freedesktop service.
+func notify(title, body string) error {
+	return exec.Command("notify-send", "-a", "dashd", title, body).Run()
+}

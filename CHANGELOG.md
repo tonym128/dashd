@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Plan-limit alerts:** with `-webhook-url` and `-limits-file`, the server posts an alert when a window reaches 80%, 95% and 100% (`-limit-alerts` to change, `off` to disable). Alerts use the provider's own reading where there is one, fire once per threshold, and re-arm after the window resets.
+- `dashd-tray` shows a desktop notification when a limit turns amber or red (`-notify=false` to turn it off).
+
 ## [0.16.0] - 2026-12-11
 
 ### Added

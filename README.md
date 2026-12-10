@@ -73,7 +73,8 @@ go build -o dashd ./cmd/dashd
 | `-backup-every`, `-backup-keep`, `-backup-dir` | off, `7`, beside the database | Rotating automatic backups |
 | `-git` | off | Read commit hashes, times and subjects in the projects agents worked in, for cost per commit; `push` sends them |
 | `-daily-budget`, `-monthly-budget` | none | Budget alerts in the UI and, with `-webhook-url`, by webhook |
-| `-webhook-url`, `-digest-every` | none | Budget alerts and periodic digests to Slack/Discord-style webhooks |
+| `-webhook-url`, `-digest-every` | none | Budget and plan-limit alerts and periodic digests to Slack/Discord-style webhooks |
+| `-limit-alerts` | `80,95,100` | With `-webhook-url` and `-limits-file`, the percentages at which a plan-limit window alerts; `off` disables |
 | `-tags-file` | none | JSON `{ "tag": ["/project/prefix", ...] }` for cost-centre reporting |
 | `-limits-file` | none | Subscription accounts and their usage windows; see [Plan limits](#plan-limits) |
 | `-provider-usage` | off | For `push` and `serve-and-scan`, read Claude's own limit utilization with Claude Code's local OAuth token |
@@ -305,6 +306,20 @@ Windows are derived from the calls dashd already stores, combined across every m
 
 The token and dollar figures are estimates of what you have set. Tune them against the warnings your agent shows.
 
+### Alerts
+
+With `-webhook-url` set, the server posts an alert when a window reaches each of the `-limit-alerts` thresholds (80%, 95% and 100% by default):
+
+```
+⚠️ dashd: Claude Pro 5-hour window is at 95% by the provider's own reading, resets in 1h20m; at this pace it reaches the limit in 40m.
+```
+
+- Each threshold alerts once.
+- A window re-arms only when it drops 10 points below the first threshold, as it does at a reset. The gap stops a rolling window that hovers near a threshold from alerting again and again.
+- Alerts use the provider's own reading wherever there is one.
+
+The tray app also shows a desktop notification when its limit turns amber or red. Turn that off with `-notify=false`.
+
 ### The provider's own reading (optional)
 
 With `-provider-usage`, `dashd push` and `dashd serve-and-scan` read Claude's own utilization every 5 minutes from Anthropic's usage endpoint, using the OAuth token Claude Code keeps in `~/.claude/.credentials.json`. The provider's figure is the one it enforces, so the Planning view shows it beside the derived one and uses it for warnings.
@@ -381,6 +396,7 @@ when = true
   - The icon is dashd's gauge mark. Its arc fills to the tightest limit's percentage and turns amber at 80%, red at 100%, and grey when the server can't be reached. On macOS the menu bar also shows the amount and percentage.
   - The menu lists today, the last 7 and 30 days and the month to date, each with its change against the period before, plus the limit window and when it resets.
   - It also has **Open dashboard**, **Refresh now**, **Start at login** and **Quit**.
+  - It shows a desktop notification when the limit turns amber (80%) or red (100%), once per rise; `-notify=false` turns this off. Linux uses `notify-send`, macOS `osascript` and Windows a PowerShell toast.
 - **Install:** download `dashd-tray_<version>_<os>_<arch>` from the release.
   - On macOS, move **dashd tray.app** to Applications. It is ad-hoc signed, not notarized, so the first time, right-click it and choose Open.
 - **Configure once, then start at login:**

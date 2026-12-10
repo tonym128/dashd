@@ -127,6 +127,8 @@ type options struct {
 	format      string
 	out         string
 	webhookURL  string
+	// limitAlerts are the plan-limit percentages that alert via the webhook.
+	limitAlerts string
 	digestEvery time.Duration
 	// query
 	sqlQuery   string
@@ -277,6 +279,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.out, "out", "", "for 'export'/'backup', the output file (export defaults to stdout)")
 	fs.StringVar(&o.webhookURL, "webhook-url", "",
 		"POST budget alerts and digests to this URL (Slack/Discord-compatible JSON; also DASHD_WEBHOOK_URL)")
+	fs.StringVar(&o.limitAlerts, "limit-alerts", "80,95,100",
+		"with -webhook-url and -limits-file, alert when a plan-limit window reaches these percentages (comma-separated), once each until it resets; off disables")
 	fs.DurationVar(&o.digestEvery, "digest-every", 0,
 		"with -webhook-url, send a usage digest on this interval (e.g. 168h for weekly); 0 disables")
 	fs.StringVar(&o.sqlQuery, "sql", "", "for 'query', a single read-only SQL query (SELECT, WITH, EXPLAIN)")
