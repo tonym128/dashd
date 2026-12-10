@@ -1,4 +1,4 @@
-# dashd
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/dashd-logo-dark.svg"><img src="docs/brand/dashd-logo-light.svg" alt="dashd" width="236" height="64"></picture></h1>
 
 A long-running cost dashboard for coding agents, written in Go.
 

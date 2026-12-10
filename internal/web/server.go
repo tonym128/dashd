@@ -30,7 +30,7 @@ import (
 	"github.com/tonym128/dashd/internal/store"
 )
 
-//go:embed assets/dashboard.css assets/dashboard.js assets/app.js assets/session.js assets/tables.js assets/admin.js
+//go:embed assets/dashboard.css assets/dashboard.js assets/app.js assets/session.js assets/tables.js assets/admin.js assets/favicon.svg
 var assets embed.FS
 
 //go:embed templates/*.html
@@ -136,6 +136,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/healthz", s.handleHealth)
 	mux.HandleFunc("/assets/", s.handleAsset)
+	// Browsers ask for /favicon.ico unprompted; both names serve the SVG.
+	mux.HandleFunc("/favicon.svg", s.handleFavicon)
+	mux.HandleFunc("/favicon.ico", s.handleFavicon)
 	mux.HandleFunc("/api/activity", s.handleActivity)
 	mux.HandleFunc("/api/ingest", s.handleIngest)
 	mux.HandleFunc("/api/models", s.handleModels)
@@ -186,6 +189,13 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 	})
 }
 
+// handleFavicon serves dashd's icon at the root, where a browser looks.
+func (s *Server) handleFavicon(w http.ResponseWriter, r *http.Request) {
+	r2 := r.Clone(r.Context())
+	r2.URL.Path = "/assets/favicon.svg"
+	s.handleAsset(w, r2)
+}
+
 func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/assets/")
 	switch name {
@@ -193,6 +203,8 @@ func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 	case "dashboard.js", "app.js", "session.js", "tables.js", "admin.js":
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	case "favicon.svg":
+		w.Header().Set("Content-Type", "image/svg+xml")
 	default:
 		http.NotFound(w, r)
 		return
