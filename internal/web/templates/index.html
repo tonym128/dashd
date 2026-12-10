@@ -22,6 +22,7 @@
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-insights" data-swap="tab-insights" tabindex="-1" data-view-tab="insights">Insights{{if .Insights}} ({{len .Insights}}){{end}}</button>
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-sessions" tabindex="-1" data-view-tab="sessions">Sessions</button>
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-breakdown" tabindex="-1" data-view-tab="breakdown">Breakdowns</button>
+        <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-leaderboard" tabindex="-1" data-view-tab="leaderboard">Leaderboard</button>
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-planning" tabindex="-1" data-view-tab="planning">Planning</button>
         {{if .Team}}<button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-team" tabindex="-1" data-view-tab="team">Team</button>{{end}}
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-system" tabindex="-1" data-view-tab="system">System</button>
@@ -616,6 +617,34 @@
       <input type="number" id="plan-fee" min="0.01" step="any" required>
       <button type="submit" class="btn btn-primary">Add plan</button>
     </form>
+  </div>
+
+  <div class="section" data-view-section="leaderboard" id="leaderboard-section">
+    <div class="section-header"><span>Leaderboard</span><span class="badge" id="leaderboard-period"></span></div>
+    <div class="inline-form leaderboard-controls">
+      <label for="leaderboard-by">Rank</label>
+      <select id="leaderboard-by">
+        <option value="model">Models</option>
+        <option value="agent">Agents</option>
+        <option value="project">Projects</option>
+        <option value="repo">Repositories</option>
+        <option value="machine">Machines</option>
+        {{if .Team}}<option value="developer">Developers</option>{{end}}
+      </select>
+      <span class="leaderboard-by-label">by</span>
+      <div class="leaderboard-metrics" role="group" aria-label="Rank by">
+        <button type="button" class="btn btn-secondary" data-leader-metric="cost" aria-pressed="true">Cost</button>
+        <button type="button" class="btn btn-secondary" data-leader-metric="tokens" aria-pressed="false">Tokens</button>
+        <button type="button" class="btn btn-secondary" data-leader-metric="output" aria-pressed="false">Output</button>
+        <button type="button" class="btn btn-secondary" data-leader-metric="calls" aria-pressed="false">Calls</button>
+        <button type="button" class="btn btn-secondary" data-leader-metric="tps" aria-pressed="false" title="Output tokens per second of model time; entries with under 30 s of timed calls are not ranked">Speed</button>
+      </div>
+    </div>
+    <p class="section-note">Follows the page's filters. With a date range, each entry's movement is against the period of the same length just before it.</p>
+    <table id="leaderboard-table">
+      <thead><tr><th class="numeric">#</th><th>Move</th><th><span id="leaderboard-name-head">Model</span></th><th><span id="leaderboard-value-head">Cost</span></th><th class="numeric">Cost</th><th class="numeric">Tokens</th><th class="numeric">Calls</th><th class="numeric">Share</th></tr></thead>
+      <tbody id="leaderboard-tbody"></tbody>
+    </table>
   </div>
 
   {{if .Team}}

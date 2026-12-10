@@ -166,6 +166,25 @@ var mcpTools = []mcpToolDef{
 		},
 	},
 	{
+		Name:        "get_leaderboard",
+		Description: "Rank models, agents, projects, repositories, machines or developers by cost, tokens, output tokens, calls or output tokens per second, with each entry's rank in the previous period of the same length. Private developers are folded into one unnamed total.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"by":      map[string]any{"type": "string", "enum": []string{"model", "agent", "project", "repo", "machine", "developer"}, "description": "What to rank (default model)"},
+				"metric":  map[string]any{"type": "string", "enum": []string{"cost", "tokens", "output", "calls", "tps"}, "description": "What to rank by (default cost)"},
+				"limit":   map[string]any{"type": "integer", "description": "Entries to return, 1-100 (default 10)"},
+				"range":   map[string]any{"type": "string", "description": "Rolling range shortcut (today, 7d, 30d, 90d, mtd); a range also gives the previous period to compare with"},
+				"from":    map[string]any{"type": "string", "description": "Start date YYYY-MM-DD"},
+				"to":      map[string]any{"type": "string", "description": "End date YYYY-MM-DD"},
+				"project": map[string]any{"type": "string", "description": "Filter by project"},
+				"agent":   map[string]any{"type": "string", "description": "Filter by agent"},
+				"model":   map[string]any{"type": "string", "description": "Filter by model"},
+				"machine": map[string]any{"type": "string", "description": "Filter by machine"},
+			},
+		},
+	},
+	{
 		Name:        "get_schema",
 		Description: "Return the SQLite database schema (tables, views, and columns) for writing read-only SQL queries with query_sql.",
 		InputSchema: map[string]any{
@@ -445,6 +464,28 @@ func (s *Server) callMCPTool(ctx context.Context, name string, args map[string]a
 		}
 		s.applyTagFilter(ctx, &filter, q)
 		doc, err := s.team(ctx, filter)
+		if err != nil {
+			return mcpErrorResult(err.Error()), nil
+		}
+		return mcpJSONResult(doc), nil
+
+	case "get_leaderboard":
+		q := argsToQuery(args)
+		for _, k := range []string{"by", "metric", "limit"} {
+			if v := strings.TrimSpace(argString(args, k)); v != "" {
+				q.Set(k, v)
+			}
+		}
+		lq, err := parseLeaderQuery(q)
+		if err != nil {
+			return mcpErrorResult(err.Error()), nil
+		}
+		filter, _, err := parseFilter(q)
+		if err != nil {
+			return mcpErrorResult(err.Error()), nil
+		}
+		s.applyTagFilter(ctx, &filter, q)
+		doc, err := s.leaderboard(ctx, filter, lq)
 		if err != nil {
 			return mcpErrorResult(err.Error()), nil
 		}
