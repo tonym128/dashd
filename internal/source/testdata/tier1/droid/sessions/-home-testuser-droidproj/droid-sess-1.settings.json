@@ -1,0 +1,1 @@
+{"model": "claude-sonnet-4-5", "providerLock": "anthropic", "providerLockTimestamp": "2026-11-09T10:00:00.000Z", "tokenUsage": {"inputTokens": 4000, "outputTokens": 800, "cacheCreationTokens": 1000, "cacheReadTokens": 20000, "thinkingTokens": 200, "totalTokens": 26000}}

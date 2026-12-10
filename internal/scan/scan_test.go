@@ -1264,8 +1264,21 @@ func TestDefaultSourcesCoversEveryAgentItKnowsAbout(t *testing.T) {
 	for _, s := range sources {
 		byAgent[s.Agent] = s
 	}
+	dbAgents := map[string]DBSource{}
+	for _, d := range DefaultDBSources(home) {
+		dbAgents[d.Agent] = d
+	}
 	for agent, rel := range HomeRelativeRoots {
 		want := filepath.Join(home, rel)
+		if d, ok := dbAgents[agent]; ok {
+			if len(d.Paths) == 0 || d.Paths[0] != want {
+				t.Errorf("%s's first database is %v, want %q from HomeRelativeRoots", agent, d.Paths, want)
+			}
+			if _, walked := byAgent[agent]; walked {
+				t.Errorf("%s is both a tree source and a database source", agent)
+			}
+			continue
+		}
 		if agent == model.AgentOpencode {
 			if openCodeDB != want {
 				t.Errorf("the OpenCode database is %q, want %q from HomeRelativeRoots",
@@ -1297,9 +1310,9 @@ func TestDefaultSourcesCoversEveryAgentItKnowsAbout(t *testing.T) {
 			t.Errorf("%s matches no file extension, so it discovers nothing", agent)
 		}
 	}
-	if len(sources) != len(HomeRelativeRoots)-1 {
+	if want := len(HomeRelativeRoots) - 1 - len(dbAgents); len(sources) != want {
 		t.Errorf("DefaultSources returned %d tree sources, want %d (one per agent "+
-			"except OpenCode, which is a database)", len(sources), len(HomeRelativeRoots)-1)
+			"except OpenCode and the database agents)", len(sources), want)
 	}
 }
 

@@ -31,6 +31,23 @@ type jsonlParser struct {
 	// carried in the cursor. Only a parser whose records are running totals needs
 	// one; see lastCodexTotals.
 	resumeBaseline func(path string, from int64) map[string]any
+	// uidFromPath names the session from its path when the file name is not
+	// the id, such as agents that write every session to events.jsonl inside a
+	// directory named after it. Used where uidFrom finds nothing.
+	uidFromPath func(path string) string
+	// newState, when set, makes a fresh per-read state for a parser that
+	// carries values across records (the model a later record inherits).
+	newState func() any
+}
+
+// pathUID is the fallback session id for path.
+func (p *jsonlParser) pathUID(path string) string {
+	if p.uidFromPath != nil {
+		if id := p.uidFromPath(path); id != "" {
+			return id
+		}
+	}
+	return stem(path)
 }
 
 // parseCtx carries what a consume hook needs beyond the record itself.
@@ -52,6 +69,13 @@ type parseCtx struct {
 	// claudeTools maps a tool_use id to its row in the builder, so the
 	// tool_result that arrives later completes that row instead of adding one.
 	claudeTools map[string]int
+
+	// path is the file being read, and full says the read started at its
+	// beginning rather than resuming past a cursor.
+	path string
+	full bool
+	// state is a parser's own running state across records; see newState.
+	state any
 }
 
 type pendingTool struct {
@@ -93,13 +117,13 @@ func (p *jsonlParser) Parse(path string, prev model.ScanState, pricer *Pricer) (
 			project = p.projectFrom(path)
 		}
 		if uid == "" {
-			uid = stem(path)
+			uid = p.pathUID(path)
 		}
 		next.SessionUID = uid
 	} else {
 		uid = prev.SessionUID
 		if uid == "" {
-			uid = stem(path)
+			uid = p.pathUID(path)
 			next.SessionUID = uid
 		}
 	}
@@ -112,7 +136,10 @@ func (p *jsonlParser) Parse(path string, prev model.ScanState, pricer *Pricer) (
 	if len(recs) > 0 {
 		b.ordinal = recs[0].Ordinal
 	}
-	ctx := &parseCtx{pricer: pricer, pendingToolCalls: map[string]pendingTool{}}
+	ctx := &parseCtx{pricer: pricer, pendingToolCalls: map[string]pendingTool{}, path: path, full: from == 0}
+	if p.newState != nil {
+		ctx.state = p.newState()
+	}
 
 	// A parser whose records are cumulative needs the total as it stood at the
 	// cursor, which a resumed read starts after. It is recovered from the log
@@ -147,7 +174,7 @@ func (p *jsonlParser) SessionUID(path string) string {
 			}
 		}
 	}
-	return stem(path)
+	return p.pathUID(path)
 }
 
 // resumePoint decides where to start reading.

@@ -1,0 +1,3 @@
+{"type":"session","id":"dsh-sess-1","created_at":"2026-11-07T06:00:00Z","cwd":"/home/testuser/dshproj","isSeeded":false}
+{"type":"request/header","seq":1,"time":1794031200000,"data":{"header":{"config":{"provider":"deepseek","model":"deepseek-chat"}}}}
+{"type":"assistant/message","seq":2,"time":1794031205000,"data":{"usage":{"inputTokens":999,"outputTokens":99}}}

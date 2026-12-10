@@ -37,6 +37,7 @@ type options struct {
 	models        string
 	modelsRefresh time.Duration
 	opencode      string
+	probe         string
 	machine       string
 	remote        string
 	once          bool
@@ -142,6 +143,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"auto-update models.json from OpenRouter on this interval (e.g. 24h); 0 disables")
 	fs.StringVar(&o.opencode, "opencode", "",
 		"path to the OpenCode database (default: inside -home)")
+	fs.StringVar(&o.probe, "probe", "",
+		"for 'doctor', parse one agent's logs without storing anything and report what was found")
 	fs.StringVar(&o.machine, "machine", defaultHostname(),
 		"machine name attached to scanned sessions and calls")
 	fs.StringVar(&o.remote, "remote", "",

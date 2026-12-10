@@ -304,6 +304,8 @@ func run(o options, command string, stdout io.Writer) error {
 		Sources:    sources,
 		Machine:    o.machine,
 		OpenCodeDB: openCodeDB,
+		KiloDB:     scan.KiloDBPath(o.home),
+		DBSources:  scan.DefaultDBSources(o.home),
 	})
 
 	switch command {

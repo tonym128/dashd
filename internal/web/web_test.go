@@ -3,6 +3,7 @@ package web
 import (
 	"embed"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -658,7 +659,7 @@ func TestEmptyDatabaseExplainsItselfRatherThanRenderingNothing(t *testing.T) {
 
 	for _, want := range []string{
 		"Sources", // the source-detection panel
-		"0 of 6 sources found",
+		fmt.Sprintf("0 of %d sources found", len(knownSources)),
 		"No scan has run yet",
 	} {
 		if !strings.Contains(body, want) {
@@ -718,7 +719,7 @@ func TestSourcePanelReportsAFailingSource(t *testing.T) {
 	}
 	// A source that errored is not counted as found even though the walk saw
 	// files: the pass did not complete.
-	want := "0 of 6 sources found · 1 failing"
+	want := fmt.Sprintf("0 of %d sources found · 1 failing", len(knownSources))
 	if !strings.Contains(body, want) {
 		t.Errorf("source summary = %q, want it to contain %q", sourceSummaryOf(body), want)
 	}

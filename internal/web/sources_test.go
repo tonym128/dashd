@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -75,13 +76,15 @@ func TestSourceHintsMatchTheScannerRoots(t *testing.T) {
 // parser without adding a panel row means that agent is scanned and never
 // reported.
 func TestSourceHintsCoverTheAgentsTheParsersRead(t *testing.T) {
-	parsers := map[string]func() string{
-		model.AgentPi:       func() string { return "pi" },
-		model.AgentClaude:   func() string { return "claude" },
-		model.AgentCodex:    func() string { return "codex" },
-		model.AgentGemini:   func() string { return "gemini" },
-		model.AgentAgy:      func() string { return "agy" },
-		model.AgentOpencode: func() string { return "opencode" },
+	// The agents the scanner actually reads, from its own source lists.
+	home := t.TempDir()
+	parsers := map[string]bool{model.AgentOpencode: true, model.AgentKilo: true}
+	sources, _ := scan.DefaultSources(home)
+	for _, src := range sources {
+		parsers[src.Agent] = true
+	}
+	for _, src := range scan.DefaultDBSources(home) {
+		parsers[src.Agent] = true
 	}
 	// Every agent the panel knows must have a parser, so a row cannot promise a
 	// location nothing reads.
@@ -167,11 +170,11 @@ func TestSourceSummaryCountsWhatItSaysItCounts(t *testing.T) {
 		statuses []scanStatusView
 		want     []string
 	}{
-		{"nothing at all", nil, []string{"0 of 6", "6 not scanned"}},
-		{"everything found", all(), []string{"6 of 6", "sources found"}},
+		{"nothing at all", nil, []string{fmt.Sprintf("0 of %d", len(knownSources)), fmt.Sprintf("%d not scanned", len(knownSources))}},
+		{"everything found", all(), []string{fmt.Sprintf("%d of %d", len(knownSources), len(knownSources)), "sources found"}},
 		{
 			"some of each", mixed,
-			[]string{"2 of 6", "2 with no logs", "1 failing", "1 not scanned"},
+			[]string{fmt.Sprintf("2 of %d", len(knownSources)), "2 with no logs", "1 failing", fmt.Sprintf("%d not scanned", len(knownSources)-5)},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

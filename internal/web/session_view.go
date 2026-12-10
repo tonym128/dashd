@@ -33,8 +33,13 @@ func resumeCommand(s store.SessionRow) string {
 		return "cd " + cwd + " && " + shQuote("agy") + " --conversation " + uid
 	case "opencode":
 		return "cd " + cwd + " && " + shQuote("opencode") + " --session " + uid
+	case "pi":
+		return "cd " + cwd + " && " + shQuote(s.Agent) + " --session " + shQuote(strings.ReplaceAll(s.Path, `\`, "/"))
 	}
-	return "cd " + cwd + " && " + shQuote(s.Agent) + " --session " + shQuote(strings.ReplaceAll(s.Path, `\`, "/"))
+	// The Tier 1 agents' resume flags have not been confirmed, and a command
+	// the button vouches for must not be a guess: take the reader to the
+	// project and no further.
+	return "cd " + cwd
 }
 
 type modelSplitRow struct {

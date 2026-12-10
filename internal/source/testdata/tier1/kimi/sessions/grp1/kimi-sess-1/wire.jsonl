@@ -1,0 +1,4 @@
+{"type":"turn.begin","time":1793970000000}
+{"type":"usage.record","usageScope":"turn","time":1793970005000,"usage":{"inputOther":1500,"output":250,"inputCacheCreation":0,"inputCacheRead":2500}}
+{"type":"usage.record","usageScope":"session","time":1793970006000,"usage":{"inputOther":1500,"output":250,"inputCacheCreation":0,"inputCacheRead":2500}}
+{"type":"usage.record","usageScope":"turn","model":"kimi-code/kimi-k2-thinking","time":1793970020000,"usage":{"inputOther":700,"output":900,"inputCacheCreation":100,"inputCacheRead":3000}}

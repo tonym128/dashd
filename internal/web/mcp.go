@@ -66,7 +66,7 @@ var mcpTools = []mcpToolDef{
 				"from":    map[string]any{"type": "string", "description": "Start date YYYY-MM-DD (inclusive)"},
 				"to":      map[string]any{"type": "string", "description": "End date YYYY-MM-DD (inclusive)"},
 				"project": map[string]any{"type": "string", "description": "Filter by project path (comma-separated)"},
-				"agent":   map[string]any{"type": "string", "description": "Filter by agent/harness: claude, codex, gemini, agy, opencode, pi"},
+				"agent":   map[string]any{"type": "string", "description": "Filter by agent/harness: claude, codex, gemini, agy, opencode, pi, cursor, copilot, droid, kiro, goose, roo, kilo, openclaw, hermes, grok, kimi, qwen, dsh, cline, zcode"},
 				"model":   map[string]any{"type": "string", "description": "Filter by model name (comma-separated)"},
 				"machine": map[string]any{"type": "string", "description": "Filter by machine name (comma-separated)"},
 				"tag":     map[string]any{"type": "string", "description": "Filter by cost-centre tag"},

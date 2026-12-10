@@ -34,6 +34,22 @@ var sourceNote = map[string]string{
 	model.AgentAgy:    "SQLite conversations under ~/.gemini/antigravity or ~/.gemini/antigravity-cli.",
 	model.AgentOpencode: "One SQLite database holds every session, across both the " +
 		"1.x and the 2.x tables.",
+
+	model.AgentCursor:   "Unverified. Chat history in Cursor's state.vscdb; Cursor records token counts for only some messages.",
+	model.AgentCopilot:  "Unverified. One events.jsonl per session directory.",
+	model.AgentDroid:    "Unverified. Session totals in <session>.settings.json.",
+	model.AgentKiro:     "Unverified. One JSON file per Kiro CLI session.",
+	model.AgentGoose:    "Unverified. Session totals in Goose's sessions.db.",
+	model.AgentRoo:      "Unverified. ui_messages.json per task, in any VS Code family editor's globalStorage.",
+	model.AgentKilo:     "Unverified. Kilo Code extension tasks in globalStorage, and Kilo CLI's ~/.local/share/kilo/kilo.db.",
+	model.AgentOpenClaw: "Unverified. JSONL per session; ~/.clawdbot and ~/.moltbot are read too.",
+	model.AgentHermes:   "Unverified. Session totals in Hermes' state.db.",
+	model.AgentGrok:     "Unverified. One updates.jsonl per session.",
+	model.AgentKimi:     "Unverified. wire.jsonl per session, under ~/.kimi or ~/.kimi-code.",
+	model.AgentQwen:     "Unverified. JSONL chats per project, archived ones included.",
+	model.AgentDSH:      "Unverified. Newest session.jsonl generation per session directory.",
+	model.AgentCline:    "Unverified. ui_messages.json per task, in any VS Code family editor's globalStorage or ~/.cline.",
+	model.AgentZCode:    "Unverified. One model_usage row per call in db.sqlite.",
 }
 
 // knownSources is the set of agents this build can read, with the log location

@@ -446,6 +446,22 @@ func clampNonNeg(v int64) int64 {
 // show for it: the old tables still exist, they just no longer hold the new work.
 type OpenCodeParser struct {
 	DBPath string
+	// AgentName is the agent the sessions are filed under: OpenCode, or a
+	// fork that kept its database layout (Kilo CLI). Empty means OpenCode.
+	AgentName string
+}
+
+func (p *OpenCodeParser) agent() string {
+	if p.AgentName == "" {
+		return model.AgentOpencode
+	}
+	return p.AgentName
+}
+
+// NewKiloCLIParser reads Kilo CLI, an OpenCode fork that keeps OpenCode's
+// database layout in its own kilo.db.
+func NewKiloCLIParser(dbPath string) *OpenCodeParser {
+	return &OpenCodeParser{DBPath: dbPath, AgentName: model.AgentKilo}
 }
 
 // The tables the OpenCode parser reads, most current first. The order is the
@@ -522,7 +538,7 @@ func openCodeLayoutOf(db *sql.DB) (openCodeLayout, error) {
 // so a caller scanning a whole pass can reach the batched ParseAll.
 func NewOpenCodeParser(dbPath string) *OpenCodeParser { return &OpenCodeParser{DBPath: dbPath} }
 
-func (p *OpenCodeParser) Agent() string { return model.AgentOpencode }
+func (p *OpenCodeParser) Agent() string { return p.agent() }
 
 // SessionUID is the session id, which is the primary key of the row this file
 // holds; the database as a whole has no single session.
@@ -536,8 +552,8 @@ func (p *OpenCodeParser) Parse(sessionID string, prev model.ScanState, pricer *P
 	db, err := openReadOnly(p.DBPath)
 	if err != nil {
 		return model.SessionWrite{}, model.ScanState{
-			Path:       "opencode:" + sessionID,
-			Agent:      model.AgentOpencode,
+			Path:       p.agent() + ":" + sessionID,
+			Agent:      p.agent(),
 			Cursor:     model.CursorTimeMax,
 			SessionUID: sessionID,
 			Size:       fileSize(p.DBPath),
@@ -546,7 +562,7 @@ func (p *OpenCodeParser) Parse(sessionID string, prev model.ScanState, pricer *P
 	defer db.Close()
 	layout, err := openCodeLayoutOf(db)
 	if err != nil {
-		return model.SessionWrite{}, openCodeRetryState(p.DBPath, sessionID), err
+		return model.SessionWrite{}, openCodeRetryState(p.agent(), p.DBPath, sessionID), err
 	}
 	return p.parseWith(db, layout, sessionID, prev, pricer)
 }
@@ -558,10 +574,10 @@ func (p *OpenCodeParser) Parse(sessionID string, prev model.ScanState, pricer *P
 // from the start rather than treating the session as read to the end: a scan that
 // failed halfway through a schema it did not recognise must not leave a cursor
 // that says the work is done.
-func openCodeRetryState(dbPath, sessionID string) model.ScanState {
+func openCodeRetryState(agent, dbPath, sessionID string) model.ScanState {
 	return model.ScanState{
-		Path:       "opencode:" + sessionID,
-		Agent:      model.AgentOpencode,
+		Path:       agent + ":" + sessionID,
+		Agent:      agent,
 		Cursor:     model.CursorTimeMax,
 		SessionUID: sessionID,
 		Size:       fileSize(dbPath),
@@ -690,8 +706,8 @@ func openCodeReadSession(db *sql.DB, layout openCodeLayout, sessionID string) (o
 
 func (p *OpenCodeParser) parseWith(db *sql.DB, layout openCodeLayout, sessionID string, prev model.ScanState, pricer *Pricer) (model.SessionWrite, model.ScanState, error) {
 	next := model.ScanState{
-		Path:       "opencode:" + sessionID,
-		Agent:      model.AgentOpencode,
+		Path:       p.agent() + ":" + sessionID,
+		Agent:      p.agent(),
 		Cursor:     model.CursorTimeMax,
 		SessionUID: sessionID,
 		ModTime:    prev.ModTime,
@@ -704,7 +720,7 @@ func (p *OpenCodeParser) parseWith(db *sql.DB, layout openCodeLayout, sessionID 
 		return model.SessionWrite{}, next, err
 	}
 
-	b := newSessionBuilder(sessionID, model.AgentOpencode, sess.directory)
+	b := newSessionBuilder(sessionID, p.agent(), sess.directory)
 	b.title = sess.title
 	if sess.title == "" {
 		b.title = filepath.Base(sess.directory)

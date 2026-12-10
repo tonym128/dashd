@@ -40,6 +40,12 @@ type Source struct {
 	Recurse bool
 	// SkipDirs are directory names never worth descending into.
 	SkipDirs []string
+	// Match, when set, must also accept a file for it to be read, for agents
+	// whose logs share an extension with files that are not logs.
+	Match func(path string) bool
+	// Select, when set, narrows the discovered files, such as keeping only
+	// the newest generation of a migrated session.
+	Select func(paths []string) []string
 
 	// parserFor produces the parser for one discovered unit of work.
 	parserFor func() source.Parser
@@ -92,6 +98,11 @@ type Config struct {
 	// because every session lives in one shared database: the unit of work is a
 	// row, not a file.
 	OpenCodeDB string
+	// KiloDB, when set, adds Kilo CLI, an OpenCode fork with OpenCode's
+	// database layout.
+	KiloDB string
+	// DBSources are agents that keep every session in one database.
+	DBSources []DBSource
 
 	// Now is injectable for tests.
 	Now func() time.Time
@@ -151,44 +162,61 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 
 	changedFiles, changedSessions := 0, 0
 	var errs []error
-	for _, src := range s.cfg.Sources {
-		found, ingested, err := s.scanSource(ctx, src, states)
-		// Whatever was ingested before or around a failure is in the store,
-		// so it counts either way.
-		changedFiles += found.changed
+	// One status row per agent, summed over every source the agent has: Kilo
+	// is read from extension task files and from a CLI database, and the
+	// second must not overwrite what the first recorded.
+	type agentTally struct {
+		seen, changed, ingested int
+		errs                    []error
+	}
+	tallies := map[string]*agentTally{}
+	var agentOrder []string
+	tally := func(agent string, seen, changed, ingested int, err error) {
+		t, ok := tallies[agent]
+		if !ok {
+			t = &agentTally{}
+			tallies[agent] = t
+			agentOrder = append(agentOrder, agent)
+		}
+		t.seen += seen
+		t.changed += changed
+		t.ingested += ingested
+		changedFiles += changed
 		changedSessions += ingested
-		if err != nil {
-			if errors.Is(err, context.Canceled) {
-				s.log.Info("source scan canceled", "agent", src.Agent)
-				errs = append(errs, fmt.Errorf("%s: %w", src.Agent, err))
-				continue
-			}
+		if err == nil {
+			return
+		}
+		if errors.Is(err, context.Canceled) {
+			s.log.Info("source scan canceled", "agent", agent)
+		} else {
 			// One broken source must not stop the others; the failure is
 			// recorded on that source's status and surfaced in the UI, and
 			// joined into the returned error so a cron-driven caller's exit
 			// code reflects it.
-			s.log.Error("source scan failed", "agent", src.Agent, "error", err)
-			s.recordStatus(src.Agent, found.seen, found.changed, ingested, err)
-			errs = append(errs, fmt.Errorf("%s: %w", src.Agent, err))
-			continue
+			s.log.Error("source scan failed", "agent", agent, "error", err)
+			t.errs = append(t.errs, err)
 		}
-		s.recordStatus(src.Agent, found.seen, found.changed, ingested, nil)
+		errs = append(errs, fmt.Errorf("%s: %w", agent, err))
 	}
-
+	for _, src := range s.cfg.Sources {
+		found, ingested, err := s.scanSource(ctx, src, states)
+		tally(src.Agent, found.seen, found.changed, ingested, err)
+	}
 	if s.cfg.OpenCodeDB != "" {
-		seen, changed, ingested, err := s.scanOpenCode(ctx, states)
-		if err != nil {
-			if errors.Is(err, context.Canceled) {
-				s.log.Info("opencode scan canceled")
-				errs = append(errs, fmt.Errorf("opencode: %w", err))
-			} else {
-				s.log.Error("opencode scan failed", "error", err)
-				s.recordStatus(model.AgentOpencode, seen, changed, ingested, err)
-				errs = append(errs, fmt.Errorf("opencode: %w", err))
-			}
-		} else {
-			s.recordStatus(model.AgentOpencode, seen, changed, ingested, nil)
-		}
+		seen, changed, ingested, err := s.scanOpenCode(ctx, states, source.NewOpenCodeParser(s.cfg.OpenCodeDB))
+		tally(model.AgentOpencode, seen, changed, ingested, err)
+	}
+	if s.cfg.KiloDB != "" {
+		seen, changed, ingested, err := s.scanOpenCode(ctx, states, source.NewKiloCLIParser(s.cfg.KiloDB))
+		tally(model.AgentKilo, seen, changed, ingested, err)
+	}
+	for _, src := range s.cfg.DBSources {
+		seen, changed, ingested, err := s.scanDB(ctx, src, states)
+		tally(src.Agent, seen, changed, ingested, err)
+	}
+	for _, agent := range agentOrder {
+		t := tallies[agent]
+		s.recordStatus(agent, t.seen, t.changed, t.ingested, errors.Join(t.errs...))
 	}
 
 	// Flag sessions whose source file has vanished. The history is kept and only
@@ -380,7 +408,11 @@ func (s *Scanner) ingest(path string, prev model.ScanState, parser source.Parser
 	// session would delete rows the fresh parse never re-read, because an
 	// incremental read returns only the increment. An idle pass would then
 	// quietly erase the session it was supposed to leave alone.
-	same := prev.Cursor == model.CursorRowID || sameHead(path, prev)
+	//
+	// A document rewritten whole has no increment to append: every change is
+	// a replacement, and an unchanged file never got this far.
+	whole := next.Cursor == model.CursorWhole
+	same := !whole && (prev.Cursor == model.CursorRowID || sameHead(path, prev))
 	if prev.Offset > 0 && next.Offset == prev.Offset && same {
 		// Still refresh the bookkeeping so the recorded size and mtime stay
 		// current; otherwise every future pass re-stats this file in full.
@@ -470,26 +502,24 @@ func sameHead(path string, prev model.ScanState) bool {
 // Returns (sessions seen, sessions changed, calls ingested). Unlike the file
 // sources the unit here is a session rather than a file, so the counts describe
 // sessions and are labelled as such on the status page.
-func (s *Scanner) scanOpenCode(ctx context.Context, states map[string]model.ScanState) (seen, changed, ingested int, err error) {
-	if _, err := os.Stat(s.cfg.OpenCodeDB); err != nil {
+func (s *Scanner) scanOpenCode(ctx context.Context, states map[string]model.ScanState, parser *source.OpenCodeParser) (seen, changed, ingested int, err error) {
+	if _, err := os.Stat(parser.DBPath); err != nil {
 		return 0, 0, 0, nil // not installed; not an error
 	}
-	ids, err := openCodeSessionIDs(s.cfg.OpenCodeDB)
+	ids, err := openCodeSessionIDs(parser.DBPath)
 	if err != nil {
 		return 0, 0, 0, err
 	}
 	seen = len(ids)
 
-	// Keyed by the same "opencode:<id>" the state rows use.
+	// Keyed by the same "<agent>:<id>" the state rows use.
 	prev := make(map[string]model.ScanState, len(ids))
 	for _, id := range ids {
-		if st, ok := states["opencode:"+id]; ok {
+		if st, ok := states[parser.Agent()+":"+id]; ok {
 			prev[id] = st
 		}
 	}
 
-	// The concrete type, not the interface: batching is OpenCode-specific.
-	parser := source.NewOpenCodeParser(s.cfg.OpenCodeDB)
 	sessions, next, err := parser.ParseAll(ids, prev, s.cfg.Pricer)
 	if err != nil {
 		return seen, changed, ingested, err
@@ -599,7 +629,7 @@ func discover(src Source) ([]string, error) {
 				}
 				return nil
 			}
-			if strings.EqualFold(filepath.Ext(path), src.Ext) {
+			if strings.EqualFold(filepath.Ext(path), src.Ext) && (src.Match == nil || src.Match(path)) {
 				if !seen[path] {
 					seen[path] = true
 					out = append(out, path)
@@ -612,6 +642,9 @@ func discover(src Source) ([]string, error) {
 		}
 	}
 	sort.Strings(out)
+	if src.Select != nil {
+		out = src.Select(out)
+	}
 	return out, nil
 }
 
@@ -631,7 +664,7 @@ func (s *Scanner) markVanished(states map[string]model.ScanState) (int, error) {
 		if st.Path == "" {
 			continue
 		}
-		if strings.HasPrefix(st.Path, "opencode:") {
+		if strings.HasPrefix(st.Path, "opencode:") || strings.HasPrefix(st.Path, "kilo:") || strings.HasPrefix(st.Path, dbStatePrefix) {
 			continue
 		}
 		if _, err := os.Stat(path); err != nil {
@@ -703,6 +736,25 @@ var HomeRelativeRoots = map[string]string{
 	model.AgentGemini:   ".gemini",
 	model.AgentAgy:      ".gemini/antigravity/conversations",
 	model.AgentOpencode: ".local/share/opencode/opencode.db",
+
+	// Tier 1. Most have more than one location (per OS, per editor, per
+	// rename); this is the Linux default shown in the source panel, and
+	// tier1Sources and DefaultDBSources list the rest.
+	model.AgentCursor:   ".config/Cursor/User/globalStorage/state.vscdb",
+	model.AgentCopilot:  ".copilot/session-state",
+	model.AgentDroid:    ".factory/sessions",
+	model.AgentKiro:     ".kiro/sessions/cli",
+	model.AgentGoose:    ".local/share/goose/sessions/sessions.db",
+	model.AgentRoo:      ".config/Code/User/globalStorage/rooveterinaryinc.roo-cline/tasks",
+	model.AgentKilo:     ".config/Code/User/globalStorage/kilocode.kilo-code/tasks",
+	model.AgentOpenClaw: ".openclaw/agents",
+	model.AgentHermes:   ".hermes/state.db",
+	model.AgentGrok:     ".grok/sessions",
+	model.AgentKimi:     ".kimi/sessions",
+	model.AgentQwen:     ".qwen/projects",
+	model.AgentDSH:      ".dsh/sessions",
+	model.AgentCline:    ".config/Code/User/globalStorage/saoudrizwan.claude-dev/tasks",
+	model.AgentZCode:    ".zcode/cli/db/db.sqlite",
 }
 
 // HomeRelativeRoot returns one agent's log location relative to the home
@@ -749,6 +801,7 @@ func DefaultSources(home string) ([]Source, string) {
 			parserFor: func() source.Parser { return source.NewAntigravityParser() },
 		},
 	}
+	sources = append(sources, tier1Sources(home)...)
 	return sources, root(model.AgentOpencode)
 }
 

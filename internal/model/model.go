@@ -23,6 +23,26 @@ const (
 	AgentGemini   = "gemini"
 	AgentAgy      = "agy"
 	AgentOpencode = "opencode"
+
+	// Tier 1 agents: each supported by three or more competing trackers. Their
+	// parsers were written from public documentation and other trackers'
+	// source rather than real installs, so each is marked unverified until a
+	// user confirms it with `dashd doctor -probe <agent>`.
+	AgentCursor   = "cursor"
+	AgentCopilot  = "copilot"
+	AgentDroid    = "droid"
+	AgentKiro     = "kiro"
+	AgentGoose    = "goose"
+	AgentRoo      = "roo"
+	AgentKilo     = "kilo"
+	AgentOpenClaw = "openclaw"
+	AgentHermes   = "hermes"
+	AgentGrok     = "grok"
+	AgentKimi     = "kimi"
+	AgentQwen     = "qwen"
+	AgentDSH      = "dsh"
+	AgentCline    = "cline"
+	AgentZCode    = "zcode"
 )
 
 // Call is a single LLM request extracted from a session log.
@@ -206,6 +226,10 @@ const (
 	CursorBytes   = "bytes"    // JSONL: byte offset into an append-only log
 	CursorRowID   = "rowid"    // SQLite: highest row id consumed
 	CursorTimeMax = "time_max" // SQLite: highest update timestamp consumed
+	// CursorWhole marks a file that is rewritten whole as it grows (a JSON
+	// document, not a log), so every change is re-read in full and replaces
+	// the session.
+	CursorWhole = "whole"
 )
 
 // CursorPrefixBytes is how much of a file's head is fingerprinted.

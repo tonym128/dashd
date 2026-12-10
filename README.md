@@ -6,6 +6,8 @@ A long-running cost dashboard for coding agents, written in Go.
 
 `dashd` reads the session logs that **pi**, **Claude Code**, **Codex CLI**, **Gemini CLI**, **Antigravity**, and **OpenCode** write, stores them in a SQLite database, and serves an interactive web dashboard from that database.
 
+It also reads fifteen more agents, marked **unverified** because their parsers were written from public documentation and other trackers' source rather than tested against a real install: **Cursor**, **GitHub Copilot CLI**, **Factory Droid**, **Kiro CLI**, **Goose**, **Roo Code**, **Kilo Code** (extension and CLI), **OpenClaw**, **Hermes Agent**, **Grok Build**, **Kimi Code**, **Qwen Code**, **DeepSeek Harness**, **Cline** (extension and CLI) and **ZCode**. If you use one, `dashd doctor -probe <agent>` parses its logs without storing anything and prints what it found; compare that with the agent's own usage view and open an issue if they disagree.
+
 The scanner and web server are cleanly split: a background scanner owns writes while the HTTP server only reads. SQLite runs in WAL mode, so page loads see a consistent snapshot even while a scan is in progress, and either half can be run independently.
 
 ## Quick start
@@ -41,7 +43,7 @@ go build -o dashd ./cmd/dashd
 | `proxy` | Transparent HTTP proxy for `ollama`, `llama-server`, OpenAI and Anthropic APIs (local DB or `-remote`) |
 | `update-models` | Download the latest OpenRouter model pricing to `-models` |
 | `self-update` | Install the latest release (checksum-verified, never downgrades) |
-| `doctor` | Check agent logs, pricing, the database and the remote server |
+| `doctor` | Check agent logs, pricing, the database and the remote server; `-probe <agent>` dry-runs one agent's parser |
 | `stats` | Print a summary of the database and the last scan of each source (supports `-remote`) |
 | `line` | Print one status line (today, session, limit %) for Claude Code, tmux or a prompt (supports `-remote`); see [Status line](#status-line) |
 
@@ -97,7 +99,12 @@ Each scan pass stats every known file and skips unchanged ones. For modified fil
 |---|---|---|
 | pi, Claude, Codex, Gemini | byte offset | seeking to the end of the last complete line |
 | Antigravity | row id | `WHERE idx > ?` on its `steps` table |
-| OpenCode | max update time | `WHERE time_updated > ?` on messages and parts |
+| OpenCode, Kilo CLI | max update time | `WHERE time_updated > ?` on messages and parts |
+| Copilot CLI, OpenClaw, Grok, Kimi, Qwen, DeepSeek Harness | byte offset | as for pi |
+| Cline, Roo Code, Kilo Code, Factory Droid, Kiro | whole file | the file is rewritten whole, so a change re-reads it and replaces the session |
+| Cursor, Goose, Hermes, ZCode | per session | a changed database is re-read and only sessions whose contents differ are rewritten; Cursor's is read at most every 5 minutes |
+
+Goose, Hermes and Factory Droid record running totals per session rather than per request, so each of their sessions is one call that grows. Cursor records token counts for only some messages, so its figures can understate use. For the unverified agents the dashboard's resume button offers only `cd <project>`.
 
 Three details keep incremental scans accurate:
 

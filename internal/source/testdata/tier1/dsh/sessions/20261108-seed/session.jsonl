@@ -1,0 +1,5 @@
+{"type":"session","id":"dsh-sess-2","created_at":"2026-11-08T06:00:00Z","cwd":"/home/testuser/dshproj","isSeeded":true}
+{"type":"request/header","seq":1,"time":1794117600000,"data":{"header":{"config":{"provider":"deepseek","model":"deepseek-chat"}}}}
+{"type":"assistant/message","seq":2,"time":1794117601000,"data":{"usage":{"inputTokens":5000,"outputTokens":500}}}
+{"type":"session/end-seed","seq":3,"time":1794117602000,"data":{"inherited":true}}
+{"type":"assistant/message","seq":4,"time":1794117610000,"data":{"usage":{"inputTokens":700,"outputTokens":70}}}
