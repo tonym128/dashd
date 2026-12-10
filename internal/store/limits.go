@@ -119,3 +119,22 @@ func (s *Store) LimitStatuses(ctx context.Context, cfg limits.Config, now time.T
 	}
 	return out, nil
 }
+
+// SessionCost is one session's cost, found by the id the agent knows it by.
+// On a server fed by several machines the stored uid carries a
+// "<machine>::" prefix, so that form matches too. ok is false when no call
+// is stored for the session.
+func (s *Store) SessionCost(ctx context.Context, id string) (cost float64, ok bool, err error) {
+	if id == "" {
+		return 0, false, nil
+	}
+	var n int
+	err = s.q.QueryRowContext(ctx,
+		`SELECT COALESCE(SUM(cost_usd),0), COUNT(*) FROM call
+		 WHERE session_uid = ? OR session_uid LIKE ? ESCAPE '\'`,
+		id, "%::"+escapeLike(id)).Scan(&cost, &n)
+	if err != nil {
+		return 0, false, fmt.Errorf("session cost: %w", err)
+	}
+	return cost, n > 0, nil
+}

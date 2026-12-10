@@ -43,6 +43,7 @@ go build -o dashd ./cmd/dashd
 | `self-update` | Install the latest release (checksum-verified, never downgrades) |
 | `doctor` | Check agent logs, pricing, the database and the remote server |
 | `stats` | Print a summary of the database and the last scan of each source (supports `-remote`) |
+| `line` | Print one status line (today, session, limit %) for Claude Code, tmux or a prompt (supports `-remote`); see [Status line](#status-line) |
 
 ## Common flags
 
@@ -311,6 +312,39 @@ dashd push -remote https://dashd.example.com -ingest-token-file ~/.config/dashd/
 dashd status -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token   # shows the windows
 ```
 
+## Status line
+
+`dashd line` prints one compact line for a status bar or prompt: today's cost, the current session's cost and the plan-limit window closest to its limit.
+
+```
+$4.12 today · $0.86 session · 42% 5-hour (resets 1h20m)
+```
+
+It reads the local database, or a central server with `-remote` and a read token (`GET /api/line`). A computed line is cached for `-line-ttl` (15s), and when the server cannot be reached the last line stands in for up to 10 minutes. On any failure it prints an empty line and exits 0, so it never puts an error into a prompt; add `-verbose` to see why.
+
+`-template` takes a preset, `default`, `claude-code`, `tmux`, `prompt` or `json`, or a Go template over `.Today`, `.Session`, `.Limit`, `.LimitName`, `.Account`, `.Reset` (text, empty when unknown) and `.TodayUSD`, `.SessionUSD`, `.LimitPercent` (numbers).
+
+**Claude Code.** `dashd line -install claude-code` shows the `statusLine` entry it will write into `~/.claude/settings.json`, asks before writing, and keeps a `.dashd-backup` of the old file. It carries over `-remote`, `-read-token-file`, `-db`, `-limits-file` and `-tz`. A token given inline with `-read-token` is refused, so the token is never written into settings. With this template, the session comes from the JSON Claude Code passes on stdin.
+
+**tmux:**
+
+```
+set -g status-right '#(dashd line -template tmux)'
+set -g status-interval 15
+```
+
+**zsh:** `RPROMPT='$(dashd line -template prompt)'` with `setopt PROMPT_SUBST`.
+
+**starship:**
+
+```toml
+[custom.dashd]
+command = "dashd line -template prompt"
+when = true
+```
+
+**PowerShell:** inside `function prompt`, add `"$(dashd line -template prompt) "` to the string it returns.
+
 ## Read-only API, SQL queries & MCP
 
 Give LLMs, scripts and external services a `-read-token` (`DASHD_READ_TOKEN` / `-read-token-file`): it grants read-only access to the dashboard, read APIs, `/api/query` and `/mcp`, and refuses `/api/ingest`, `/api/reprice` and `/api/admin/*`.
@@ -326,6 +360,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/digest?days=7` | Usage digest (`format=markdown` for raw Markdown, JSON by default) |
 | `GET /api/stats` | Database totals, machines and per-source scan status |
 | `GET /api/limits` | Plan-limit windows: usage, share of the limit, reset, burn rate, projected limit time, provider reading |
+| `GET /api/line?session=<id>` | The status-line summary: today's cost, a session's cost, the tightest limit window |
 | `GET /api/sessions` | Paginated sessions (`limit`, `offset`, `sort`) |
 | `GET /api/export?kind=calls&format=json` | Streaming CSV/JSON export (`kind=calls\|sessions\|projects\|models\|machines\|daily\|tools\|tags`) |
 | `GET /api/schema` | SQLite tables, views and columns |

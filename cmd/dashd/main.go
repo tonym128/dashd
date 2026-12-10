@@ -64,6 +64,15 @@ func runCLI(argv []string, stdout, stderr io.Writer) int {
 	}
 
 	if err := run(o, command, stdout); err != nil {
+		if command == "line" && o.lineInstall == "" {
+			// A status line never puts an error where the prompt goes, even
+			// one from setup such as an unreadable token file.
+			if o.verbose {
+				fmt.Fprintln(stderr, "dashd line:", err)
+			}
+			fmt.Fprintln(stdout)
+			return 0
+		}
 		if errors.Is(err, errRestart) {
 			// A new binary was installed; the supervisor restarts us into it.
 			fmt.Fprintln(stderr, "dashd: restarting into the updated binary")
@@ -129,6 +138,10 @@ func run(o options, command string, stdout io.Writer) error {
 	case "self-update":
 		_, err := runSelfUpdate(ctx, stdout)
 		return err
+	case "line":
+		// Before the store is opened: a status line must not create a
+		// database, and runs too often to pay for more than it reads.
+		return runLine(ctx, o, stdout)
 	}
 
 	// Read-only commands with -remote talk to the central server over HTTP and

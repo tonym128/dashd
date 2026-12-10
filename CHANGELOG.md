@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only percentages and reset times are sent, in a new `provider_usage` field
   of the ingest payload.
 - **Schema v14:** `provider_usage` table for those readings.
+- **`dashd line`:** one compact status line (today's cost, session cost,
+  tightest limit window) for Claude Code's status line, tmux and shell
+  prompts, from the local database or a server (`GET /api/line`). Presets or
+  a Go template via `-template`; cached for `-line-ttl`; prints an empty line
+  rather than an error. `dashd line -install claude-code` writes the
+  `statusLine` entry into Claude Code's settings after showing it and asking.
 
 ## [0.13.0] - 2026-12-08
 

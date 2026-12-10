@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/limits"
+	"github.com/tonym128/dashd/internal/line"
 )
 
 // Plan-limit windows: how much of each subscription window is used, when it
@@ -42,6 +43,29 @@ func (s *Server) handleLimitsAPI(w http.ResponseWriter, r *http.Request) {
 		"configured": len(s.Limits.Accounts) > 0,
 		"windows":    statuses,
 	})
+}
+
+// handleLineAPI serves GET /api/line?session=<id>: the figures a remote
+// `dashd line` renders. It is a few aggregate queries, cheap enough for a
+// status line that polls.
+func (s *Server) handleLineAPI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	session := r.URL.Query().Get("session")
+	if len(session) > 256 {
+		http.Error(w, "session id too long", http.StatusBadRequest)
+		return
+	}
+	sum, err := line.Compute(r.Context(), s.store, s.Limits, session, s.Generated().In(time.Local))
+	if err != nil {
+		s.log.Error("line api failed", "error", err)
+		http.Error(w, "could not compute the summary", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, sum)
 }
 
 // limitView is one window on the Planning page.

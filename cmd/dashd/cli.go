@@ -26,7 +26,7 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "stats", "query", "mcp", "proxy"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "stats", "query", "mcp", "proxy", "line"}
 
 // options is the parsed command line.
 type options struct {
@@ -107,7 +107,16 @@ type options struct {
 	tagsFile string
 	// limitsFile configures plan-limit windows; providerUsage turns on the
 	// provider usage reader (see internal/limits).
-	limitsFile    string
+	limitsFile string
+
+	// The `line` command: lineTemplate is a preset or Go template,
+	// lineSession the agent's session id, lineInstall a status line to
+	// install into, lineTTL how long a result is reused.
+	lineTemplate  string
+	lineSession   string
+	lineInstall   string
+	lineTTL       time.Duration
+	yes           bool
 	providerUsage bool
 	verbose       bool
 	showVer       bool
@@ -217,6 +226,15 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.BoolVar(&o.providerUsage, "provider-usage", false,
 		"for 'push' and 'serve-and-scan', read limit utilization from Claude's usage endpoint with Claude Code's local OAuth token; only percentages are stored or pushed")
 	fs.BoolVar(&o.verbose, "verbose", false, "log every request and scan detail")
+	fs.StringVar(&o.lineTemplate, "template", "default",
+		"for 'line', a preset (default, claude-code, tmux, prompt, json) or a Go template")
+	fs.StringVar(&o.lineSession, "session", "",
+		"for 'line', the session to show the cost of (claude-code reads it from stdin)")
+	fs.StringVar(&o.lineInstall, "install", "",
+		"for 'line', install it as a status line: claude-code")
+	fs.DurationVar(&o.lineTTL, "line-ttl", 15*time.Second,
+		"for 'line', how long a computed line is reused from the cache")
+	fs.BoolVar(&o.yes, "yes", false, "answer yes to a confirmation (line -install)")
 	fs.BoolVar(&o.showVer, "version", false, "print the version, commit and build date, then exit")
 	return fs
 }
@@ -318,6 +336,7 @@ Commands:
   query           run a read-only SQL query (-sql) or inspect -schema (local DB or -remote)
   mcp             run a read-only Model Context Protocol (MCP) server over stdio (local DB or -remote)
   proxy           transparent HTTP proxy for ollama, llama-server, OpenAI and Anthropic APIs
+  line            print one status line (today, session, limit %) for Claude Code, tmux or a prompt
 
 Flags:
 `)
