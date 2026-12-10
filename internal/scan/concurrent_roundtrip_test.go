@@ -70,8 +70,18 @@ func TestScannerWriterHTTPReaderCoexist(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go sc.Run(ctx, 5*time.Millisecond)
+	scanned := make(chan struct{})
+	go func() {
+		defer close(scanned)
+		sc.Run(ctx, 5*time.Millisecond)
+	}()
+	// Wait for the scanner to stop before the cleanups close the store: a
+	// pass still writing when the database closes keeps the file open, and
+	// Windows then cannot remove the temporary directory.
+	defer func() {
+		cancel()
+		<-scanned
+	}()
 
 	// Keep appending new records so every scanner pass has something to write.
 	stopFeed := make(chan struct{})
