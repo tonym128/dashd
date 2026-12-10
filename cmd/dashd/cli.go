@@ -105,8 +105,12 @@ type options struct {
 	free       bool
 
 	tagsFile string
-	verbose  bool
-	showVer  bool
+	// limitsFile configures plan-limit windows; providerUsage turns on the
+	// provider usage reader (see internal/limits).
+	limitsFile    string
+	providerUsage bool
+	verbose       bool
+	showVer       bool
 }
 
 // newFlagSet builds the flag set. It is separate so that both parseArgs and
@@ -208,6 +212,10 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.BoolVar(&o.free, "free", false, "for 'proxy', record calls as $0.00 priced (ideal for local ollama/llama-server)")
 	fs.StringVar(&o.tagsFile, "tags-file", "",
 		"JSON file mapping a tag (client, team, cost centre) to a list of project path prefixes")
+	fs.StringVar(&o.limitsFile, "limits-file", "",
+		"JSON file of subscription accounts and their usage windows (5-hour block, weekly) for plan-limit tracking")
+	fs.BoolVar(&o.providerUsage, "provider-usage", false,
+		"for 'push' and 'serve-and-scan', read limit utilization from Claude's usage endpoint with Claude Code's local OAuth token; only percentages are stored or pushed")
 	fs.BoolVar(&o.verbose, "verbose", false, "log every request and scan detail")
 	fs.BoolVar(&o.showVer, "version", false, "print the version, commit and build date, then exit")
 	return fs

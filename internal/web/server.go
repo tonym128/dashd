@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/model"
 	"github.com/tonym128/dashd/internal/store"
 )
@@ -77,6 +78,9 @@ type Server struct {
 	// Tags groups projects into clients, teams or cost centres for the
 	// Tags breakdown and the ?tag= filter.
 	Tags Tags
+	// Limits are the subscription windows shown on the Planning view, served
+	// at /api/limits and by the get_limits MCP tool.
+	Limits limits.Config
 	// Pricer, when set, prices every ingested call on the server, ignoring
 	// whatever cost the client computed.
 	Pricer PriceFunc
@@ -101,6 +105,10 @@ type PriceFunc func(model string, in, out, cacheRead, cacheWrite, cacheWrite1h, 
 
 // bumpGeneration invalidates cached page payloads after a write.
 func (s *Server) bumpGeneration() { s.generation.Add(1) }
+
+// BumpGeneration invalidates cached page payloads after a write made outside
+// the server, such as a provider usage reading.
+func (s *Server) BumpGeneration() { s.bumpGeneration() }
 
 // New builds a Server.
 func New(st *store.Store, log *slog.Logger) (*Server, error) {
@@ -139,6 +147,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/insights", s.handleInsightsAPI)
 	mux.HandleFunc("/api/digest", s.handleDigestAPI)
 	mux.HandleFunc("/api/stats", s.handleStatsAPI)
+	mux.HandleFunc("/api/limits", s.handleLimitsAPI)
 	mux.HandleFunc("/api/schema", s.handleSchemaAPI)
 	mux.HandleFunc("/api/query", s.handleQueryAPI)
 	mux.HandleFunc("/mcp", s.handleMCP)
@@ -316,6 +325,7 @@ type pageData struct {
 	RateLimitTotal    int
 	CommitTotal       int
 	Plans             []planView
+	Limits            []limitView
 	CatalogueModels   []string
 	PriceChanges      []priceChangeView
 	Unpriced          []store.UnpricedModel
@@ -504,6 +514,11 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	if err != nil {
 		return pageData{}, err
 	}
+	limitStatuses, err := s.limitStatuses(ctx, now)
+	if err != nil {
+		return pageData{}, err
+	}
+	windows := limitViews(limitStatuses, now)
 	dimDays, err := s.store.DimDays(ctx, filter, localDay(now).AddDate(0, 0, -21))
 	if err != nil {
 		return pageData{}, err
@@ -537,7 +552,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 		Signals: signals, Totals: totals, Burn: burn, Forecast: fc,
 		DailyBudget: s.DailyBudget, MonthlyBudget: s.MonthlyBudget,
 		CacheSavings: savings, Machines: machineViews, PriceError: prices.LastError,
-		Extra: slices.Concat(budgetInsights(budgets), spikeInsights(dimDays, now, query), rateLimitInsights(limitsWeek)), Query: query, Now: now,
+		Extra: slices.Concat(budgetInsights(budgets), spikeInsights(dimDays, now, query), rateLimitInsights(limitsWeek), limitInsights(windows)), Query: query, Now: now,
 	})
 	cards := burnCards(burn)
 	if fc.OK {
@@ -577,6 +592,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 		RateLimitTotal:  limitTotal,
 		Budgets:         budgets,
 		Plans:           plans,
+		Limits:          windows,
 		CatalogueModels: catalogue,
 		PriceChanges:    priceChanges(pricePoints),
 		Unpriced:        unpriced,

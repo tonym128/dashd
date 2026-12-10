@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/store"
 	"github.com/tonym128/dashd/internal/web"
 )
@@ -42,6 +43,9 @@ func runMCP(ctx context.Context, o options, st *store.Store, in io.Reader, out i
 			if err != nil {
 				return err
 			}
+		}
+		if localSrv.Limits, err = limits.Load(o.limitsFile); err != nil {
+			return err
 		}
 	}
 

@@ -541,6 +541,28 @@
   </div>
 
   <div class="section" data-view-section="planning">
+    <div class="section-header"><span>Plan limits</span><span class="badge">usage windows</span></div>
+    <div data-swap="limits">
+    {{if .Limits}}
+    <p class="section-note">Each window combines every machine's calls for the account. Where the provider's own reading is available it is shown too, and it is the figure the provider enforces.</p>
+    <table id="limits-table">
+      <thead><tr><th>Account</th><th>Window</th><th>Used</th><th>Limit</th><th>Share</th><th>Resets</th><th>Pace</th><th>Limit reached</th></tr></thead>
+      <tbody>{{range .Limits}}<tr>
+        <td>{{.Account}}{{if .Plan}} <span class="badge">{{.Plan}}</span>{{end}}</td>
+        <td>{{.Window}}</td>
+        <td class="numeric">{{.Used}}</td>
+        <td class="numeric">{{if .Limit}}{{.Limit}}{{else}}&ndash;{{end}}</td>
+        <td data-sort-value="{{printf "%.0f" .Pct}}">{{if .PctText}}<progress class="budget-{{if eq .State "over"}}over{{else if eq .State "warn"}}forecast{{else}}ok{{end}}" max="100" value="{{printf "%.0f" .Pct}}"></progress> {{.PctText}}{{else}}&ndash;{{end}}{{if .Provider}}<div class="source-detail">{{.Provider}}</div>{{end}}</td>
+        <td>{{.Reset}}</td>
+        <td>{{.Pace}}</td>
+        <td>{{if not .Active}}&ndash;{{else if .LimitAt}}<span class="c-yellow">{{.LimitAt}}</span>{{else if eq .State "over"}}<span class="c-red">reached</span>{{else}}not before reset{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table>
+    {{else}}<div class="empty-state"><strong>No plan limits configured.</strong><span>Start dashd with <code>-limits-file</code> to see how much of each 5-hour and weekly window you have used. See the README's Plan limits section.</span></div>{{end}}
+    </div>
+  </div>
+
+  <div class="section" data-view-section="planning">
     <div class="section-header"><span>Subscription value</span><span class="badge">last 30 days</span></div>
     <p class="section-note">Costs on this dashboard are list prices. If a program is covered by a flat fee, this is what that fee bought you.</p>
     <div data-swap="plans">

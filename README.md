@@ -72,6 +72,8 @@ go build -o dashd ./cmd/dashd
 | `-daily-budget`, `-monthly-budget` | none | Budget alerts in the UI and, with `-webhook-url`, by webhook |
 | `-webhook-url`, `-digest-every` | none | Budget alerts and periodic digests to Slack/Discord-style webhooks |
 | `-tags-file` | none | JSON `{ "tag": ["/project/prefix", ...] }` for cost-centre reporting |
+| `-limits-file` | none | Subscription accounts and their usage windows; see [Plan limits](#plan-limits) |
+| `-provider-usage` | off | For `push` and `serve-and-scan`, read Claude's own limit utilization with Claude Code's local OAuth token |
 
 ## How it works
 
@@ -259,6 +261,56 @@ dashd status    # shows push agent health and central server version
 dashd doctor    # checks logs, pricing, database and remote reachability
 ```
 
+## Plan limits
+
+Subscribers to Claude Max or Pro, or a ChatGPT plan, are held to usage windows rather than billed per token. Plan-limit tracking shows how much of each window is used, when it resets, the burn rate, and when the current pace would reach the limit. It appears on the Planning view, at `GET /api/limits`, through the `get_limits` MCP tool and in `dashd status`.
+
+Windows are derived from the calls dashd already stores, combined across every machine that pushes to the server. Providers do not publish their limits in tokens and change them, so the limits are yours to set in a `-limits-file`. The numbers below are placeholders, not published plan limits:
+
+```json
+{
+  "accounts": [
+    {
+      "name": "Claude Max",
+      "plan": "Max 20x",
+      "agents": ["claude"],
+      "provider": "claude",
+      "windows": [
+        {"name": "5-hour", "kind": "block", "hours": 5, "limit_tokens": 220000000, "provider_window": "five_hour"},
+        {"name": "weekly", "kind": "fixed", "hours": 168, "anchor": "2026-12-07T09:00:00Z", "limit_usd": 2500, "provider_window": "seven_day"}
+      ]
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `agents` | Agents whose calls count (`claude`, `codex`, `gemini`, `agy`, `opencode`, `pi`) |
+| `machines` | Optional; only these machines' calls count. Omitted means every machine |
+| `exclude_cache_reads` | Leave cache-read tokens out of the token count |
+| `kind: block` | Starts at the hour of the first call after the previous block ended and lasts `hours`, like Claude's 5-hour limit |
+| `kind: fixed` | Repeats every `hours` from `anchor`, such as a weekly reset. The anchor is an instant, so a reset tied to local time moves by an hour across daylight-saving changes |
+| `kind: rolling` | The last `hours`; it resets as the oldest call drops out |
+| `limit_tokens`, `limit_usd` | The allowance in tokens, or in list-price dollars. With both set, the tighter one is used. With neither, usage is shown without a percentage |
+| `provider`, `provider_window` | Match the provider's own reading to this window (see below) |
+
+The token and dollar figures are estimates of what you have set. Tune them against the warnings your agent shows.
+
+### The provider's own reading (optional)
+
+With `-provider-usage`, `dashd push` and `dashd serve-and-scan` read Claude's own utilization every 5 minutes from Anthropic's usage endpoint, using the OAuth token Claude Code keeps in `~/.claude/.credentials.json`. The provider's figure is the one it enforces, so the Planning view shows it beside the derived one and uses it for warnings.
+
+- It is off by default.
+- The token is read for each request and sent only to `api.anthropic.com`. It is never refreshed, stored or pushed. Only the percentage and reset time go to the dashd server.
+- An expired token is skipped until Claude Code next refreshes it.
+- On macOS, Claude Code keeps the token in the Keychain, which dashd does not read, so this works on Linux and Windows only.
+
+```bash
+dashd push -remote https://dashd.example.com -ingest-token-file ~/.config/dashd/ingest.token -provider-usage
+dashd status -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token   # shows the windows
+```
+
 ## Read-only API, SQL queries & MCP
 
 Give LLMs, scripts and external services a `-read-token` (`DASHD_READ_TOKEN` / `-read-token-file`): it grants read-only access to the dashboard, read APIs, `/api/query` and `/mcp`, and refuses `/api/ingest`, `/api/reprice` and `/api/admin/*`.
@@ -273,6 +325,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/insights` | Ordered cost, efficiency, cache, budget and spike insights |
 | `GET /api/digest?days=7` | Usage digest (`format=markdown` for raw Markdown, JSON by default) |
 | `GET /api/stats` | Database totals, machines and per-source scan status |
+| `GET /api/limits` | Plan-limit windows: usage, share of the limit, reset, burn rate, projected limit time, provider reading |
 | `GET /api/sessions` | Paginated sessions (`limit`, `offset`, `sort`) |
 | `GET /api/export?kind=calls&format=json` | Streaming CSV/JSON export (`kind=calls\|sessions\|projects\|models\|machines\|daily\|tools\|tags`) |
 | `GET /api/schema` | SQLite tables, views and columns |
@@ -292,7 +345,7 @@ dashd query    -remote https://dashd.example.com -read-token-file ~/.config/dash
 
 ### Model Context Protocol (MCP)
 
-`dashd` exposes six read-only MCP tools (`get_summary`, `list_sessions`, `get_insights`, `get_digest`, `get_schema`, `query_sql`) over both **stdio** and **Streamable HTTP** (`POST /mcp`):
+`dashd` exposes seven read-only MCP tools (`get_summary`, `list_sessions`, `get_insights`, `get_digest`, `get_limits`, `get_schema`, `query_sql`) over both **stdio** and **Streamable HTTP** (`POST /mcp`):
 
 ```json
 {

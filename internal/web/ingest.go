@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/model"
 	"github.com/tonym128/dashd/internal/source"
 	"github.com/tonym128/dashd/internal/store"
@@ -21,6 +22,7 @@ const (
 	maxIngestBytes    = 32 << 20 // 32 MiB
 	maxIngestSessions = 500
 	maxIngestCommits  = 5000
+	maxIngestReadings = 50
 )
 
 // validMachine limits machine names to what a hostname can look like, so a
@@ -130,6 +132,17 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if len(req.ProviderUsage) > maxIngestReadings {
+		http.Error(w, fmt.Sprintf("too many provider readings in one request (max %d)", maxIngestReadings), http.StatusRequestEntityTooLarge)
+		return
+	}
+	for _, r := range req.ProviderUsage {
+		if !limits.ValidReading(r) {
+			http.Error(w, "invalid provider reading", http.StatusBadRequest)
+			return
+		}
+	}
+
 	items := make([]store.IngestItem, 0, len(req.Sessions))
 	callsTotal := 0
 	for _, item := range req.Sessions {
@@ -179,6 +192,11 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.store.SaveCommits(req.Machine, req.Commits); err != nil {
 		s.log.Error("save commits failed", "machine", req.Machine, "error", err)
+		http.Error(w, "ingest failed", http.StatusInternalServerError)
+		return
+	}
+	if err := s.store.SaveProviderReadings(req.Machine, req.ProviderUsage); err != nil {
+		s.log.Error("save provider usage failed", "machine", req.Machine, "error", err)
 		http.Error(w, "ingest failed", http.StatusInternalServerError)
 		return
 	}

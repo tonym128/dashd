@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -121,6 +122,14 @@ var mcpTools = []mcpToolDef{
 				"machine": map[string]any{"type": "string", "description": "Filter by machine"},
 				"tag":     map[string]any{"type": "string", "description": "Filter by tag"},
 			},
+		},
+	},
+	{
+		Name:        "get_limits",
+		Description: "Get subscription plan-limit windows (such as Claude's 5-hour block and weekly allowance): tokens and list-price cost used, share of the limit, reset time, burn rate, when the limit will be reached at the current pace, and the provider's own utilization reading when available.",
+		InputSchema: map[string]any{
+			"type":       "object",
+			"properties": map[string]any{},
 		},
 	},
 	{
@@ -367,6 +376,16 @@ func (s *Server) callMCPTool(ctx context.Context, name string, args map[string]a
 			return mcpErrorResult(err.Error()), nil
 		}
 		return mcpToolResult{Content: []mcpContent{{Type: "text", Text: md}}}, nil
+
+	case "get_limits":
+		statuses, err := s.limitStatuses(ctx, s.Generated())
+		if err != nil {
+			return mcpErrorResult(err.Error()), nil
+		}
+		if statuses == nil {
+			statuses = []limits.Status{}
+		}
+		return mcpJSONResult(map[string]any{"configured": len(s.Limits.Accounts) > 0, "windows": statuses}), nil
 
 	case "get_schema":
 		tables, err := s.store.Schema(ctx)
