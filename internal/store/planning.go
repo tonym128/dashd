@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -134,4 +135,53 @@ func (s *Store) EachCallTokens(ctx context.Context, f Filter, fn func(model stri
 		fn(m, in, out, cr, cw, cw1h, cost, priced != 0)
 	}
 	return rows.Err()
+}
+
+// SpendRow is spend for one project, agent, model and machine since each of
+// several start times.
+type SpendRow struct {
+	Project, Agent, Model, Machine string
+	// Since[i] is the spend from starts[i] on.
+	Since []float64
+}
+
+// SpendSince totals spend since each start in one pass, grouped finely
+// enough for a budget on any one of those attributes, or a project tag, to
+// be summed from the rows. It is the baseline the proxy's budgets start
+// from.
+func (s *Store) SpendSince(ctx context.Context, starts []time.Time) ([]SpendRow, error) {
+	if len(starts) == 0 {
+		return nil, nil
+	}
+	earliest := starts[0]
+	var cols []string
+	var args []any
+	for _, st := range starts {
+		cols = append(cols, "COALESCE(SUM(CASE WHEN ts >= ? THEN cost_usd ELSE 0 END),0)")
+		args = append(args, st.Unix())
+		if st.Before(earliest) {
+			earliest = st
+		}
+	}
+	args = append(args, earliest.Unix())
+	q := `SELECT COALESCE(project,''), COALESCE(agent,''), COALESCE(model,''), COALESCE(machine,''), ` +
+		strings.Join(cols, ", ") + ` FROM call WHERE ts >= ? AND ts > 0 GROUP BY 1, 2, 3, 4`
+	rows, err := s.q.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("spend since: %w", err)
+	}
+	defer rows.Close()
+	var out []SpendRow
+	for rows.Next() {
+		r := SpendRow{Since: make([]float64, len(starts))}
+		dest := []any{&r.Project, &r.Agent, &r.Model, &r.Machine}
+		for i := range r.Since {
+			dest = append(dest, &r.Since[i])
+		}
+		if err := rows.Scan(dest...); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }

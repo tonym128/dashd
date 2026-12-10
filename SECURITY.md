@@ -98,6 +98,10 @@ machine's session. Machine names are limited to letters, digits, space,
 they leave the machine with `-redact-paths home|basename|hash` and
 `-redact-titles`.
 
+### The proxy's budget endpoints
+
+`dashd proxy` answers `/_dashd/budgets` (spend and state) and `/_dashd/budgets/override` (lift a budget for up to 7 days) itself; those paths are never forwarded upstream. Both need `-admin-token` as a bearer token, compared in constant time, and are refused outright when no admin token is set. Each override is logged as an event with the caller's address and reason. Budgets also apply to requests marked `X-Dashd-Skip` or sent by a skipped harness, so a client cannot opt out of a block with a header.
+
 ### Releases
 
 Release archives are listed in `checksums.txt`, which is signed with cosign

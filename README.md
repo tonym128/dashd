@@ -437,6 +437,41 @@ dashd proxy \
 - **No double-counting:** requests carrying `X-Dashd-Skip: 1` or a scanned coding-harness `User-Agent` (`-skip-agents`, default: `opencode,claude-code,claude-cli,codex,gemini-cli,antigravity,pi-agent`) are forwarded without recording.
 - **Per-request attribution:** optional headers `X-Dashd-Project`, `X-Dashd-Session`, and `X-Dashd-Agent` tag calls and are stripped before forwarding upstream.
 
+### Budget enforcement
+
+Budgets on the dashboard only alert. With `-budgets-file`, the proxy can also **stop or slow** requests once a budget is spent. This applies only to traffic routed through `dashd proxy`. Agents that call their vendor directly still count toward a budget, but can only be alerted on.
+
+```json
+{"budgets": [
+  {"name": "daily cap", "period": "day", "scope": "all", "limit_usd": 20, "action": "block"},
+  {"name": "gpt-5 weekly", "period": "week", "scope": "model", "match": "gpt-5*", "limit_usd": 50,
+   "action": "throttle", "throttle": {"delay": "2s", "max_per_minute": 10}},
+  {"name": "client A", "period": "month", "scope": "tag", "match": "clientA", "limit_usd": 300,
+   "soft_percent": 70, "action": "alert"}
+]}
+```
+
+- **Fields:**
+  - `period`: `day`, `week` (from Monday) or `month`, in local time or `-tz`.
+  - `scope`: `all`, `agent`, `model` (a trailing `*` matches by prefix), `machine`, `project` (a path prefix) or `tag` (from `-tags-file`).
+  - Thresholds: `soft_percent` (default 80, `0` turns it off) only alerts. `hard_percent` (default 100) takes the action.
+- **Actions:**
+  - `alert` only alerts.
+  - `throttle` waits `delay` before each request, and/or answers 429 with `Retry-After` beyond `max_per_minute`.
+  - `block` answers 429 before the request reaches the provider, with a message in the client's own error format (OpenAI, Anthropic or Ollama) and a `Retry-After` set to the period's reset.
+- **Counting:** each recorded call counts the moment it is recorded. A request already streaming when a budget is crossed is allowed to finish.
+  - In local mode the ledger also re-reads stored spend every 30 seconds, so scanned agents count too.
+  - With `-remote` it counts the proxy's own calls (priced locally for the purpose) and keeps them in `proxy-budgets.json` beside `-state-db`, so a restart does not reset a spent budget.
+- **Skipped requests:** they are still subject to budgets, so `X-Dashd-Skip` cannot get around a block. They are still not recorded, so nothing is counted twice.
+- **Events:** soft alerts, blocks and throttles are logged, appended to `budget-events.jsonl` (beside the database, or beside `-state-db` with `-remote`) and posted to `-webhook-url` if one is set.
+- **Overrides:** with `-admin-token`, an admin can lift a budget for a while. The override is logged as an event with its reason:
+
+```bash
+curl -H "Authorization: Bearer $ADMIN" http://127.0.0.1:8754/_dashd/budgets          # spend, limit, state
+curl -H "Authorization: Bearer $ADMIN" -d '{"budget":"daily cap","for":"2h","reason":"release"}' \
+  http://127.0.0.1:8754/_dashd/budgets/override                                      # "*" for all; "for":"0" clears
+```
+
 ## Security
 
 By default, `dashd` binds to `127.0.0.1` with no authentication, refuses cross-site writes and DNS-rebinding requests, and does not accept pushes. A non-loopback address needs a token: browsers sign in at `/login`, API clients send `Authorization: Bearer <token>`. See [SECURITY.md](SECURITY.md) for the roles, token files and threat model.
