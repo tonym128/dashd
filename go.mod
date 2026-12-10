@@ -2,6 +2,8 @@ module github.com/tonym128/dashd
 
 go 1.27
 
+toolchain go1.27.5
+
 require modernc.org/sqlite v1.60.1
 
 require (
