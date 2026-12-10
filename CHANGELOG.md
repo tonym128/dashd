@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   menu, Open dashboard, and Start at login. It reads the server's API with a
   read token. Released as separate downloads; the macOS build is a menu bar
   `.app`.
+- `dashd line -fields today,tokens,tps,model-share,limit` builds the status line from named segments (spend today/week/month, tokens, output tokens, tokens per second, most-used model, calls, sessions, burn rate, limit, reset) joined by `-separator`. New presets `full` and `tokens`, and the new figures are available to templates.
+- `/api/line` returns `today`, `week` and `month` periods with spend, tokens, calls, sessions, tokens per second and the top model, and renders a line with `?fields=`, `?format=` and `?output=text`. An older server's summary still renders, without the new segments.
 
 ## [0.15.0] - 2026-12-11
 

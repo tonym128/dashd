@@ -218,3 +218,21 @@ func TestLineCommandIsQuietEvenOnSetupErrors(t *testing.T) {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
 }
+
+func TestLineFields(t *testing.T) {
+	lineEnv(t)
+	var out bytes.Buffer
+	o := options{db: lineDB(t), lineFields: "today,calls,model", lineSep: " / ", lineTTL: time.Minute}
+	if err := runLine(context.Background(), o, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(out.String()); got != "$1.25 today / 1 calls / m" {
+		t.Errorf("line %q", got)
+	}
+	out.Reset()
+	o.lineFields = "today,bogus"
+	o.verbose = true
+	if err := runLine(context.Background(), o, &out); err != nil || strings.TrimSpace(out.String()) != "" {
+		t.Errorf("bad field must print an empty line: %q %v", out.String(), err)
+	}
+}

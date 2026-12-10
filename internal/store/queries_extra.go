@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -225,4 +227,48 @@ func (s *Store) CostBy(ctx context.Context, col string) (map[string]float64, err
 		out[k] = v
 	}
 	return out, rows.Err()
+}
+
+// UsageSince is what the status line shows for a period: cost, tokens,
+// calls, sessions, generation speed and the most-used model.
+type UsageSince struct {
+	Cost         float64
+	Tokens       int64
+	OutputTokens int64
+	Calls        int
+	Sessions     int
+	// TimedOutput and LLMSeconds cover only calls that recorded how long
+	// the model took, so tokens per second is not diluted by the rest.
+	TimedOutput int64
+	LLMSeconds  float64
+	// TopModel is the model with the most calls, and its share of them.
+	TopModel      string
+	TopModelCalls int
+}
+
+// UsageSinceTS sums the calls made at or after ts.
+func (s *Store) UsageSinceTS(ctx context.Context, ts int64) (UsageSince, error) {
+	var u UsageSince
+	err := s.q.QueryRowContext(ctx, `
+		SELECT COALESCE(SUM(cost_usd), 0), COALESCE(SUM(total_tokens), 0), COALESCE(SUM(output_tokens), 0),
+		       COUNT(*), COUNT(DISTINCT session_uid),
+		       COALESCE(SUM(CASE WHEN llm_seconds > 0 THEN output_tokens ELSE 0 END), 0),
+		       COALESCE(SUM(CASE WHEN llm_seconds > 0 THEN llm_seconds ELSE 0 END), 0)
+		FROM call WHERE ts >= ?`, ts).
+		Scan(&u.Cost, &u.Tokens, &u.OutputTokens, &u.Calls, &u.Sessions, &u.TimedOutput, &u.LLMSeconds)
+	if err != nil {
+		return u, fmt.Errorf("usage since: %w", err)
+	}
+	if u.Calls == 0 {
+		return u, nil
+	}
+	err = s.q.QueryRowContext(ctx, `SELECT model, COUNT(*) AS n FROM call WHERE ts >= ? AND model != ''
+		GROUP BY model ORDER BY n DESC, model LIMIT 1`, ts).Scan(&u.TopModel, &u.TopModelCalls)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	if err != nil {
+		return u, fmt.Errorf("top model: %w", err)
+	}
+	return u, nil
 }

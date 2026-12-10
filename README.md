@@ -329,7 +329,28 @@ $4.12 today · $0.86 session · 42% 5-hour (resets 1h20m)
 
 It reads the local database, or a central server with `-remote` and a read token (`GET /api/line`). A computed line is cached for `-line-ttl` (15s), and when the server cannot be reached the last line stands in for up to 10 minutes. On any failure it prints an empty line and exits 0, so it never puts an error into a prompt; add `-verbose` to see why.
 
-`-template` takes a preset, `default`, `claude-code`, `tmux`, `prompt` or `json`, or a Go template over `.Today`, `.Session`, `.Limit`, `.LimitName`, `.Account`, `.Reset` (text, empty when unknown) and `.TodayUSD`, `.SessionUSD`, `.LimitPercent` (numbers).
+`-template` takes a preset, `default`, `claude-code`, `tmux`, `prompt`, `full`, `tokens` or `json`, or a Go template over `.Today`, `.Session`, `.Week`, `.Month`, `.Tokens`, `.Output`, `.WeekTokens`, `.MonthTokens`, `.TPS`, `.Model`, `.ModelShare`, `.Calls`, `.Sessions`, `.Burn`, `.Limit`, `.LimitName`, `.Account`, `.Reset` (text, empty when unknown or zero) and `.TodayUSD`, `.SessionUSD`, `.WeekUSD`, `.MonthUSD`, `.TPSValue`, `.TokensN`, `.OutputN`, `.WeekTokensN`, `.MonthTokensN`, `.CallsN`, `.SessionsN`, `.LimitPercent` (numbers).
+
+**Pick the segments.** `-fields` builds the line from named segments, in the order given, joined by `-separator` (` · `). A segment with nothing to show is left out.
+
+```
+$ dashd line -fields today,tokens,tps,model-share,limit
+$4.12 today · 1.8M tok · 62 tok/s · claude-sonnet-4-5 71% · 42% 5-hour
+```
+
+| Field | Shows |
+|---|---|
+| `today`, `week`, `month` | Spend today, since Monday, since the 1st |
+| `session` | The current session's spend (`-session`, or Claude Code's stdin) |
+| `tokens`, `output` | Tokens today, all and output only |
+| `week-tokens`, `month-tokens` | Tokens this week and month |
+| `tps` | Output tokens per second of model time today, over calls that recorded their duration |
+| `model`, `model-share` | Today's most-used model by calls, and with its share |
+| `calls`, `sessions` | Calls and sessions today |
+| `burn` | Today's spend per hour so far |
+| `limit`, `reset` | The tightest plan-limit window, and when it resets |
+
+The API renders lines too, so a status bar can be one `curl`: `GET /api/line?fields=today,tps&sep=%20|%20&output=text` returns just the text, `?format=<preset>` uses a preset (templates are CLI-only), and without `output=text` the JSON gains a `text` key next to the `today`, `week` and `month` periods.
 
 **Claude Code.** `dashd line -install claude-code` shows the `statusLine` entry it will write into `~/.claude/settings.json`, asks before writing, and keeps a `.dashd-backup` of the old file. It carries over `-remote`, `-read-token-file`, `-db`, `-limits-file` and `-tz`. A token given inline with `-read-token` is refused, so the token is never written into settings. With this template, the session comes from the JSON Claude Code passes on stdin.
 
@@ -400,7 +421,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/digest?days=7` | Usage digest (`format=markdown` for raw Markdown, JSON by default) |
 | `GET /api/stats` | Database totals, machines and per-source scan status |
 | `GET /api/limits` | Plan-limit windows: usage, share of the limit, reset, burn rate, projected limit time, provider reading |
-| `GET /api/line?session=<id>` | The status-line summary: today's cost, a session's cost, the tightest limit window |
+| `GET /api/line?session=<id>` | The status-line summary: today's, the week's and the month's spend, tokens, speed and top model, a session's cost, the tightest limit window. `fields`, `sep`, `format` and `output=text` render the line |
 | `GET /api/analytics?session=<id>` | Session analytics: main agent vs subagents, tool follow-up costs, efficiency; with `session`, its context pressure and subagent sessions |
 | `GET /api/sessions` | Paginated sessions (`limit`, `offset`, `sort`) |
 | `GET /api/export?kind=calls&format=json` | Streaming CSV/JSON export (`kind=calls\|sessions\|projects\|models\|machines\|daily\|tools\|tags`) |

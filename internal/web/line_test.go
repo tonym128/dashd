@@ -58,3 +58,33 @@ func TestLineAPINeedsReadRole(t *testing.T) {
 		}
 	}
 }
+
+func TestLineAPIFieldsAndText(t *testing.T) {
+	srv := limitsServer(t)
+	get := func(q string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/line"+q, nil))
+		return rec
+	}
+	rec := get("?fields=today,limit&sep=%20%7C%20")
+	var withText struct {
+		line.Summary
+		Text string `json:"text"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &withText) != nil ||
+		!strings.HasPrefix(withText.Text, "$6.00 today | ") || withText.Today.Calls == 0 {
+		t.Errorf("fields: %d %s", rec.Code, rec.Body)
+	}
+	rec = get("?format=tmux&output=text")
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), "$6.00") || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain") {
+		t.Errorf("text: %d %q", rec.Code, rec.Body)
+	}
+	if rec := get("?output=text"); !strings.Contains(rec.Body.String(), "today") {
+		t.Errorf("default text: %q", rec.Body)
+	}
+	for _, q := range []string{"?fields=nope", "?format={{.Today}}", "?format=json", "?fields=today&sep=" + strings.Repeat("x", 20)} {
+		if rec := get(q); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d", q, rec.Code)
+		}
+	}
+}

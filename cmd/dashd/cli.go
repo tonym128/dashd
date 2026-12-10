@@ -153,6 +153,10 @@ type options struct {
 	analytics   bool
 	lineInstall string
 	lineTTL     time.Duration
+	// lineFields picks named segments instead of a template, joined by
+	// lineSep.
+	lineFields string
+	lineSep    string
 	yes         bool
 	// budgetsFile configures the proxy's enforced budgets.
 	budgetsFile   string
@@ -293,13 +297,17 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"for 'push' and 'serve-and-scan', read limit utilization from Claude's usage endpoint with Claude Code's local OAuth token; only percentages are stored or pushed")
 	fs.BoolVar(&o.verbose, "verbose", false, "log every request and scan detail")
 	fs.StringVar(&o.lineTemplate, "template", "default",
-		"for 'line', a preset (default, claude-code, tmux, prompt, json) or a Go template")
+		"for 'line', a preset (default, claude-code, tmux, prompt, full, tokens, json) or a Go template")
 	fs.StringVar(&o.lineSession, "session", "",
 		"for 'line', the session to show the cost of (claude-code reads it from stdin); for 'insights -analytics', the session to show context pressure for")
 	fs.BoolVar(&o.analytics, "analytics", false,
 		"for 'insights', print session analytics: subagents, tool follow-up costs, efficiency")
 	fs.StringVar(&o.lineInstall, "install", "",
 		"for 'line', install it as a status line: claude-code")
+	fs.StringVar(&o.lineFields, "fields", "",
+		"for 'line', comma-separated segments in order, instead of -template: today, session, week, month, tokens, output, "+
+			"week-tokens, month-tokens, tps, model, model-share, calls, sessions, burn, limit, reset")
+	fs.StringVar(&o.lineSep, "separator", " · ", "for 'line' with -fields, what goes between segments")
 	fs.DurationVar(&o.lineTTL, "line-ttl", 15*time.Second,
 		"for 'line', how long a computed line is reused from the cache")
 	fs.BoolVar(&o.yes, "yes", false, "answer yes to a confirmation (line -install)")

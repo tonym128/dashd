@@ -59,13 +59,63 @@ func (s *Server) handleLineAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "session id too long", http.StatusBadRequest)
 		return
 	}
-	sum, err := line.Compute(r.Context(), s.store, s.Limits, session, s.Generated().In(time.Local))
+	q := r.URL.Query()
+	// ?fields= (named segments, joined by ?sep=) or ?format= (a preset)
+	// also renders the line; ?output=text returns only that text, for a
+	// status line that is a one-line curl.
+	var names []string
+	if f := q.Get("fields"); f != "" {
+		var err error
+		if names, err = line.ParseFields(f); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	format := q.Get("format")
+	if _, ok := line.Presets[format]; format != "" && !ok {
+		// Templates are for the CLI; the API renders the presets only.
+		http.Error(w, "format must be a preset: default, claude-code, tmux, prompt, full or tokens", http.StatusBadRequest)
+		return
+	}
+	sep := q.Get("sep")
+	if sep == "" {
+		sep = " · "
+	}
+	if len(sep) > 16 {
+		http.Error(w, "sep is too long", http.StatusBadRequest)
+		return
+	}
+	now := s.Generated().In(time.Local)
+	sum, err := line.Compute(r.Context(), s.store, s.Limits, session, now)
 	if err != nil {
 		s.log.Error("line api failed", "error", err)
 		http.Error(w, "could not compute the summary", http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, sum)
+	text := ""
+	switch {
+	case names != nil:
+		text = line.RenderFields(sum, names, sep, now)
+	case format != "" || q.Get("output") == "text":
+		if text, err = line.Render(sum, format, now); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	if q.Get("output") == "text" {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		fmt.Fprintln(w, text)
+		return
+	}
+	if text == "" {
+		writeJSON(w, sum)
+		return
+	}
+	writeJSON(w, struct {
+		line.Summary
+		Text string `json:"text"`
+	}{sum, text})
 }
 
 // limitView is one window on the Planning page.
