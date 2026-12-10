@@ -275,3 +275,36 @@ jobs:
           test "$(stat -c %a "$HOME/.config/dashd/ingest.token")" = 600
           grep -q 'enable --now dashd-push' "$HOME/systemctl.log"
           ! grep -q 'ci-token' "$HOME/.config/systemd/user/dashd-push.service"
+
+  # The tray app is its own module, so ./... above does not reach it. On
+  # macOS it needs cgo (the menu bar is AppKit); Linux and Windows are pure Go.
+  tray:
+    name: tray (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: tray
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: tray/go.mod
+          cache: true
+          cache-dependency-path: tray/go.sum
+      - name: Build
+        run: go build ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
+      - name: Vulnerabilities
+        if: matrix.os == 'ubuntu-latest'
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

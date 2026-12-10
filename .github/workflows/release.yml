@@ -196,3 +196,30 @@ jobs:
             echo "- published: ${{ steps.goreleaser.outputs.release != '' }}"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The tray app needs cgo for macOS's menu bar, which goreleaser's Linux
+  # cross-builds cannot do, so it builds on a Mac (Linux and Windows are pure
+  # Go and cross-compile from there) and is added to the release goreleaser
+  # made.
+  tray:
+    name: tray app
+    needs: release
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: tray/go.mod
+          cache: true
+          cache-dependency-path: tray/go.sum
+      - name: Build
+        run: packaging/tray/build.sh "${GITHUB_REF_NAME#v}"
+      - name: Upload to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" dist/tray/* --clobber

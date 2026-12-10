@@ -352,6 +352,26 @@ when = true
 
 **PowerShell:** inside `function prompt`, add `"$(dashd line -template prompt) "` to the string it returns.
 
+## Tray & menu bar app
+
+`dashd-tray` is an optional companion that puts today's spend and the tightest plan-limit window in the macOS menu bar, the Windows notification area or a Linux system tray. It uses the server's JSON API with a read token, so it works against a local `serve-and-scan` or a central server.
+
+- **What it shows:**
+  - The icon is dashd's gauge mark. Its arc fills to the tightest limit's percentage and turns amber at 80%, red at 100%, and grey when the server can't be reached. On macOS the menu bar also shows the amount and percentage.
+  - The menu lists today, the last 7 and 30 days and the month to date, each with its change against the period before, plus the limit window and when it resets.
+  - It also has **Open dashboard**, **Refresh now**, **Start at login** and **Quit**.
+- **Install:** download `dashd-tray_<version>_<os>_<arch>` from the release.
+  - On macOS, move **dashd tray.app** to Applications. It is ad-hoc signed, not notarized, so the first time, right-click it and choose Open.
+- **Configure once, then start at login:**
+
+  ```bash
+  dashd-tray -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token -save
+  dashd-tray -autostart on      # LaunchAgent, XDG autostart entry or the Windows Run key
+  ```
+
+  Without `-save`, the flags apply to that run only. `DASHD_READ_TOKEN` works instead of a token file. The default server is `http://127.0.0.1:8753` and the default refresh is every minute (`-interval`).
+- **Linux:** needs a desktop with StatusNotifierItem support: KDE, or GNOME with the AppIndicator extension, XFCE, Cinnamon and most others.
+
 ## Session analytics
 
 dashd explains why usage cost what it did, not only how much:

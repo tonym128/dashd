@@ -1,0 +1,29 @@
+//go:build !darwin && !windows
+
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// Start at login is an XDG autostart entry, which GNOME, KDE, XFCE and
+// most other desktops read.
+func autostartPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "autostart", "dashd-tray.desktop"), nil
+}
+
+func autostartFile(exe string) []byte {
+	// The Exec key quotes its argument and escapes \ " ` $ inside quotes.
+	quoted := `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", `$`, `\$`).Replace(exe) + `"`
+	return []byte("[Desktop Entry]\nType=Application\nName=dashd tray\nComment=AI coding spend in the system tray\nExec=" +
+		quoted + "\nTerminal=false\nX-GNOME-Autostart-enabled=true\n")
+}
+
+func openURL(u string) error { return exec.Command("xdg-open", u).Start() }
