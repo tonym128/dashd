@@ -150,6 +150,22 @@ var mcpTools = []mcpToolDef{
 		},
 	},
 	{
+		Name:        "get_team",
+		Description: "Get usage per developer and per repository (combined across machines by git remote). Developers who keep their usage private appear only as a combined, unnamed 'private' total unless the caller is that developer or an admin.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"range":   map[string]any{"type": "string", "description": "Rolling range shortcut (e.g. 7d, 30d, all)"},
+				"from":    map[string]any{"type": "string", "description": "Start date YYYY-MM-DD"},
+				"to":      map[string]any{"type": "string", "description": "End date YYYY-MM-DD"},
+				"project": map[string]any{"type": "string", "description": "Filter by project"},
+				"agent":   map[string]any{"type": "string", "description": "Filter by agent"},
+				"model":   map[string]any{"type": "string", "description": "Filter by model"},
+				"machine": map[string]any{"type": "string", "description": "Filter by machine"},
+			},
+		},
+	},
+	{
 		Name:        "get_schema",
 		Description: "Return the SQLite database schema (tables, views, and columns) for writing read-only SQL queries with query_sql.",
 		InputSchema: map[string]any{
@@ -421,7 +437,23 @@ func (s *Server) callMCPTool(ctx context.Context, name string, args map[string]a
 		}
 		return mcpJSONResult(out), nil
 
+	case "get_team":
+		q := argsToQuery(args)
+		filter, _, err := parseFilter(q)
+		if err != nil {
+			return mcpErrorResult(err.Error()), nil
+		}
+		s.applyTagFilter(ctx, &filter, q)
+		doc, err := s.team(ctx, filter)
+		if err != nil {
+			return mcpErrorResult(err.Error()), nil
+		}
+		return mcpJSONResult(doc), nil
+
 	case "get_schema":
+		if res, ok := s.mcpSQLAllowed(ctx); !ok {
+			return res, nil
+		}
 		tables, err := s.store.Schema(ctx)
 		if err != nil {
 			return mcpErrorResult(err.Error()), nil
@@ -429,6 +461,9 @@ func (s *Server) callMCPTool(ctx context.Context, name string, args map[string]a
 		return mcpJSONResult(map[string]any{"tables": tables}), nil
 
 	case "query_sql":
+		if res, ok := s.mcpSQLAllowed(ctx); !ok {
+			return res, nil
+		}
 		sqlText := argString(args, "sql")
 		limit := argInt(args, "limit", store.DefaultQueryMaxRows)
 		res, err := s.store.QueryReadOnly(ctx, sqlText, limit)

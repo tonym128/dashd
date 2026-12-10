@@ -467,7 +467,7 @@ Budgets on the dashboard only alert. With `-budgets-file`, the proxy can also **
 
 - **Fields:**
   - `period`: `day`, `week` (from Monday) or `month`, in local time or `-tz`.
-  - `scope`: `all`, `agent`, `model` (a trailing `*` matches by prefix), `machine`, `project` (a path prefix) or `tag` (from `-tags-file`).
+  - `scope`: `all`, `agent`, `model` (a trailing `*` matches by prefix), `machine`, `developer`, `project` (a path prefix) or `tag` (from `-tags-file`). For a per-project budget across a team, use `tag` or `project`.
   - Thresholds: `soft_percent` (default 80, `0` turns it off) only alerts. `hard_percent` (default 100) takes the action.
 - **Actions:**
   - `alert` only alerts.
@@ -485,6 +485,29 @@ curl -H "Authorization: Bearer $ADMIN" http://127.0.0.1:8754/_dashd/budgets     
 curl -H "Authorization: Bearer $ADMIN" -d '{"budget":"daily cap","for":"2h","reason":"release"}' \
   http://127.0.0.1:8754/_dashd/budgets/override                                      # "*" for all; "for":"0" clears
 ```
+
+## Team features
+
+Several people can push to one server. Each person's usage is attributed to them, projects are combined across checkouts by git remote, and each developer decides whether the team sees their figures.
+
+- **Issue a token per developer** on the server, instead of hand-editing token files. Each token is shown once; dashd stores only its SHA-256 hash.
+
+  ```bash
+  docker exec dashd-server dashd token create -role ingest -developer alice   # for alice's push agent
+  docker exec dashd-server dashd token create -role read -developer alice     # alice's dashboard sign-in
+  docker exec dashd-server dashd token create -role admin -label ops          # sees everyone
+  docker exec dashd-server dashd token list
+  docker exec dashd-server dashd token revoke -id tok_…
+  ```
+
+  Roles are `ingest` (push only; `-machine` also binds it to one machine), `read` (dashboard and read APIs) and `admin`. Issuing a `read` or `admin` token turns on sign-in for the dashboard; an `ingest` token alone only protects pushing. A server with no tokens of any kind stays open, as before.
+- **Attribution:** an ingest token issued to a developer decides the developer of everything it pushes, whatever the payload says, so no one can report as someone else. With a shared `-ingest-token`, the push agent's `-developer alice` names the developer instead.
+- **Projects by repository:** push agents send each project's `origin` remote (host and path only; credentials are stripped). The Team view combines checkouts of the same repository on different machines and paths.
+- **Privacy:** each developer's usage is **private by default**. It counts toward every total, project and repository figure, but their name and per-person figures appear only to them and to admins. On the Team view, private developers are one unnamed "Private (N developers)" row. A developer opts in with the toggle on the Team view (`POST /api/me/sharing`), or an admin runs `dashd developer share -developer alice` (`unshare` reverses it; `developer list` shows who shares).
+  - Filtering by a private developer (`?developer=carol`) is refused with 403 for other viewers.
+  - Raw SQL (`/api/query`, `/api/schema`, and the MCP `query_sql` and `get_schema` tools) reaches every row, so it needs an admin token while anyone is private.
+- **Leaderboards:** the Team view, `GET /api/team` and the MCP `get_team` tool list developers and repositories by cost.
+- **Budgets:** `"scope": "developer"` limits one person's spend. A proxy started with `-developer` attributes its calls.
 
 ## Security
 

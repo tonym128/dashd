@@ -23,6 +23,7 @@
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-sessions" tabindex="-1" data-view-tab="sessions">Sessions</button>
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-breakdown" tabindex="-1" data-view-tab="breakdown">Breakdowns</button>
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-planning" tabindex="-1" data-view-tab="planning">Planning</button>
+        {{if .Team}}<button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-team" tabindex="-1" data-view-tab="team">Team</button>{{end}}
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-system" tabindex="-1" data-view-tab="system">System</button>
       </nav>
     <div class="topbar-actions">
@@ -614,6 +615,27 @@
       <button type="submit" class="btn btn-primary">Add plan</button>
     </form>
   </div>
+
+  {{if .Team}}
+  <div class="section" data-view-section="team" id="team-section">
+    <div class="section-header"><span>Developers</span><span class="badge" id="team-badge"></span></div>
+    <p class="section-note" id="team-note">Each developer's name and figures are private until they choose to share them; private usage still counts toward every total below.</p>
+    <div class="inline-form" id="team-sharing" hidden>
+      <label><input type="checkbox" id="team-share-toggle"> Share my usage with the team</label>
+    </div>
+    <table id="team-developers-table">
+      <thead><tr><th>Developer</th><th class="numeric">Sessions</th><th class="numeric">Calls</th><th class="numeric">Tokens</th><th class="numeric">Projects</th><th class="numeric">Cost</th><th class="numeric">Share</th></tr></thead>
+      <tbody id="team-developers-tbody"></tbody>
+    </table>
+  </div>
+  <div class="section" data-view-section="team">
+    <div class="section-header"><span>Projects by repository</span><span class="badge">checkouts combined by git remote</span></div>
+    <table id="team-repos-table">
+      <thead><tr><th>Repository</th><th class="numeric">Sessions</th><th class="numeric">Calls</th><th class="numeric">Developers</th><th>Top developers</th><th class="numeric">Cost</th><th class="numeric">Share</th></tr></thead>
+      <tbody id="team-repos-tbody"></tbody>
+    </table>
+  </div>
+  {{end}}
 
   <div class="section" data-view-section="planning">
     <div class="section-header"><span>What if another model had done it?</span></div>

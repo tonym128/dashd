@@ -153,6 +153,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/limits", s.handleLimitsAPI)
 	mux.HandleFunc("/api/line", s.handleLineAPI)
 	mux.HandleFunc("/api/analytics", s.handleAnalyticsAPI)
+	mux.HandleFunc("/api/team", s.handleTeamAPI)
+	mux.HandleFunc("/api/me/sharing", s.handleSharingAPI)
 	mux.HandleFunc("/api/schema", s.handleSchemaAPI)
 	mux.HandleFunc("/api/query", s.handleQueryAPI)
 	mux.HandleFunc("/mcp", s.handleMCP)
@@ -161,7 +163,7 @@ func (s *Server) Handler() http.Handler {
 	// Outermost, so the headers are on every response the dashboard produces —
 	// including the assets, which is where a policy that only covered documents
 	// would be one bypass away from useless.
-	return withSecurityHeaders(withRequestGuards(logRequests(s.log, withGzip(mux))))
+	return withSecurityHeaders(withRequestGuards(logRequests(s.log, withGzip(s.guardDeveloperFilter(mux)))))
 }
 
 func logRequests(log *slog.Logger, next http.Handler) http.Handler {
@@ -302,6 +304,9 @@ func (s *Server) errorPage(w http.ResponseWriter, code int, title string, err er
 
 // pageData is what the template renders from.
 type pageData struct {
+	// Team shows the Team view: some usage is attributed to a developer, or
+	// the viewer's token names one.
+	Team      bool
 	Generated string
 	StatCards []statCard
 	// Nonce is the per-response CSP nonce, carried to the two inline <script>
@@ -583,6 +588,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	}
 	burnNoteText += " Days are bucketed in " + tzName(now) + "."
 	return pageData{
+		Team:            s.teamEnabled(ctx),
 		Generated:       now.Format("2006-01-02 15:04:05"),
 		GeneratedEpoch:  now.Unix(),
 		StatCards:       stat,
@@ -805,6 +811,7 @@ type filterState struct {
 	Agents       []string
 	Projects     []string
 	Machines     []string
+	Developers   []string
 	UnpricedOnly bool
 	DateFrom     string
 	DateTo       string
@@ -830,12 +837,13 @@ func parseFilter(q url.Values) (store.Filter, filterState, error) {
 		Agents:       multi("agent"),
 		Projects:     multi("project"),
 		Machines:     multi("machine"),
+		Developers:   multi("developer"),
 		UnpricedOnly: unpricedOnly,
 		DateFrom:     q.Get("date_from"),
 		DateTo:       q.Get("date_to"),
 	}
 	state.Active = len(state.Models) > 0 || len(state.Agents) > 0 ||
-		len(state.Projects) > 0 || len(state.Machines) > 0 ||
+		len(state.Projects) > 0 || len(state.Machines) > 0 || len(state.Developers) > 0 ||
 		state.UnpricedOnly || state.DateFrom != "" || state.DateTo != ""
 
 	filter := store.Filter{
@@ -843,6 +851,7 @@ func parseFilter(q url.Values) (store.Filter, filterState, error) {
 		Agents:       state.Agents,
 		Projects:     state.Projects,
 		Machines:     state.Machines,
+		Developers:   state.Developers,
 		UnpricedOnly: state.UnpricedOnly,
 	}
 

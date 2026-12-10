@@ -184,6 +184,10 @@ func run(o options, command string, stdout io.Writer) error {
 	defer st.Close()
 
 	switch command {
+	case "token":
+		return runToken(ctx, o, st, stdout)
+	case "developer":
+		return runDeveloper(ctx, o, st, stdout)
 	case "status":
 		return runStatus(ctx, o, st, stdout)
 	case "backup":
@@ -284,6 +288,7 @@ func run(o options, command string, stdout io.Writer) error {
 			withState(st).
 			withRedaction(redact, o.redactTitles)
 		rsink.git = o.git
+		rsink.developer = o.developer
 		if o.providerUsage {
 			rsink.usage = providerReader(o)
 		}
@@ -303,6 +308,7 @@ func run(o options, command string, stdout io.Writer) error {
 		Logger:     log,
 		Sources:    sources,
 		Machine:    o.machine,
+		Developer:  o.developer,
 		OpenCodeDB: openCodeDB,
 		KiloDB:     scan.KiloDBPath(o.home),
 		DBSources:  scan.DefaultDBSources(o.home),
@@ -429,6 +435,7 @@ func run(o options, command string, stdout io.Writer) error {
 	// Authentication is a wrapper rather than something the dashboard knows
 	// about, so this file decides policy and web/ stays a dashboard.
 	var handler http.Handler = web.WithAuthConfig(web.AuthConfig{
+		Tokens:        st,
 		UIToken:       o.authToken,
 		ReadToken:     o.readToken,
 		IngestToken:   o.ingestToken,
@@ -543,6 +550,9 @@ func runGitCollector(ctx context.Context, st *store.Store, machine string, log *
 		if _, _, projects, _, _, err := st.Facets(ctx); err == nil {
 			if err := st.SaveCommits(machine, gitlog.Collect(ctx, projects, time.Now().Add(-gitWindow))); err != nil {
 				log.Warn("could not record commits", "error", err)
+			}
+			if err := st.SaveProjectRepos(machine, gitlog.Repos(ctx, projects)); err != nil {
+				log.Warn("could not record project repositories", "error", err)
 			}
 		}
 		select {

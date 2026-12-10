@@ -149,6 +149,8 @@ func TestOpenAINonStreamingAndLlamaTimings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("POST chat/completions: %v", err)
 	}
+	// Drained, so the proxy records this call before the second starts.
+	io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
 	if resp.StatusCode != 200 {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
@@ -173,6 +175,10 @@ func TestOpenAINonStreamingAndLlamaTimings(t *testing.T) {
 	calls, _ := sink.snapshot()
 	if len(calls) != 2 {
 		t.Fatalf("recorded %d calls, want 2", len(calls))
+	}
+	// Recording is asynchronous; check the calls by request, not arrival.
+	if calls[0].Model != "qwen3-coder-30b-a3b" {
+		calls[0], calls[1] = calls[1], calls[0]
 	}
 	c0 := calls[0]
 	if c0.Model != "qwen3-coder-30b-a3b" || c0.InputTokens != 600 || c0.CacheReadTokens != 400 ||

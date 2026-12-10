@@ -23,8 +23,9 @@ import (
 )
 
 type localProxySink struct {
-	mu sync.Mutex
-	st *store.Store
+	mu        sync.Mutex
+	st        *store.Store
+	developer string
 }
 
 func (s *localProxySink) RecordCall(call model.Call, sessionTitle string) error {
@@ -32,11 +33,12 @@ func (s *localProxySink) RecordCall(call model.Call, sessionTitle string) error 
 	defer s.mu.Unlock()
 	sw := model.SessionWrite{
 		Session: model.Session{
-			UID:     call.SessionUID,
-			Agent:   call.Agent,
-			Project: call.Project,
-			Machine: call.Machine,
-			Title:   sessionTitle,
+			UID:       call.SessionUID,
+			Agent:     call.Agent,
+			Project:   call.Project,
+			Machine:   call.Machine,
+			Title:     sessionTitle,
+			Developer: s.developer,
 		},
 		FirstTS: call.Time,
 		LastTS:  call.Time,
@@ -49,11 +51,12 @@ func (s *localProxySink) RecordCall(call model.Call, sessionTitle string) error 
 }
 
 type remoteProxySink struct {
-	endpoint string
-	token    string
-	machine  string
-	client   *http.Client
-	log      *slog.Logger
+	endpoint  string
+	token     string
+	machine   string
+	developer string
+	client    *http.Client
+	log       *slog.Logger
 
 	mu      sync.Mutex
 	pending []model.IngestSession
@@ -109,9 +112,10 @@ func (s *remoteProxySink) Flush(ctx context.Context) error {
 	s.mu.Unlock()
 
 	payload := model.IngestRequest{
-		Machine:  s.machine,
-		Sessions: batch,
-		Version:  version,
+		Machine:   s.machine,
+		Sessions:  batch,
+		Version:   version,
+		Developer: s.developer,
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -170,9 +174,10 @@ func runProxy(ctx context.Context, o options, st *store.Store, log *slog.Logger,
 			tok = o.authToken
 		}
 		rsink = newRemoteProxySink(o.remote, tok, o.machine, log)
+		rsink.developer = o.developer
 		sink = rsink
 	} else {
-		sink = &localProxySink{st: st}
+		sink = &localProxySink{st: st, developer: o.developer}
 	}
 
 	budgets, err := budget.Load(o.budgetsFile)
@@ -205,6 +210,7 @@ func runProxy(ctx context.Context, o options, st *store.Store, log *slog.Logger,
 		Upstream:       upstreamURL,
 		Agent:          o.agent,
 		Machine:        o.machine,
+		Developer:      o.developer,
 		DefaultProject: o.project,
 		SkipAgents:     splitList(o.skipAgents),
 		Free:           o.free,

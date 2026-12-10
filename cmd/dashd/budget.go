@@ -47,7 +47,7 @@ func newBudgetEngine(ctx context.Context, o options, st *store.Store, cfg budget
 			}
 			out := make([]budget.Row, len(rows))
 			for i, r := range rows {
-				out[i] = budget.Row{Attrs: budget.Attrs{Agent: r.Agent, Model: r.Model, Machine: r.Machine, Project: r.Project}, Since: r.Since}
+				out[i] = budget.Row{Attrs: budget.Attrs{Agent: r.Agent, Model: r.Model, Machine: r.Machine, Project: r.Project, Developer: r.Developer}, Since: r.Since}
 			}
 			return out, nil
 		}

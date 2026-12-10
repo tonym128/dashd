@@ -12,7 +12,12 @@ import (
 // machines push the same session id; the agent only knows the original id.
 func resumeUID(uid, machine string) string {
 	if machine != "" {
-		return strings.TrimPrefix(uid, machine+"::")
+		uid = strings.TrimPrefix(uid, machine+"::")
+		// A uid namespaced for a second developer on the machine carries
+		// "<developer>::" too (see store.ResolveIngestOwner).
+		if i := strings.LastIndex(uid, "::"); i >= 0 {
+			uid = uid[i+2:]
+		}
 	}
 	return uid
 }

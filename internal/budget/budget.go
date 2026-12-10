@@ -38,6 +38,8 @@ const (
 	ScopeMachine = "machine"
 	ScopeProject = "project"
 	ScopeTag     = "tag"
+	// ScopeDeveloper covers one developer's usage (see the token command).
+	ScopeDeveloper = "developer"
 
 	ActionAlert    = "alert"
 	ActionThrottle = "throttle"
@@ -57,7 +59,7 @@ type Budget struct {
 	Name   string `json:"name"`
 	Period string `json:"period"`
 	Scope  string `json:"scope"`
-	// Match is the agent, model, machine, project prefix or tag the budget
+	// Match is the agent, model, machine, project prefix, tag or developer the budget
 	// covers; unused for scope "all". A model ending in "*" matches by
 	// prefix.
 	Match    string  `json:"match,omitempty"`
@@ -166,12 +168,12 @@ func (c Config) Validate() error {
 		}
 		switch b.Scope {
 		case ScopeAll:
-		case ScopeAgent, ScopeModel, ScopeMachine, ScopeProject, ScopeTag:
+		case ScopeAgent, ScopeModel, ScopeMachine, ScopeProject, ScopeTag, ScopeDeveloper:
 			if b.Match == "" {
 				errs = append(errs, fmt.Errorf("%s: scope %s needs a match", where, b.Scope))
 			}
 		default:
-			errs = append(errs, fmt.Errorf("%s: scope must be all, agent, model, machine, project or tag", where))
+			errs = append(errs, fmt.Errorf("%s: scope must be all, agent, model, machine, project, tag or developer", where))
 		}
 		if b.LimitUSD <= 0 {
 			errs = append(errs, fmt.Errorf("%s: limit_usd must be above 0", where))
@@ -228,7 +230,7 @@ func PeriodEnd(period string, start time.Time) time.Time {
 
 // Attrs are what a request or call is matched on.
 type Attrs struct {
-	Agent, Model, Machine, Project string
+	Agent, Model, Machine, Project, Developer string
 }
 
 // TagMatcher reports whether a project carries a tag.
@@ -252,6 +254,8 @@ func (b Budget) Matches(a Attrs, tags TagMatcher) bool {
 		return a.Project != "" && strings.HasPrefix(a.Project, b.Match)
 	case ScopeTag:
 		return tags != nil && a.Project != "" && tags(b.Match, a.Project)
+	case ScopeDeveloper:
+		return a.Developer != "" && strings.EqualFold(a.Developer, b.Match)
 	}
 	return false
 }
