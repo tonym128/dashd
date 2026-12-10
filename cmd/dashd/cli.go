@@ -157,7 +157,7 @@ type options struct {
 	// lineSep.
 	lineFields string
 	lineSep    string
-	yes         bool
+	yes        bool
 	// budgetsFile configures the proxy's enforced budgets.
 	budgetsFile   string
 	providerUsage bool
