@@ -90,6 +90,13 @@ func lineText(ctx context.Context, o options, now time.Time) (string, error) {
 			return "", fetchErr
 		}
 	}
+	if o.lineFields != "" {
+		names, err := line.ParseFields(o.lineFields)
+		if err != nil {
+			return "", err
+		}
+		return line.RenderFields(sum, names, o.lineSep, now), fetchErr
+	}
 	text, err := line.Render(sum, o.lineTemplate, now)
 	if err != nil {
 		return "", err
