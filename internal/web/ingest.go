@@ -173,6 +173,18 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "ingest failed", http.StatusInternalServerError)
 			return
 		}
+		// A subagent's parent is mapped the same way as the session itself,
+		// so the link lands on the parent this machine pushed.
+		if sess.ParentUID != "" {
+			if sess.ParentUID, err = s.store.ResolveIngestUID(sess.ParentUID, sess.Machine); err != nil {
+				s.log.Error("ingest uid lookup failed", "uid", sess.ParentUID, "error", err)
+				http.Error(w, "ingest failed", http.StatusInternalServerError)
+				return
+			}
+		}
+		if len(sess.Subagent) > 64 {
+			sess.Subagent = sess.Subagent[:64]
+		}
 		s.normaliseIngested(&sess, uid)
 		items = append(items, store.IngestItem{Replace: replace, Session: sess})
 		callsTotal += len(sess.Calls)

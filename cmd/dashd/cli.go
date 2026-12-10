@@ -115,9 +115,11 @@ type options struct {
 	// install into, lineTTL how long a result is reused.
 	lineTemplate string
 	lineSession  string
-	lineInstall  string
-	lineTTL      time.Duration
-	yes          bool
+	// analytics switches insights to the session-analytics breakdown.
+	analytics   bool
+	lineInstall string
+	lineTTL     time.Duration
+	yes         bool
 	// budgetsFile configures the proxy's enforced budgets.
 	budgetsFile   string
 	providerUsage bool
@@ -236,7 +238,9 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.lineTemplate, "template", "default",
 		"for 'line', a preset (default, claude-code, tmux, prompt, json) or a Go template")
 	fs.StringVar(&o.lineSession, "session", "",
-		"for 'line', the session to show the cost of (claude-code reads it from stdin)")
+		"for 'line', the session to show the cost of (claude-code reads it from stdin); for 'insights -analytics', the session to show context pressure for")
+	fs.BoolVar(&o.analytics, "analytics", false,
+		"for 'insights', print session analytics: subagents, tool follow-up costs, efficiency")
 	fs.StringVar(&o.lineInstall, "install", "",
 		"for 'line', install it as a status line: claude-code")
 	fs.DurationVar(&o.lineTTL, "line-ttl", 15*time.Second,

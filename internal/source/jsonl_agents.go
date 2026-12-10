@@ -2,6 +2,7 @@ package source
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -69,6 +70,9 @@ type parseCtx struct {
 	// claudeTools maps a tool_use id to its row in the builder, so the
 	// tool_result that arrives later completes that row instead of adding one.
 	claudeTools map[string]int
+	// compacted is set by a compaction marker and cleared by the next call,
+	// which is the first to run on the compacted context.
+	compacted bool
 
 	// path is the file being read, and full says the read started at its
 	// beginning rather than resuming past a cursor.
@@ -393,6 +397,18 @@ func consumeClaude(b *sessionBuilder, rec record, ctx *parseCtx) error {
 	if typ == "user" && !ts.IsZero() {
 		ctx.lastRequest = ts
 	}
+	if typ == "system" && str(d, "subtype") == "compact_boundary" {
+		ctx.compacted = true
+	}
+	// A subagent's log lives beside its parent's, under
+	// <session>/subagents/agent-<id>.jsonl, and repeats the parent's
+	// sessionId on every line.
+	if boolOf(d["isSidechain"]) && str(d, "agentId") != "" && b.parentUID == "" {
+		if parent := str(d, "sessionId"); parent != "" && parent != b.uid {
+			b.parentUID = parent
+			b.subagent = claudeSubagentType(ctx.path)
+		}
+	}
 
 	// A user record carrying tool results closes a turn.
 	//
@@ -484,6 +500,7 @@ func consumeClaude(b *sessionBuilder, rec record, ctx *parseCtx) error {
 	if i, ok := ctx.claudeCalls[msgID]; ok && msgID != "" {
 		ctx.claudeContent[msgID] = append(ctx.claudeContent[msgID], content...)
 		c := &b.calls[i]
+		c.ToolUses = countToolUses(ctx.claudeContent[msgID])
 		generated := fillClaudeUsage(c, usage, ctx.claudeContent[msgID])
 		c.TotalTokens = c.InputTokens + c.OutputTokens + c.CacheReadTokens +
 			c.CacheWriteTokens + c.ReasoningTokens
@@ -499,7 +516,9 @@ func consumeClaude(b *sessionBuilder, rec record, ctx *parseCtx) error {
 	}
 	ctx.lastRequest = time.Time{}
 
-	c := model.Call{Model: modelName, Time: ts, LLMSeconds: llmSeconds}
+	c := model.Call{Model: modelName, Time: ts, LLMSeconds: llmSeconds,
+		ToolUses: countToolUses(content), Compacted: ctx.compacted}
+	ctx.compacted = false
 	generated := fillClaudeUsage(&c, usage, content)
 	// Keyed by the response, not the line: every content block of one response
 	// is a line of its own carrying the same usage, and keying by line uuid
@@ -1045,4 +1064,40 @@ func span(obj map[string]any, startKey, endKey string) float64 {
 		return 0
 	}
 	return end.Sub(start).Seconds()
+}
+
+// countToolUses counts the tool_use blocks in a response's content.
+func countToolUses(content []any) int {
+	n := 0
+	for _, item := range content {
+		if str(asMap(item), "type") == "tool_use" {
+			n++
+		}
+	}
+	return n
+}
+
+// claudeSubagentType reads a subagent's type from the agent-<id>.meta.json
+// Claude Code writes beside its log. Only the type is read: the description
+// and prompt it also holds are never stored. "subagent" when it is missing.
+func claudeSubagentType(logPath string) string {
+	const fallback = "subagent"
+	if logPath == "" {
+		return fallback
+	}
+	raw, err := os.ReadFile(strings.TrimSuffix(logPath, filepath.Ext(logPath)) + ".meta.json")
+	if err != nil || len(raw) > 1<<20 {
+		return fallback
+	}
+	var meta struct {
+		AgentType string `json:"agentType"`
+	}
+	if json.Unmarshal(raw, &meta) != nil {
+		return fallback
+	}
+	t := strings.TrimSpace(meta.AgentType)
+	if t == "" || len(t) > 64 {
+		return fallback
+	}
+	return t
 }

@@ -546,15 +546,16 @@ func (s *Store) Projects(ctx context.Context, f Filter) ([]ProjectStat, error) {
 // without it every tool row was a rescan of its session's calls.
 func toolsSQL(where string) string {
 	return `
-		SELECT t.tool, COUNT(*), COALESCE(SUM(t.seconds),0),
-		       COALESCE(SUM(t.is_error),0),
-		       COALESCE(SUM((
+		SELECT f.tool, COUNT(*), COALESCE(SUM(f.seconds),0),
+		       COALESCE(SUM(f.is_error),0),
+		       COALESCE(SUM(f.cost), 0), COALESCE(MAX(f.cost), 0)
+		FROM (SELECT t.*, (
 		           SELECT c.cost_usd FROM call c
 		           WHERE c.session_uid = t.session_uid AND c.ts >= t.ts
 		           ORDER BY c.ts LIMIT 1
-		       )), 0)
-		FROM tool_call t` + where + `
-		GROUP BY t.tool ORDER BY COUNT(*) DESC`
+		       ) AS cost
+		      FROM tool_call t` + where + `) f
+		GROUP BY f.tool ORDER BY COUNT(*) DESC`
 }
 
 // ToolStat is one tool's totals.
@@ -564,6 +565,18 @@ type ToolStat struct {
 	Seconds float64
 	Errors  int
 	Cost    float64
+	// MaxCost is the costliest single call that followed one of this tool's
+	// results: the turn the tool's output fed most expensively into.
+	MaxCost float64
+}
+
+// AvgCost is the mean cost of the call that followed one of this tool's
+// results.
+func (t ToolStat) AvgCost() float64 {
+	if t.Calls == 0 {
+		return 0
+	}
+	return t.Cost / float64(t.Calls)
 }
 
 // Tools returns per-tool totals.
@@ -589,7 +602,7 @@ func (s *Store) Tools(ctx context.Context, f Filter) ([]ToolStat, error) {
 	var out []ToolStat
 	for rows.Next() {
 		var t ToolStat
-		if err := rows.Scan(&t.Tool, &t.Calls, &t.Seconds, &t.Errors, &t.Cost); err != nil {
+		if err := rows.Scan(&t.Tool, &t.Calls, &t.Seconds, &t.Errors, &t.Cost, &t.MaxCost); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -623,6 +636,9 @@ type SessionRow struct {
 	// Orphaned is true when the session's log is no longer on disk. The figures
 	// are still accurate; only the transcript is gone.
 	Orphaned bool
+	// ParentUID and Subagent mark a subagent's own session.
+	ParentUID string
+	Subagent  string
 }
 
 // sessionColumns is the column list a session row is read as, in the order
@@ -636,7 +652,7 @@ const sessionColumns = `uid, agent, project, machine, path, title, first_ts, las
 	wall_seconds, calls, input_tokens, output_tokens,
 	cache_read_tokens, cache_write_tokens, reasoning_tokens,
 	total_tokens, cost_usd, llm_seconds, tool_seconds,
-	tool_calls, tool_errors, orphaned`
+	tool_calls, tool_errors, orphaned, parent_uid, subagent`
 
 // scanSessionRow reads one row of sessionColumns.
 func scanSessionRow(rows *sql.Rows) (SessionRow, error) {
@@ -646,7 +662,7 @@ func scanSessionRow(rows *sql.Rows) (SessionRow, error) {
 		&r.FirstTS, &r.LastTS, &r.WallSeconds, &r.Calls, &r.InputTokens,
 		&r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens,
 		&r.ReasoningTokens, &r.TotalTokens, &r.Cost, &r.LLMSeconds,
-		&r.ToolSeconds, &r.ToolCalls, &r.ToolErrors, &orphaned); err != nil {
+		&r.ToolSeconds, &r.ToolCalls, &r.ToolErrors, &orphaned, &r.ParentUID, &r.Subagent); err != nil {
 		return r, err
 	}
 	r.Orphaned = orphaned != 0
@@ -988,6 +1004,9 @@ type CallRow struct {
 	Cost             float64
 	Priced           bool
 	IngestedAt       int64
+	Subagent         string
+	ToolUses         int
+	Compacted        bool
 }
 
 // SessionCalls returns a session's calls in time order.
@@ -999,7 +1018,7 @@ func (s *Store) SessionCalls(ctx context.Context, uid string) ([]CallRow, error)
 	rows, err := s.q.QueryContext(ctx, `
 		SELECT ts, model, input_tokens, output_tokens, cache_read_tokens,
 		       cache_write_tokens, reasoning_tokens, total_tokens, llm_seconds,
-		       cost_usd, priced, ingested_at
+		       cost_usd, priced, ingested_at, subagent, tool_uses, compacted
 		FROM call WHERE session_uid = ? ORDER BY ts, call_key`, uid)
 	if err != nil {
 		return nil, fmt.Errorf("session calls %s: %w", uid, err)
@@ -1008,13 +1027,15 @@ func (s *Store) SessionCalls(ctx context.Context, uid string) ([]CallRow, error)
 	var out []CallRow
 	for rows.Next() {
 		var c CallRow
-		var priced int
+		var priced, compacted int
 		if err := rows.Scan(&c.TS, &c.Model, &c.InputTokens, &c.OutputTokens,
 			&c.CacheReadTokens, &c.CacheWriteTokens, &c.ReasoningTokens,
-			&c.TotalTokens, &c.LLMSeconds, &c.Cost, &priced, &c.IngestedAt); err != nil {
+			&c.TotalTokens, &c.LLMSeconds, &c.Cost, &priced, &c.IngestedAt,
+			&c.Subagent, &c.ToolUses, &compacted); err != nil {
 			return nil, err
 		}
 		c.Priced = priced != 0
+		c.Compacted = compacted != 0
 		out = append(out, c)
 	}
 	return out, rows.Err()

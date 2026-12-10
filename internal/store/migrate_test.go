@@ -102,7 +102,11 @@ func fixture(t *testing.T, at time.Time) []model.SessionWrite {
 // schema, no user_version, none of the version 2 indexes — populated with the
 // fixture through the ordinary ingestion path, and leaves it closed.
 // addedColumns are the `call` columns migrations have added since v0.
-var addedColumns = []string{"cache_write_1h_tokens"}
+var addedColumns = []string{"cache_write_1h_tokens", "subagent", "tool_uses", "compacted"}
+
+// addedSessionColumns are the `session` columns migrations have added since
+// v0, besides machine and ingested_at.
+var addedSessionColumns = []string{"parent_uid", "subagent"}
 
 func openV0(t *testing.T, path string) {
 	t.Helper()
@@ -118,6 +122,11 @@ func openV0(t *testing.T, path string) {
 	for _, col := range addedColumns {
 		if _, err := db.Exec("ALTER TABLE call ADD COLUMN " + col + " INTEGER NOT NULL DEFAULT 0"); err != nil {
 			t.Fatalf("seed: add %s: %v", col, err)
+		}
+	}
+	for _, col := range addedSessionColumns {
+		if _, err := db.Exec("ALTER TABLE session ADD COLUMN " + col + " TEXT NOT NULL DEFAULT ''"); err != nil {
+			t.Fatalf("seed: add session.%s: %v", col, err)
 		}
 	}
 	if _, err := db.Exec("CREATE TABLE rate_limit (session_uid TEXT)"); err != nil {
@@ -152,6 +161,11 @@ func openV0(t *testing.T, path string) {
 	for _, tbl := range []string{"session", "call", "tool_call"} {
 		if _, err := db.Exec("ALTER TABLE " + tbl + " DROP COLUMN machine"); err != nil {
 			t.Fatalf("seed: drop %s.machine: %v", tbl, err)
+		}
+	}
+	for _, col := range addedSessionColumns {
+		if _, err := db.Exec("ALTER TABLE session DROP COLUMN " + col); err != nil {
+			t.Fatalf("seed: drop session.%s: %v", col, err)
 		}
 	}
 	for _, col := range addedColumns {

@@ -381,6 +381,8 @@
     <button type="button" class="sub-tab" role="tab" aria-selected="false" data-breakdown-tab="projects">Projects</button>
     <button type="button" class="sub-tab" role="tab" aria-selected="false" data-breakdown-tab="machines">Machines</button>
     <button type="button" class="sub-tab" role="tab" aria-selected="false" data-breakdown-tab="tools">Tools</button>
+    <button type="button" class="sub-tab" role="tab" aria-selected="false" data-breakdown-tab="subagents">Subagents</button>
+    <button type="button" class="sub-tab" role="tab" aria-selected="false" data-breakdown-tab="efficiency">Efficiency</button>
     {{if .Facets.Tags}}<button type="button" class="sub-tab" role="tab" aria-selected="false" data-breakdown-tab="tags">Tags</button>{{end}}
     <button type="button" class="sub-tab" id="compact-tables-toggle" aria-pressed="false" title="Hide secondary token columns on narrow screens">Compact columns</button>
   </div>
@@ -445,10 +447,37 @@
           <th class="numeric" data-sort="avg_seconds">Avg Time <span class="sort-icon">▼</span></th>
           <th class="numeric" data-sort="errors">Errors <span class="sort-icon">▼</span></th>
           <th class="numeric" data-sort="cost">Associated Cost <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="avg_followup" title="Mean cost of the call that read each result">Avg follow-up <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="max_followup" title="The costliest call that read one of this tool's results">Costliest follow-up <span class="sort-icon">▼</span></th>
         </tr>
       </thead>
       <tbody id="tools-tbody"></tbody>
     </table>
+  </div>
+
+  <div class="section" data-view-section="breakdown" data-breakdown-panel="subagents">
+    <div class="section-header"><span>Main agent and subagents</span></div>
+    <table id="subagents-table">
+      <thead>
+        <tr>
+          <th data-sort="name">Agent <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="sessions">Sessions <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="calls">Calls <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="tokens">Tokens <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="avg_context" title="Mean prompt size per call: input plus cache read and write">Avg context <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="tool_uses">Tool uses <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="per_call">$/call <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="cost">Cost <span class="sort-icon">▼</span></th>
+        </tr>
+      </thead>
+      <tbody id="subagents-tbody"></tbody>
+    </table>
+    <p class="stat-note content">Only Claude Code records which subagent made a call; other agents' calls count as the main agent's.</p>
+  </div>
+
+  <div class="section" data-view-section="breakdown" data-breakdown-panel="efficiency">
+    <div class="section-header"><span>Efficiency</span></div>
+    <div class="stats-grid" id="efficiency-grid"></div>
   </div>
 
   <div class="section" data-view-section="breakdown" data-breakdown-panel="projects">
@@ -858,6 +887,7 @@
       {{.Session.Agent}} &middot; <a href="{{.ProjectURL}}" title="Filter the dashboard to this project">{{.Session.Project}}</a>{{if .Session.Machine}} &middot; <a class="badge" href="{{.MachineURL}}" title="Filter the dashboard to this machine">{{.Session.Machine}}</a>{{end}} &middot;
       generated {{.Generated}}
     </p>
+    {{if .ParentURL}}<p class="subtitle">Subagent{{if .Subagent}} <span class="badge">{{.Subagent}}</span>{{end}} of <a href="{{.ParentURL}}">its parent session</a></p>{{end}}
     <div class="session-actions">
       {{if not .Session.Orphaned}}
       <button type="button" class="btn btn-secondary" data-copy-text="{{.ResumeCmd}}" title="{{.ResumeCmd}}">Copy resume command</button>
@@ -885,6 +915,39 @@
         <polyline points="{{.Spark.Points}}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
       </svg>
     </div>
+  </div>
+  {{end}}
+
+  {{if .Context.OK}}
+  <div class="section" id="session-context">
+    <div class="section-header">
+      <span>Context pressure</span>
+      <span class="badge">peak {{compactInt .Context.Peak}}{{if .Context.Limit}} of {{compactInt .Context.Limit}}{{end}}</span>
+      {{if .Context.Compactions}}<span class="badge">{{.Context.Compactions}} compaction{{if gt .Context.Compactions 1}}s{{end}}</span>{{end}}
+      {{if .Context.NearLimit}}<span class="badge scan-error">{{.Context.NearLimit}} near the limit</span>{{end}}
+    </div>
+    <div class="content spark-wrap">
+      <svg class="spark" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="Prompt size per call, peaking at {{compactInt .Context.Peak}} tokens">
+        {{if .Context.LimitY}}<line x1="0" x2="300" y1="{{.Context.LimitY}}" y2="{{.Context.LimitY}}" stroke="currentColor" stroke-dasharray="4 3" stroke-opacity="0.5" vector-effect="non-scaling-stroke"/>{{end}}
+        {{range .Context.Marks}}<line x1="{{.}}" x2="{{.}}" y1="0" y2="60" stroke="currentColor" stroke-opacity="0.35" vector-effect="non-scaling-stroke"/>{{end}}
+        <polyline points="{{.Context.SVGPoints}}" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <p class="stat-note">Prompt tokens (input plus cache read and write) per call, in call order.{{if .Context.LimitY}} The dashed line is the model's context window.{{end}}{{if .Context.Marks}} Vertical lines mark compactions.{{end}}</p>
+    </div>
+  </div>
+  {{end}}
+
+  {{if .Children}}
+  <div class="section">
+    <div class="section-header"><span>Subagents</span><span class="badge">{{len .Children}} sessions</span></div>
+    <table id="session-subagents-table">
+      <thead><tr><th>Subagent</th><th class="numeric">Calls</th><th class="numeric">Tokens</th><th class="numeric">Cost</th></tr></thead>
+      <tbody>
+        {{range .Children}}
+        <tr><td><a href="{{.URL}}">{{.Subagent}}</a></td><td class="numeric">{{.Calls}}</td><td class="numeric">{{.Tokens}}</td><td class="numeric">{{.Cost}}</td></tr>
+        {{end}}
+      </tbody>
+    </table>
   </div>
   {{end}}
 

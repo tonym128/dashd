@@ -366,7 +366,8 @@ let sessionsPage = 0;
 const SESSIONS_COLUMNS = 10;
 const PROVIDERS_COLUMNS = 11;
 const MODELS_COLUMNS = 13;
-const TOOLS_COLUMNS = 6;
+const TOOLS_COLUMNS = 8;
+const SUBAGENTS_COLUMNS = 8;
 const PROJECTS_COLUMNS = 10;
 const ACTIVITY_COLUMNS = 9;
 
@@ -1104,9 +1105,54 @@ function renderTools() {
                         <div class="bar" style="width: ${share.toFixed(1)}%; background: var(--accent-green)"></div>
                     </div>
                 </td>
+                <td class="numeric">${formatMoney(Number(t.avg_followup) || 0, 4)}</td>
+                <td class="numeric">${formatMoney(Number(t.max_followup) || 0, 4)}</td>
             </tr>
         `;
     }).join('');
+}
+
+// ── Subagents: the main agent against each subagent type ─────────────
+const subagents = (dashboardData.subagents || []).slice();
+let subagentSort = { field: 'cost', asc: false };
+
+function renderSubagents() {
+    const tbody = document.getElementById('subagents-tbody');
+    if (!tbody) return;
+    const sorted = sortData(subagents, subagentSort);
+    if (!sorted.length) {
+        tbody.innerHTML = emptyRow(SUBAGENTS_COLUMNS, 'No calls in this view.');
+        return;
+    }
+    tbody.innerHTML = sorted.map(a => `
+            <tr>
+                <td><span class="model-tag ${a.main ? 'model-claude' : 'model-other'}">${escapeHtml(a.name)}</span></td>
+                <td class="numeric">${formatCompactNumber(a.sessions)}</td>
+                <td class="numeric" title="${formatFullNumber(a.calls)}">${formatCompactNumber(a.calls)}</td>
+                <td class="numeric" title="${formatFullNumber(a.tokens)}">${formatCompactNumber(a.tokens)}</td>
+                <td class="numeric">${formatCompactNumber(Math.round(Number(a.avg_context) || 0))}</td>
+                <td class="numeric">${formatCompactNumber(a.tool_uses)}</td>
+                <td class="numeric">${formatMoney(Number(a.per_call) || 0, 4)}</td>
+                <td class="numeric" title="${(Number(a.pct) || 0).toFixed(1)}% of spend"><span class="cost">${formatMoney(Number(a.cost) || 0)}</span></td>
+            </tr>
+        `).join('');
+}
+
+// ── Efficiency: cache hit rate, cost per output token, cache savings ──
+function renderEfficiency() {
+    const grid = document.getElementById('efficiency-grid');
+    if (!grid) return;
+    const e = dashboardData.efficiency || {};
+    const card = (label, value, note) => `
+        <div class="stat-card"><div class="label">${escapeHtml(label)}</div>
+        <div class="value">${escapeHtml(value)}</div>${note ? `<div class="stat-note">${escapeHtml(note)}</div>` : ''}</div>`;
+    grid.innerHTML = [
+        card('Cache hit rate', `${(Number(e.cache_hit_pct) || 0).toFixed(1)}%`, 'prompt tokens read from cache'),
+        card('Cache savings', formatMoney(Number(e.cache_savings_usd) || 0), `${formatMoney(Number(e.cost_without_cache_usd) || 0)} uncached`),
+        card('Cost per 1K output', formatMoney(Number(e.cost_per_1k_output) || 0, 4), 'reasoning included'),
+        card('Cost per call', formatMoney(Number(e.cost_per_call) || 0, 4), ''),
+        card('Avg context', formatCompactNumber(Math.round(Number(e.avg_context_tokens) || 0)), 'prompt tokens per call'),
+    ].join('');
 }
 
 // Go to another filter: in place when app.js is there to do it.
@@ -1123,6 +1169,7 @@ setupSorting('sessions-table', sessionsSort, () => { sessionsPage = 0; loadSessi
 setupSorting('providers-table', providerSort, renderProviders);
 setupSorting('models-table', modelSort, renderModels);
 setupSorting('tools-table', toolSort, renderTools);
+setupSorting('subagents-table', subagentSort, renderSubagents);
 
 // The page can ask for a session ordering, as insight links do (?sort=errors).
 (function () {
@@ -1141,12 +1188,15 @@ dashdRefreshers.push(() => {
     refillArray(providers, dashboardData.providers);
     refillArray(models, dashboardData.models);
     refillArray(tools, dashboardData.tools);
+    refillArray(subagents, dashboardData.subagents);
     indexProviders();
     sessionsPage = 0;
     renderProjects();
     renderProviders();
     renderModels();
     renderTools();
+    renderSubagents();
+    renderEfficiency();
     loadSessions();
 });
 
@@ -1156,6 +1206,8 @@ loadSessions();
 renderProviders();
 renderModels();
 renderTools();
+renderSubagents();
+renderEfficiency();
 updateSortIcons('projects-table', projectSort);
 updateSortIcons('sessions-table', sessionsSort);
 updateSortIcons('providers-table', providerSort);

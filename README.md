@@ -37,7 +37,7 @@ go build -o dashd ./cmd/dashd
 | `backup` | Write a consistent copy of the database to `-out` (safe while serving) |
 | `export` | Write calls as CSV or JSON (`-format`, `-out`, filter flags; supports `-remote`) |
 | `digest` | Print a Markdown usage digest, or POST it to `-webhook-url` (supports `-remote`) |
-| `insights` | Print usage insights (`-json`, filter flags; supports `-remote`) |
+| `insights` | Print usage insights (`-json`, filter flags; supports `-remote`); `-analytics` prints [session analytics](#session-analytics) instead |
 | `query` | Run a read-only SQL query (`-sql`) or inspect `-schema` (local DB or `-remote`) |
 | `mcp` | Run a read-only Model Context Protocol (MCP) server over stdio (local DB or `-remote`) |
 | `proxy` | Transparent HTTP proxy for `ollama`, `llama-server`, OpenAI and Anthropic APIs (local DB or `-remote`) |
@@ -352,6 +352,19 @@ when = true
 
 **PowerShell:** inside `function prompt`, add `"$(dashd line -template prompt) "` to the string it returns.
 
+## Session analytics
+
+dashd explains why usage cost what it did, not only how much:
+
+- **Subagents** (Breakdowns → Subagents): cost, calls, tokens, average context and tool uses of the main agent against each subagent type. A session page links a subagent to its parent and lists the subagents a session spawned.
+- **Tools** (Breakdowns → Tools): for each tool, the average and the costliest cost of the call that read one of its results, so the tools that feed expensive follow-up turns stand out.
+- **Context pressure** (on each session page): prompt size per call (input plus cache read and write), with compactions marked and calls at 80% or more of the model's context window counted. The window comes from the OpenRouter catalogue in `models.json`; a model it does not list gets no limit line rather than a guessed one.
+- **Efficiency** (Breakdowns → Efficiency): cache hit rate, cache savings in dollars, cost per thousand output tokens, cost per call and average context per call.
+
+The same figures are at `GET /api/analytics`, through the `get_session_analytics` MCP tool and from `dashd insights -analytics [-session <id>] [-json]`.
+
+Only counts, names and flags are stored: the subagent type, the number of tool calls a response asked for, and whether a call followed a compaction. No prompt or response text is read into the database. Subagents and compactions are recorded for Claude Code, which writes them to its logs; other agents' calls count as the main agent's. Upgrading re-reads Claude Code's logs still on disk once, to fill these in for past sessions.
+
 ## Read-only API, SQL queries & MCP
 
 Give LLMs, scripts and external services a `-read-token` (`DASHD_READ_TOKEN` / `-read-token-file`): it grants read-only access to the dashboard, read APIs, `/api/query` and `/mcp`, and refuses `/api/ingest`, `/api/reprice` and `/api/admin/*`.
@@ -368,6 +381,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/stats` | Database totals, machines and per-source scan status |
 | `GET /api/limits` | Plan-limit windows: usage, share of the limit, reset, burn rate, projected limit time, provider reading |
 | `GET /api/line?session=<id>` | The status-line summary: today's cost, a session's cost, the tightest limit window |
+| `GET /api/analytics?session=<id>` | Session analytics: main agent vs subagents, tool follow-up costs, efficiency; with `session`, its context pressure and subagent sessions |
 | `GET /api/sessions` | Paginated sessions (`limit`, `offset`, `sort`) |
 | `GET /api/export?kind=calls&format=json` | Streaming CSV/JSON export (`kind=calls\|sessions\|projects\|models\|machines\|daily\|tools\|tags`) |
 | `GET /api/schema` | SQLite tables, views and columns |
@@ -387,7 +401,7 @@ dashd query    -remote https://dashd.example.com -read-token-file ~/.config/dash
 
 ### Model Context Protocol (MCP)
 
-`dashd` exposes seven read-only MCP tools (`get_summary`, `list_sessions`, `get_insights`, `get_digest`, `get_limits`, `get_schema`, `query_sql`) over both **stdio** and **Streamable HTTP** (`POST /mcp`):
+`dashd` exposes eight read-only MCP tools (`get_summary`, `list_sessions`, `get_insights`, `get_digest`, `get_limits`, `get_session_analytics`, `get_schema`, `query_sql`) over both **stdio** and **Streamable HTTP** (`POST /mcp`):
 
 ```json
 {
