@@ -372,7 +372,7 @@ type NotifierConfig struct {
 	// percentages that alert, ascending; none disables limit alerts.
 	Limits          limits.Config
 	LimitThresholds []float64
-	Log         *slog.Logger
+	Log             *slog.Logger
 	// Every is how often budgets are checked; default 5 minutes.
 	Every  time.Duration
 	Client *http.Client
@@ -467,7 +467,7 @@ func NotifyOnce(ctx context.Context, st *store.Store, cfg NotifierConfig) error 
 		return err
 	}
 	for _, a := range limitAlerts {
-		alerts = append(alerts, alert{a.key, a.mark, a.text})
+		alerts = append(alerts, alert(a))
 	}
 	for _, a := range alerts {
 		if prev, _ := st.Meta(a.key); prev == a.mark {
