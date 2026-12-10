@@ -14,14 +14,17 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/tonym128/dashd/internal/budget"
 	"github.com/tonym128/dashd/internal/model"
 )
 
@@ -69,10 +72,28 @@ type Config struct {
 	Sink CallSink
 	// Transport overrides the upstream HTTP round-tripper (useful for tests).
 	Transport http.RoundTripper
+	// Gate, when set, may refuse or delay a request before it is forwarded,
+	// and is told the cost of each recorded call (budget enforcement).
+	Gate Gate
+	// GatePricer prices a call for the Gate when the call itself is left
+	// unpriced (remote mode, where the server prices on ingest).
+	GatePricer PriceFunc
+	// Control, when set, serves /_dashd/ paths on the proxy's own listener
+	// (budget status and overrides). Those paths are never forwarded.
+	Control http.Handler
 	// Now is injectable for tests.
 	Now func() time.Time
 	Log *slog.Logger
 }
+
+// Gate decides whether a request may be forwarded; *budget.Engine is one.
+type Gate interface {
+	Check(a budget.Attrs) budget.Decision
+	Record(a budget.Attrs, costUSD float64, at time.Time)
+}
+
+// ControlPrefix is the path prefix the proxy answers itself.
+const ControlPrefix = "/_dashd/"
 
 // Stats exposes runtime counters for diagnostics and tests.
 type Stats struct {
@@ -80,6 +101,9 @@ type Stats struct {
 	Recorded int64
 	Skipped  int64
 	Errors   int64
+	// Blocked counts requests a budget refused; Delayed those it slowed.
+	Blocked int64
+	Delayed int64
 }
 
 // Proxy is an http.Handler that transparently forwards requests to Upstream
@@ -96,6 +120,8 @@ type Proxy struct {
 	recorded atomic.Int64
 	skipped  atomic.Int64
 	errors   atomic.Int64
+	blocked  atomic.Int64
+	delayed  atomic.Int64
 }
 
 // New constructs a Proxy for cfg.
@@ -179,18 +205,25 @@ func (p *Proxy) Stats() Stats {
 		Recorded: p.recorded.Load(),
 		Skipped:  p.skipped.Load(),
 		Errors:   p.errors.Load(),
+		Blocked:  p.blocked.Load(),
+		Delayed:  p.delayed.Load(),
 	}
 }
 
 // ServeHTTP forwards r to Upstream and records LLM call usage when applicable.
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, ControlPrefix) {
+		if p.cfg.Control == nil {
+			http.NotFound(w, r)
+			return
+		}
+		p.cfg.Control.ServeHTTP(w, r)
+		return
+	}
 	p.proxied.Add(1)
 
 	kind := detectEndpoint(r.Method, r.URL.Path)
-	if kind == endpointNone || p.shouldSkip(r) {
-		if kind != endpointNone {
-			p.skipped.Add(1)
-		}
+	if kind == endpointNone {
 		p.reverse.ServeHTTP(w, r)
 		return
 	}
@@ -202,9 +235,26 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		session: strings.TrimSpace(r.Header.Get("X-Dashd-Session")),
 	}
 	// Peek request body for fallback model name (some endpoints omit model in
-	// streaming deltas or error-free short responses).
-	if r.Body != nil {
+	// streaming deltas or error-free short responses), and for the budgets.
+	if r.Body != nil && (p.cfg.Gate != nil || !p.shouldSkipQuiet(r)) {
 		reqMeta.reqModel = peekRequestModel(r)
+	}
+
+	// Budgets apply to skipped requests too: X-Dashd-Skip and a harness
+	// User-Agent say "do not record this", and must not also mean "spend
+	// without limit". What is skipped is the recording, so a skipped call
+	// is counted from the scanned logs, never twice.
+	if p.cfg.Gate != nil {
+		attrs := budget.Attrs{Agent: reqMeta.agent, Model: reqMeta.reqModel, Machine: p.cfg.Machine, Project: reqMeta.project}
+		if !p.gate(w, r, kind, attrs) {
+			return
+		}
+	}
+
+	if p.shouldSkip(r) {
+		p.skipped.Add(1)
+		p.reverse.ServeHTTP(w, r)
+		return
 	}
 
 	start := p.now()
@@ -298,6 +348,73 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p.recorded.Add(1)
+
+	if p.cfg.Gate != nil {
+		cost := call.CostUSD
+		if !call.Priced && p.cfg.GatePricer != nil {
+			cost, _ = p.cfg.GatePricer(call.Model, call.InputTokens, call.OutputTokens+call.ReasoningTokens,
+				call.CacheReadTokens, call.CacheWriteTokens, call.CacheWrite1hTokens, call.Time)
+		}
+		p.cfg.Gate.Record(budget.Attrs{Agent: call.Agent, Model: call.Model, Machine: call.Machine, Project: call.Project}, cost, call.Time)
+	}
+}
+
+// gate applies the budgets to a request: it may wait, or answer 429 itself.
+// It reports whether the request should go on to the upstream.
+func (p *Proxy) gate(w http.ResponseWriter, r *http.Request, kind endpointKind, a budget.Attrs) bool {
+	d := p.cfg.Gate.Check(a)
+	if d.Block {
+		p.blocked.Add(1)
+		p.log.Info("proxy refused a request over budget", "budget", d.Budget, "model", a.Model, "agent", a.Agent)
+		writeBudgetError(w, kind, d)
+		return false
+	}
+	if d.Delay > 0 {
+		p.delayed.Add(1)
+		t := time.NewTimer(d.Delay)
+		defer t.Stop()
+		select {
+		case <-t.C:
+		case <-r.Context().Done():
+			return false
+		}
+	}
+	return true
+}
+
+// writeBudgetError answers a refused request with a 429 in the error shape
+// the client's API uses, so its own error display shows the message.
+func writeBudgetError(w http.ResponseWriter, kind endpointKind, d budget.Decision) {
+	secs := int(math.Ceil(d.RetryAfter.Seconds()))
+	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Dashd-Budget", d.Budget)
+	w.WriteHeader(http.StatusTooManyRequests)
+	var body any
+	switch kind {
+	case endpointAnthropic:
+		body = map[string]any{"type": "error", "error": map[string]any{"type": "rate_limit_error", "message": d.Message}}
+	case endpointOllama:
+		body = map[string]any{"error": d.Message}
+	default:
+		body = map[string]any{"error": map[string]any{"message": d.Message, "type": "budget_exceeded", "code": "budget_exceeded"}}
+	}
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// shouldSkipQuiet is shouldSkip without its debug logging, for deciding
+// whether the body is worth peeking at.
+func (p *Proxy) shouldSkipQuiet(r *http.Request) bool {
+	if skip := strings.TrimSpace(r.Header.Get("X-Dashd-Skip")); skip != "" && skip != "0" && !strings.EqualFold(skip, "false") {
+		return true
+	}
+	ua := strings.ToLower(r.Header.Get("User-Agent"))
+	for _, sub := range p.skipUA {
+		if ua != "" && strings.Contains(ua, sub) {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *Proxy) shouldSkip(r *http.Request) bool {

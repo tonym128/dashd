@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tonym128/dashd/internal/budget"
 	"github.com/tonym128/dashd/internal/model"
 	"github.com/tonym128/dashd/internal/proxy"
 	"github.com/tonym128/dashd/internal/source"
@@ -174,18 +175,33 @@ func runProxy(ctx context.Context, o options, st *store.Store, log *slog.Logger,
 		sink = &localProxySink{st: st}
 	}
 
-	var pricerFn proxy.PriceFunc
-	if !o.free && o.remote == "" {
+	budgets, err := budget.Load(o.budgetsFile)
+	if err != nil {
+		return err
+	}
+
+	// Calls are priced here in local mode; in remote mode the server prices
+	// them on ingest, and a local price is needed only to count budgets.
+	var pricerFn, gatePricer proxy.PriceFunc
+	if !o.free && (o.remote == "" || len(budgets.Budgets) > 0) {
 		pricer, err := source.NewPricer(o.models, "")
 		if err == nil {
 			warnIfFallbackOnly(pricer, o.models, log)
-			pricerFn = func(m string, in, out, cr, cw, cw1h int, at time.Time) (float64, bool) {
+			gatePricer = func(m string, in, out, cr, cw, cw1h int, at time.Time) (float64, bool) {
 				return pricer.CostCallAt(at, m, in, out, cr, cw, cw1h)
+			}
+			if o.remote == "" {
+				pricerFn = gatePricer
 			}
 		}
 	}
 
-	p, err := proxy.New(proxy.Config{
+	engine, err := newBudgetEngine(ctx, o, st, budgets, log)
+	if err != nil {
+		return err
+	}
+
+	cfg := proxy.Config{
 		Upstream:       upstreamURL,
 		Agent:          o.agent,
 		Machine:        o.machine,
@@ -195,7 +211,13 @@ func runProxy(ctx context.Context, o options, st *store.Store, log *slog.Logger,
 		Pricer:         pricerFn,
 		Sink:           sink,
 		Log:            log,
-	})
+	}
+	if engine.Enabled() {
+		cfg.Gate = engine
+		cfg.GatePricer = gatePricer
+		cfg.Control = budget.Handler(engine, proxy.ControlPrefix, o.adminToken)
+	}
+	p, err := proxy.New(cfg)
 	if err != nil {
 		return err
 	}
@@ -237,6 +259,15 @@ func runProxy(ctx context.Context, o options, st *store.Store, log *slog.Logger,
 		"remote", o.remote != "",
 		"free", o.free)
 	fmt.Fprintf(stdout, "dashd proxy listening on http://%s -> %s\n", ln.Addr().String(), upstreamURL.String())
+	if engine.Enabled() {
+		for _, b := range engine.Statuses() {
+			fmt.Fprintf(stdout, "budget %q: %s $%.2f of $%.2f this %s (%.0f%%), then %s\n",
+				b.Name, scopeText(b), b.SpentUSD, b.LimitUSD, b.Period, b.Percent, b.Action)
+		}
+		if o.adminToken == "" {
+			fmt.Fprintln(stdout, "budget overrides are off: start with -admin-token to allow them")
+		}
+	}
 
 	errCh := make(chan error, 1)
 	go func() {

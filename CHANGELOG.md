@@ -40,6 +40,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Scanner support for whole-file JSON sources and for agents that keep every
   session in one database; a changed database rewrites only the sessions whose
   contents changed.
+- **Budget enforcement in `dashd proxy`:** `-budgets-file` sets daily, weekly
+  or monthly budgets over everything or one agent, model, machine, project or
+  tag. Crossing a soft threshold alerts; crossing the hard one alerts,
+  throttles (delay or request-rate cap) or blocks with an HTTP 429 in the
+  client's own error format before the request reaches the provider. Spend is
+  counted the moment each call is recorded; a request already streaming is
+  allowed to finish. Admins can lift a budget for a while through
+  `/_dashd/budgets/override` on the proxy (needs `-admin-token`). Events go
+  to the log, `budget-events.jsonl` and `-webhook-url`.
 
 ### Changed
 

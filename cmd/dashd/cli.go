@@ -113,11 +113,13 @@ type options struct {
 	// The `line` command: lineTemplate is a preset or Go template,
 	// lineSession the agent's session id, lineInstall a status line to
 	// install into, lineTTL how long a result is reused.
-	lineTemplate  string
-	lineSession   string
-	lineInstall   string
-	lineTTL       time.Duration
-	yes           bool
+	lineTemplate string
+	lineSession  string
+	lineInstall  string
+	lineTTL      time.Duration
+	yes          bool
+	// budgetsFile configures the proxy's enforced budgets.
+	budgetsFile   string
 	providerUsage bool
 	verbose       bool
 	showVer       bool
@@ -221,6 +223,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.listen, "listen", "127.0.0.1:8754", "for 'proxy', local address to listen on")
 	fs.StringVar(&o.skipAgents, "skip-agents", "opencode,claude-code,claude-cli,codex,gemini-cli,antigravity,pi-agent",
 		"for 'proxy', comma-separated User-Agent substrings to skip recording (avoids duplicating scanned harnesses)")
+	fs.StringVar(&o.budgetsFile, "budgets-file", "",
+		"for 'proxy', JSON file of budgets to enforce (alert, throttle or block); see README")
 	fs.BoolVar(&o.free, "free", false, "for 'proxy', record calls as $0.00 priced (ideal for local ollama/llama-server)")
 	fs.StringVar(&o.tagsFile, "tags-file", "",
 		"JSON file mapping a tag (client, team, cost centre) to a list of project path prefixes")
