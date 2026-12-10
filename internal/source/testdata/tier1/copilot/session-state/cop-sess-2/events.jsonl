@@ -1,0 +1,3 @@
+{"type":"session.start","id":"f1","timestamp":"2026-11-03T08:00:00.000Z","data":{"sessionId":"cop-sess-2","context":{"cwd":"/home/testuser/other"}}}
+{"type":"session.usage_checkpoint","id":"f2","timestamp":"2026-11-03T08:00:30.000Z","data":{"modelMetrics":{"gpt-5":{"usage":{"inputTokens":100,"outputTokens":10}}}}}
+{"type":"session.shutdown","id":"f3","timestamp":"2026-11-03T08:01:00.000Z","data":{"modelMetrics":{"gpt-5":{"requests":{"count":3},"usage":{"inputTokens":3000,"outputTokens":600,"cacheReadTokens":1000}}}}}

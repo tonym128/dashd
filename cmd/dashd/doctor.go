@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -15,6 +16,9 @@ import (
 )
 
 func runDoctor(ctx context.Context, o options, out io.Writer) error {
+	if o.probe != "" {
+		return runProbe(o, out)
+	}
 	fmt.Fprintf(out, "dashd doctor (%s)\n", version)
 	fmt.Fprintf(out, "machine:  %s\n", o.machine)
 	fmt.Fprintf(out, "home:     %s\n", o.home)
@@ -45,16 +49,12 @@ func runDoctor(ctx context.Context, o options, out io.Writer) error {
 	}
 	fmt.Fprintln(out, "sources:")
 	for _, src := range sources {
-		if _, err := os.Stat(src.Root); err == nil {
-			fmt.Fprintf(out, "  %-10s found (%s)\n", src.Agent, src.Root)
-		} else {
-			fmt.Fprintf(out, "  %-10s not found (%s)\n", src.Agent, src.Root)
-		}
+		printSourceLine(out, src.Agent, append([]string{src.Root}, src.AltRoots...))
 	}
-	if _, err := os.Stat(openCodeDB); err == nil {
-		fmt.Fprintf(out, "  %-10s found (%s)\n", "opencode", openCodeDB)
-	} else {
-		fmt.Fprintf(out, "  %-10s not found (%s)\n", "opencode", openCodeDB)
+	printSourceLine(out, "opencode", []string{openCodeDB})
+	printSourceLine(out, "kilo", []string{scan.KiloDBPath(o.home)})
+	for _, src := range scan.DefaultDBSources(o.home) {
+		printSourceLine(out, src.Agent, src.Paths)
 	}
 
 	if o.remote != "" {
@@ -87,6 +87,76 @@ func runDoctor(ctx context.Context, o options, out io.Writer) error {
 
 	if p, err := source.NewPricer(o.models, ""); err == nil {
 		_ = p
+	}
+	return nil
+}
+
+// printSourceLine reports the first of an agent's locations that exists, or
+// the first location when none does. Agents marked unverified say so, with
+// how to check one.
+func printSourceLine(out io.Writer, agent string, paths []string) {
+	tag := ""
+	if source.Unverified[agent] {
+		tag = " [unverified]"
+	}
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil {
+			fmt.Fprintf(out, "  %-10s found (%s)%s\n", agent, p, tag)
+			if tag != "" {
+				fmt.Fprintf(out, "  %-10s check it with: dashd doctor -probe %s\n", "", agent)
+			}
+			return
+		}
+	}
+	if len(paths) > 0 {
+		fmt.Fprintf(out, "  %-10s not found (%s)%s\n", agent, paths[0], tag)
+	}
+}
+
+// runProbe parses one agent's logs and reports what dashd would ingest,
+// writing nothing.
+func runProbe(o options, out io.Writer) error {
+	pricer, err := source.NewPricer(o.models, "")
+	if err != nil {
+		if pricer, err = source.NewFallbackPricer(); err != nil {
+			return err
+		}
+	}
+	res, err := scan.Probe(o.home, o.opencode, o.probe, pricer)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "probe:     %s", res.Agent)
+	if res.Unverified {
+		fmt.Fprint(out, " (unverified parser)")
+	}
+	fmt.Fprintln(out)
+	if len(res.Locations) == 0 {
+		fmt.Fprintln(out, "found:     nothing; the agent is not installed here, or keeps its logs elsewhere")
+		return nil
+	}
+	fmt.Fprintf(out, "found:     %d file(s)\n", len(res.Locations))
+	fmt.Fprintf(out, "sessions:  %d with usage\n", res.Sessions)
+	fmt.Fprintf(out, "calls:     %d\n", res.Calls)
+	fmt.Fprintf(out, "tokens:    %d in, %d out, %d cache read\n", res.Input, res.Output, res.CacheRead)
+	fmt.Fprintf(out, "cost:      $%.2f\n", res.CostUSD)
+	models := make([]string, 0, len(res.Models))
+	for m := range res.Models {
+		models = append(models, m)
+	}
+	sort.Strings(models)
+	for _, m := range models {
+		fmt.Fprintf(out, "model:     %s (%d calls)\n", m, res.Models[m])
+	}
+	for i, e := range res.Errors {
+		if i == 10 {
+			fmt.Fprintf(out, "errors:    ... and %d more\n", len(res.Errors)-10)
+			break
+		}
+		fmt.Fprintf(out, "error:     %s\n", e)
+	}
+	if res.Unverified && res.Calls > 0 {
+		fmt.Fprintln(out, "Compare these totals with the agent's own usage view. If they disagree, please open an issue with this output.")
 	}
 	return nil
 }

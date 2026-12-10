@@ -1,0 +1,3 @@
+{"uuid":"u1","sessionId":"qwen-sess-1","timestamp":"2026-11-06T07:00:00.000Z","type":"user","cwd":"/home/testuser/qwenproj","message":{"role":"user","parts":[{"text":"Add a test."}]}}
+{"uuid":"u2","sessionId":"qwen-sess-1","timestamp":"2026-11-06T07:00:08.000Z","type":"assistant","model":"qwen3-coder-plus","cwd":"/home/testuser/qwenproj","usageMetadata":{"promptTokenCount":9000,"candidatesTokenCount":600,"cachedContentTokenCount":7000,"thoughtsTokenCount":200,"totalTokenCount":9800}}
+{"uuid":"u3","sessionId":"qwen-sess-1","timestamp":"2026-11-06T07:00:09.000Z","type":"system","subtype":"ui_telemetry"}

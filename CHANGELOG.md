@@ -28,6 +28,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a Go template via `-template`; cached for `-line-ttl`; prints an empty line
   rather than an error. `dashd line -install claude-code` writes the
   `statusLine` entry into Claude Code's settings after showing it and asking.
+- **Fifteen more agents (unverified):** Cursor, GitHub Copilot CLI, Factory
+  Droid, Kiro CLI, Goose, Roo Code, Kilo Code (extension and Kilo CLI),
+  OpenClaw, Hermes Agent, Grok Build, Kimi Code, Qwen Code, DeepSeek Harness,
+  Cline (extension and CLI) and ZCode. The parsers were written from public
+  documentation and other trackers' source, not real installs, and are marked
+  unverified in `doctor` and the source panel.
+- **`dashd doctor -probe <agent>`:** parses one agent's logs without storing
+  anything and prints sessions, calls, tokens, cost and models, to check an
+  unverified parser against the agent's own figures.
+- Scanner support for whole-file JSON sources and for agents that keep every
+  session in one database; a changed database rewrites only the sessions whose
+  contents changed.
+
+### Changed
+
+- The resume button offers only `cd <project>` for agents whose resume flag is
+  unconfirmed, instead of a guessed command.
 
 ## [0.13.0] - 2026-12-08
 

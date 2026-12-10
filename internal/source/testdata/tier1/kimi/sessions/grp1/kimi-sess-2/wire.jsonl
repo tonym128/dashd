@@ -1,0 +1,2 @@
+{"timestamp":1793980000.25,"message":{"type":"TurnBegin","payload":{}}}
+{"timestamp":1793980003.5,"message":{"type":"StatusUpdate","payload":{"message_id":"msg-1","token_usage":{"input_other":400,"output":80,"input_cache_creation":0,"input_cache_read":1200}}}}

@@ -328,10 +328,13 @@ function buildResumeCmd(agentCmd, cwd, sessionPath, sessionUid) {
         // id. Passing the path — which is empty for every OpenCode session —
         // produced `opencode --session ''`, a command that names no session.
         return 'cd ' + cwdArg + ' && ' + shQuote('opencode') + ' --session ' + shQuote(sessionUid);
-    } else {
-        return 'cd ' + cwdArg + ' && ' + shQuote(agentCmd) +
+    } else if (agentCmd === 'pi') {
+        return 'cd ' + cwdArg + ' && ' + shQuote('pi') +
             ' --session ' + shQuote(sessionPath);
     }
+    // Mirrors resumeCommand: an agent whose resume flag is unconfirmed gets
+    // the directory only, never a guessed command.
+    return 'cd ' + cwdArg;
 }
 
 function formatDuration(seconds) {

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tonym128/dashd/internal/store"
 )
 
 // The resume command is a command line, not a string to display. It used to be
@@ -57,7 +59,6 @@ func TestJSResumeCommandIsQuotedForSh(t *testing.T) {
 		"shQuote(cwd)",
 		"shQuote(sessionUid)",
 		"shQuote(sessionPath)",
-		"shQuote(agentCmd)",
 	} {
 		if !strings.Contains(script, call) {
 			t.Errorf("buildResumeCmd does not quote %s", call)
@@ -94,6 +95,8 @@ func TestJSResumeCommandForOpenCodeNamesTheSessionId(t *testing.T) {
 		{"codex", "cd '/w' && 'codex' --resume '" + uid + "'"},
 		{"agy", "cd '/w' && 'agy' --conversation '" + uid + "'"},
 		{"pi", "cd '/w' && 'pi' --session '/logs/u1.jsonl'"},
+		// An agent whose resume flag is unconfirmed gets the directory only.
+		{"cline", "cd '/w'"},
 	} {
 		var out string
 		runDashboardJS(t,
@@ -138,5 +141,18 @@ func TestAgentCommandInThePayloadIsTheStoredAgentNotALogField(t *testing.T) {
 		default:
 			t.Errorf("agent_cmd = %q, which is not one of the six known agents", cmd)
 		}
+	}
+}
+
+// TestResumeCommandDoesNotGuessForUnconfirmedAgents: the Tier 1 agents' resume
+// flags are unconfirmed, so the button offers only the directory.
+func TestResumeCommandDoesNotGuessForUnconfirmedAgents(t *testing.T) {
+	got := resumeCommand(store.SessionRow{Agent: "cline", Project: "/w/p", UID: "cline:123", Path: "/x/ui_messages.json"})
+	if got != "cd '/w/p'" {
+		t.Errorf("cline resume = %q", got)
+	}
+	got = resumeCommand(store.SessionRow{Agent: "pi", Project: "/w", Path: `C:\logs\u1.jsonl`})
+	if got != "cd '/w' && 'pi' --session 'C:/logs/u1.jsonl'" {
+		t.Errorf("pi resume = %q", got)
 	}
 }

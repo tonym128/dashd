@@ -1,0 +1,6 @@
+{"type":"session","id":"dsh-sess-1","created_at":"2026-11-07T06:00:00Z","cwd":"/home/testuser/dshproj","isSeeded":false}
+{"type":"request/header","seq":1,"time":1794031200000,"data":{"header":{"config":{"provider":"deepseek","model":"deepseek-chat"}}}}
+{"type":"assistant/message","seq":2,"time":1794031205000,"data":{"usage":{"inputTokens":3000,"outputTokens":500,"cacheReadTokens":2000,"cacheWriteTokens":0}}}
+{"type":"request/context","seq":3,"time":1794031210000,"data":{"provider":"deepseek","model":"deepseek-reasoner"}}
+{"type":"assistant/attempt","seq":4,"time":1794031220000,"data":{"stream":[{"chunk":{"type":"text","text":"ok"}},{"chunk":{"type":"usage","usage":{"inputTokens":1000,"totalTokens":1400,"cacheReadTokens":0,"cacheWriteTokens":0}}}]}}
+{"type":"compaction/summary","seq":5,"time":1794031230000,"data":{"model":"deepseek-chat","usage":{"inputTokens":4000,"outputTokens":300}}}
