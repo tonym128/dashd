@@ -111,6 +111,9 @@ type Pricer struct {
 	mu       sync.RWMutex
 	cache    map[string]resolved
 	liveKeys []string
+	// contexts is each catalogue model's context window in tokens, by
+	// normalised id; see ContextLength.
+	contexts map[string]int
 	// history is the recorded prices by normalised model, see SyncHistory.
 	history map[string][]pricePoint
 }
@@ -165,8 +168,9 @@ func NewFallbackPricer() (*Pricer, error) {
 
 type openRouterDoc struct {
 	Data []struct {
-		ID      string `json:"id"`
-		Pricing struct {
+		ID            string `json:"id"`
+		ContextLength int    `json:"context_length"`
+		Pricing       struct {
 			openRouterPrice
 			Overrides []struct {
 				MinPrompt int `json:"min_prompt_tokens"`
@@ -177,7 +181,7 @@ type openRouterDoc struct {
 }
 
 func (p *Pricer) loadOpenRouter(path string) error {
-	next, keys, err := parseOpenRouterFile(path)
+	next, keys, contexts, err := parseOpenRouterFile(path)
 	if err != nil {
 		return err
 	}
@@ -186,13 +190,14 @@ func (p *Pricer) loadOpenRouter(path string) error {
 	}
 	p.openRouter = next
 	p.liveKeys = keys
+	p.contexts = contexts
 	return nil
 }
 
 // ReloadOpenRouter atomically swaps the live OpenRouter catalogue from path
 // and clears the resolution cache so subsequent lookups see updated rates.
 func (p *Pricer) ReloadOpenRouter(path string) error {
-	next, keys, err := parseOpenRouterFile(path)
+	next, keys, contexts, err := parseOpenRouterFile(path)
 	if err != nil {
 		return err
 	}
@@ -202,27 +207,35 @@ func (p *Pricer) ReloadOpenRouter(path string) error {
 	p.mu.Lock()
 	p.openRouter = next
 	p.liveKeys = keys
+	p.contexts = contexts
 	p.cache = map[string]resolved{}
 	p.mu.Unlock()
 	return nil
 }
 
-func parseOpenRouterFile(path string) (map[string]Rates, []string, error) {
+func parseOpenRouterFile(path string) (map[string]Rates, []string, map[string]int, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil, nil
+			return nil, nil, nil, nil
 		}
-		return nil, nil, fmt.Errorf("read %s: %w", path, err)
+		return nil, nil, nil, fmt.Errorf("read %s: %w", path, err)
 	}
 	var doc openRouterDoc
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, nil, fmt.Errorf("parse %s: %w", path, err)
+		return nil, nil, nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	out := make(map[string]Rates, len(doc.Data))
+	contexts := make(map[string]int, len(doc.Data))
 	for _, m := range doc.Data {
 		if m.ID == "" {
 			continue
+		}
+		if m.ContextLength > 0 {
+			key := NormalizeModel(m.ID)
+			if m.ContextLength > contexts[key] {
+				contexts[key] = m.ContextLength
+			}
 		}
 		entry := m.Pricing.rates(Rates{})
 		// A long-prompt override lists only the rates that change; the rest
@@ -247,7 +260,20 @@ func parseOpenRouterFile(path string) (map[string]Rates, []string, error) {
 		keys = append(keys, k)
 	}
 	sortLongestFirst(keys)
-	return out, keys, nil
+	return out, keys, contexts, nil
+}
+
+// ContextLength returns a model's context window in tokens, from the live
+// catalogue, or 0 when the catalogue does not list it. Only an exact
+// (normalised) match counts: a guessed window would mark calls as near a
+// limit they are nowhere near.
+func (p *Pricer) ContextLength(model string) int {
+	if p == nil || model == "" {
+		return 0
+	}
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.contexts[NormalizeModel(model)]
 }
 
 // openRouterPrice is one price as the catalogue spells it: dollars per token,

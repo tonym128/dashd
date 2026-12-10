@@ -110,6 +110,26 @@ func TestRemoteCLIAndQuery(t *testing.T) {
 		t.Errorf("insights json = %q", out.String())
 	}
 
+	// Remote session analytics, as text and JSON.
+	out.Reset()
+	aopt := base
+	aopt.analytics = true
+	aopt.lineSession = "nope"
+	if err := runRemoteInsights(ctx, aopt, &out); err != nil {
+		t.Fatalf("runRemoteInsights -analytics: %v", err)
+	}
+	if !strings.Contains(out.String(), "main agent") {
+		t.Errorf("analytics text = %q", out.String())
+	}
+	out.Reset()
+	aopt.jsonOut = true
+	if err := runRemoteInsights(ctx, aopt, &out); err != nil {
+		t.Fatalf("runRemoteInsights -analytics -json: %v", err)
+	}
+	if !strings.Contains(out.String(), `"subagents"`) {
+		t.Errorf("analytics json = %q", out.String())
+	}
+
 	// Remote digest
 	out.Reset()
 	if err := runRemoteDigest(ctx, base, &out); err != nil {

@@ -353,6 +353,7 @@ func run(o options, command string, stdout io.Writer) error {
 	srv.TrustProxy = o.trustProxy
 	srv.CachePayloads = true
 	srv.Pricer = priceFn
+	srv.ContextLimit = pricer.ContextLength
 	srv.Tags, err = web.LoadTags(o.tagsFile)
 	if err != nil {
 		return err

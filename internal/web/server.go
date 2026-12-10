@@ -84,6 +84,9 @@ type Server struct {
 	// Pricer, when set, prices every ingested call on the server, ignoring
 	// whatever cost the client computed.
 	Pricer PriceFunc
+	// ContextLimit gives a model's context window in tokens, 0 when unknown,
+	// for the context-pressure view. Optional.
+	ContextLimit func(model string) int
 	// Version is reported to push clients.
 	Version string
 	// TrustProxy uses X-Forwarded-For for rate limiting.
@@ -149,6 +152,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/stats", s.handleStatsAPI)
 	mux.HandleFunc("/api/limits", s.handleLimitsAPI)
 	mux.HandleFunc("/api/line", s.handleLineAPI)
+	mux.HandleFunc("/api/analytics", s.handleAnalyticsAPI)
 	mux.HandleFunc("/api/schema", s.handleSchemaAPI)
 	mux.HandleFunc("/api/query", s.handleQueryAPI)
 	mux.HandleFunc("/mcp", s.handleMCP)
@@ -377,6 +381,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	var projects []store.ProjectStat
 	var machines []store.MachineStat
 	var tools []store.ToolStat
+	var subagents []store.SubagentStat
 	var projectModels []store.ProjectModel
 	var projectTools []store.ProjectTool
 	var modelNames, agentNames, projectNames []string
@@ -433,6 +438,9 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 		if tools, err = st.Tools(ctx, filter); err != nil {
 			return err
 		}
+		if subagents, err = st.Subagents(ctx, filter); err != nil {
+			return err
+		}
 		if projectModels, err = st.ProjectModels(ctx, filter); err != nil {
 			return err
 		}
@@ -473,6 +481,8 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 		"projects":        projectsJSON(projects, projectModels, projectTools),
 		"machines":        machinesJSON(machines, totals.Cost),
 		"tools":           toolsJSON(tools, totals.ToolSeconds),
+		"subagents":       subagentsJSON(subagents, totals.Cost),
+		"efficiency":      efficiencyOf(totals, savings),
 		"tags":            tagsJSON(s.Tags, projects, totals.Cost),
 		"unpricedCalls":   totals.UnpricedCalls,
 		"firstActivity":   totals.FirstTS,
@@ -749,6 +759,14 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.log.Warn("could not load session tools", "uid", uid, "error", err)
 	}
+	children, err := s.store.SessionChildren(ctx, uid)
+	if err != nil {
+		s.log.Warn("could not load subagent sessions", "uid", uid, "error", err)
+	}
+	parentURL := ""
+	if row.ParentUID != "" {
+		parentURL = "/session?uid=" + url.QueryEscape(row.ParentUID)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.tmpl.ExecuteTemplate(w, "session.html", map[string]any{
 		"Generated":   s.Generated().Format("2006-01-02 15:04:05"),
@@ -758,6 +776,10 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 		"Tools":       sessionToolViews(tools),
 		"ToolSummary": sessionToolSummary(tools),
 		"Spark":       sessionSpark(calls),
+		"Context":     sessionContext(calls, s.ContextLimit),
+		"Children":    childViews(children),
+		"ParentURL":   parentURL,
+		"Subagent":    row.Subagent,
 		"ResumeCmd":   resumeCommand(row),
 		"ProjectURL":  "/?project=" + url.QueryEscape(row.Project),
 		"MachineURL":  "/?machine=" + url.QueryEscape(row.Machine),

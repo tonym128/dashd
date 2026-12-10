@@ -62,6 +62,13 @@ func TestCLIDataCommands(t *testing.T) {
 	if out, code := cli(t, "insights", "-db", db); code != 0 || out == "" {
 		t.Fatalf("insights = %d %s", code, out)
 	}
+	if out, code := cli(t, "insights", "-db", db, "-analytics", "-session", "sa", "-models", "/nonexistent.json"); code != 0 ||
+		!strings.Contains(out, "main agent") || !strings.Contains(out, "cache hit rate") || !strings.Contains(out, "Session sa: context peaked at 100 tokens") {
+		t.Fatalf("insights -analytics = %d %s", code, out)
+	}
+	if out, code := cli(t, "insights", "-db", db, "-analytics", "-json"); code != 0 || !strings.Contains(out, `"efficiency"`) {
+		t.Fatalf("insights -analytics -json = %d %s", code, out)
+	}
 	if out, code := cli(t, "insights", "-db", db, "-since", "nope"); code == 0 {
 		t.Fatalf("bad -since accepted: %s", out)
 	}

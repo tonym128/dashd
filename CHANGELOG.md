@@ -37,6 +37,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`dashd doctor -probe <agent>`:** parses one agent's logs without storing
   anything and prints sessions, calls, tokens, cost and models, to check an
   unverified parser against the agent's own figures.
+- **Session analytics:** a Subagents breakdown (main agent against each
+  subagent type), tool follow-up costs (the average and costliest call that
+  read each tool's results), an Efficiency breakdown (cache hit rate, cache
+  savings, cost per output token, context per call) and, on each session page,
+  context pressure: prompt size per call with compactions and calls near the
+  model's context window marked, plus links between a subagent and its parent.
+  Also at `GET /api/analytics`, the `get_session_analytics` MCP tool and
+  `dashd insights -analytics`. Only counts, names and flags are stored.
+- **Schema v15:** `call.subagent`, `call.tool_uses`, `call.compacted`,
+  `session.parent_uid` and `session.subagent`. Claude Code's scan cursors are
+  dropped so its logs still on disk are read once more to fill them in.
 - Scanner support for whole-file JSON sources and for agents that keep every
   session in one database; a changed database rewrites only the sessions whose
   contents changed.

@@ -21,4 +21,15 @@ var Funcs = template.FuncMap{
 		}
 		return template.JS(b)
 	},
+	// compactInt shortens a token count: 182400 -> "182.4k". The int form
+	// serves a context window, which is stored as an int.
+	"compactInt": func(v any) string {
+		switch n := v.(type) {
+		case int64:
+			return formatCompact(n)
+		case int:
+			return formatCompact(int64(n))
+		}
+		return ""
+	},
 }

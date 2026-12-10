@@ -299,6 +299,10 @@ func toolsJSON(tools []store.ToolStat, totalSeconds float64) []map[string]any {
 			// sort the Avg Time column rather than its formatted string.
 			"avg_seconds": avg,
 			"pct":         pct,
+			// The call after each result, averaged and at its costliest:
+			// which tools fed the most expensive follow-up turns.
+			"avg_followup": t.AvgCost(),
+			"max_followup": t.MaxCost,
 		})
 	}
 	return out

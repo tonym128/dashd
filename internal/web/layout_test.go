@@ -107,6 +107,22 @@ var columnLayout = []tableSpec{
 			{"Avg Time", "avg_seconds", "AVGSENTINEL"},
 			{"Errors", "errors", "602"},
 			{"Associated Cost", "cost", "$6.06"},
+			{"Avg follow-up", "avg_followup", "$0.6161"},
+			{"Costliest follow-up", "max_followup", "$0.6262"},
+		},
+	},
+	{
+		table: "subagents-table", tbody: "subagents-tbody", renderer: "renderSubagents",
+		columns: "SUBAGENTS_COLUMNS", payload: "subagents",
+		cols: []column{
+			{"Agent", "name", "SUBAGENTNAME"},
+			{"Sessions", "sessions", "901"},
+			{"Calls", "calls", "902"},
+			{"Tokens", "tokens", "903"},
+			{"Avg context", "avg_context", "904"},
+			{"Tool uses", "tool_uses", "905"},
+			{"$/call", "per_call", "$0.9191"},
+			{"Cost", "cost", "$9.09"},
 		},
 	},
 	{
@@ -182,6 +198,11 @@ func sentinelPayload() map[string]any {
 			"name": "TOOLNAME", "calls": 601,
 			"time_display": "TIMESENTINEL", "avg_time_display": "AVGSENTINEL",
 			"errors": 602, "cost": 6.06,
+			"avg_followup": 0.6161, "max_followup": 0.6262,
+		}},
+		"subagents": []any{map[string]any{
+			"name": "SUBAGENTNAME", "sessions": 901, "calls": 902, "tokens": 903,
+			"avg_context": 904, "tool_uses": 905, "per_call": 0.9191, "cost": 9.09,
 		}},
 	}
 }
@@ -233,12 +254,14 @@ const renderAllBody = `async function () {
     renderProviders();
     renderModels();
     renderTools();
+    renderSubagents();
     return {
         projects: read('projects-tbody'),
         sessions: read('sessions-tbody'),
         providers: read('providers-tbody'),
         models: read('models-tbody'),
         tools: read('tools-tbody'),
+        subagents: read('subagents-tbody'),
         activity: read('activity-tbody'),
     };
 }`
@@ -451,6 +474,8 @@ func (s tableSpec) payloadKey() string {
 		return "models"
 	case "tools-table":
 		return "tools"
+	case "subagents-table":
+		return "subagents"
 	case "projects-table":
 		return "projects"
 	case "activity-table":
@@ -602,17 +627,20 @@ func TestEveryEmptyTableSaysWhyItIsEmpty(t *testing.T) {
         projects.length = 0;
         models.length = 0;
         tools.length = 0;
+        subagents.length = 0;
         renderProjects();
         await loadSessions();
         renderProviders();
         renderModels();
         renderTools();
+        renderSubagents();
         return {
             projects: read('projects-tbody'),
             sessions: read('sessions-tbody'),
             providers: read('providers-tbody'),
             models: read('models-tbody'),
             tools: read('tools-tbody'),
+            subagents: read('subagents-tbody'),
             activity: read('activity-tbody'),
             chart: read('daily-chart-content'),
         };

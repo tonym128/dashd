@@ -133,6 +133,23 @@ var mcpTools = []mcpToolDef{
 		},
 	},
 	{
+		Name:        "get_session_analytics",
+		Description: "Explain why usage cost what it did: cost and calls of the main agent against each subagent type, the tools whose results led to the most expensive follow-up calls, and efficiency (cache hit rate, cache savings in dollars, cost per output token, average context per call). With session set, also that session's context size per call (with compactions and calls near the model's context window) and the subagent sessions it spawned.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"range":   map[string]any{"type": "string", "description": "Rolling range shortcut (e.g. 7d, 30d, all)"},
+				"from":    map[string]any{"type": "string", "description": "Start date YYYY-MM-DD"},
+				"to":      map[string]any{"type": "string", "description": "End date YYYY-MM-DD"},
+				"project": map[string]any{"type": "string", "description": "Filter by project"},
+				"agent":   map[string]any{"type": "string", "description": "Filter by agent"},
+				"model":   map[string]any{"type": "string", "description": "Filter by model"},
+				"machine": map[string]any{"type": "string", "description": "Filter by machine"},
+				"session": map[string]any{"type": "string", "description": "A session uid, for its context pressure and subagents"},
+			},
+		},
+	},
+	{
 		Name:        "get_schema",
 		Description: "Return the SQLite database schema (tables, views, and columns) for writing read-only SQL queries with query_sql.",
 		InputSchema: map[string]any{
@@ -386,6 +403,23 @@ func (s *Server) callMCPTool(ctx context.Context, name string, args map[string]a
 			statuses = []limits.Status{}
 		}
 		return mcpJSONResult(map[string]any{"configured": len(s.Limits.Accounts) > 0, "windows": statuses}), nil
+
+	case "get_session_analytics":
+		q := argsToQuery(args)
+		filter, _, err := parseFilter(q)
+		if err != nil {
+			return mcpErrorResult(err.Error()), nil
+		}
+		s.applyTagFilter(ctx, &filter, q)
+		session := argString(args, "session")
+		if len(session) > 256 {
+			return mcpErrorResult("session id too long"), nil
+		}
+		out, err := s.analytics(ctx, filter, session)
+		if err != nil {
+			return mcpErrorResult(err.Error()), nil
+		}
+		return mcpJSONResult(out), nil
 
 	case "get_schema":
 		tables, err := s.store.Schema(ctx)

@@ -143,6 +143,21 @@ func runRemoteStats(ctx context.Context, o options, out io.Writer) error {
 
 func runRemoteInsights(ctx context.Context, o options, out io.Writer) error {
 	c := newRemoteClient(o.remote, readTokenForRemote(o))
+	if o.analytics {
+		q := filterQueryParams(o)
+		if o.lineSession != "" {
+			q.Set("session", o.lineSession)
+		}
+		data, err := c.do(ctx, http.MethodGet, withQueryString("/api/analytics", q), nil)
+		if err != nil {
+			return err
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(data, &doc); err != nil {
+			return err
+		}
+		return printAnalytics(o, doc, out)
+	}
 	path := withQueryString("/api/insights", filterQueryParams(o))
 	data, err := c.do(ctx, http.MethodGet, path, nil)
 	if err != nil {

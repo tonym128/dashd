@@ -51,6 +51,11 @@ type sessionBuilder struct {
 	project    string
 	title      string
 
+	// parentUID and subagent mark a subagent's own session; see
+	// model.Session. subagent is also stamped on every call it makes.
+	parentUID string
+	subagent  string
+
 	calls     []model.Call
 	toolCalls []model.ToolCall
 
@@ -173,6 +178,9 @@ func (b *sessionBuilder) appendCall(c model.Call) {
 	c.SessionUID = b.uid
 	c.Agent = b.agent
 	c.Project = b.project
+	if c.Subagent == "" {
+		c.Subagent = b.subagent
+	}
 	if !c.Time.IsZero() {
 		c.Day = c.Time.Local().Format("2006-01-02")
 		b.observeTime(c.Time.UTC().Format("2006-01-02T15:04:05.999999999Z07:00"))
@@ -192,7 +200,8 @@ func (b *sessionBuilder) addTool(t model.ToolCall) {
 
 func (b *sessionBuilder) build(path string) model.SessionWrite {
 	sw := model.SessionWrite{
-		Session:    model.Session{UID: b.uid, Agent: b.agent, Project: b.project, Title: b.title},
+		Session: model.Session{UID: b.uid, Agent: b.agent, Project: b.project, Title: b.title,
+			ParentUID: b.parentUID, Subagent: b.subagent},
 		Path:       path,
 		Calls:      b.calls,
 		ToolCalls:  b.toolCalls,

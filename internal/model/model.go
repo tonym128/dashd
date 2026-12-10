@@ -88,6 +88,15 @@ type Call struct {
 	// Priced is false when no rate was found for the model. The call is still
 	// stored and still counts tokens; it must not be silently reported as free.
 	Priced bool
+
+	// Session analytics. Subagent names the subagent that made the call
+	// (empty for the main agent); ToolUses counts the tool calls the response
+	// asked for; Compacted marks the first call after the agent compacted
+	// its context. Counts, names and flags only: never prompt or response
+	// text.
+	Subagent  string `json:",omitempty"`
+	ToolUses  int    `json:",omitempty"`
+	Compacted bool   `json:",omitempty"`
 }
 
 // ToolCall is a single tool invocation.
@@ -136,6 +145,12 @@ type Session struct {
 	ToolSeconds float64
 	ToolCalls   int
 	ToolErrors  int
+
+	// ParentUID is the session that spawned this one, when it is a subagent
+	// running in a session of its own; Subagent is its type, such as
+	// "general-purpose". Both are empty for a main session.
+	ParentUID string `json:",omitempty"`
+	Subagent  string `json:",omitempty"`
 }
 
 // SessionWrite is everything a parser produced for one session log: the calls,

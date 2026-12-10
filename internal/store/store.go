@@ -416,6 +416,7 @@ var migrations = []migration{
 	v12Planning,
 	v13RereadAntigravityWorkspace,
 	v14ProviderUsage,
+	v15SessionAnalytics,
 }
 
 // execScript turns a multi-statement script into a migration step.
@@ -602,8 +603,10 @@ func replaceSessionTx(tx *sql.Tx, sess model.SessionWrite) error {
 		// an UPDATE against a row that was never inserted silently does
 		// nothing, and the session then vanishes from every table.
 		_, err = tx.Exec(`
-			INSERT INTO session (uid, agent, project, machine, path, title, ingested_at) VALUES (?,?,?,?,?,?,?)`,
-			sess.UID, sess.Agent, sess.Project, sess.Machine, sess.Path, sess.Title, time.Now().Unix())
+			INSERT INTO session (uid, agent, project, machine, path, title, ingested_at, parent_uid, subagent)
+			VALUES (?,?,?,?,?,?,?,?,?)`,
+			sess.UID, sess.Agent, sess.Project, sess.Machine, sess.Path, sess.Title, time.Now().Unix(),
+			sess.ParentUID, sess.Subagent)
 		return err
 	}
 }
@@ -657,14 +660,20 @@ func appendSessionTx(tx *sql.Tx, sess model.SessionWrite) error {
 		// this pass actually knows one, so an append that learned nothing about
 		// it cannot erase it.
 		_, err = tx.Exec(
-			`INSERT INTO session (uid, agent, project, machine, path, ingested_at) VALUES (?,?,?,?,?,?)
+			`INSERT INTO session (uid, agent, project, machine, path, ingested_at, parent_uid, subagent)
+			 VALUES (?,?,?,?,?,?,?,?)
 			 ON CONFLICT(uid) DO UPDATE SET
 				project = CASE WHEN excluded.project = '' THEN session.project
 				               ELSE excluded.project END,
 				machine = CASE WHEN excluded.machine = '' THEN session.machine
 				               ELSE excluded.machine END,
+				parent_uid = CASE WHEN excluded.parent_uid = '' THEN session.parent_uid
+				               ELSE excluded.parent_uid END,
+				subagent = CASE WHEN excluded.subagent = '' THEN session.subagent
+				               ELSE excluded.subagent END,
 				ingested_at = excluded.ingested_at`,
-			sess.UID, sess.Agent, sess.Project, sess.Machine, sess.Path, time.Now().Unix())
+			sess.UID, sess.Agent, sess.Project, sess.Machine, sess.Path, time.Now().Unix(),
+			sess.ParentUID, sess.Subagent)
 		return err
 	}
 }
@@ -756,8 +765,9 @@ func insertSessionRows(tx *sql.Tx, sess model.SessionWrite) error {
 		INSERT INTO call (session_uid, call_key, agent, project, machine, model, ts, day,
 		                  input_tokens, output_tokens, cache_read_tokens,
 		                  cache_write_tokens, cache_write_1h_tokens, reasoning_tokens,
-		                  total_tokens, llm_seconds, cost_usd, priced, ingested_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		                  total_tokens, llm_seconds, cost_usd, priced, ingested_at,
+		                  subagent, tool_uses, compacted)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(session_uid, call_key) DO UPDATE SET
 			machine = CASE WHEN excluded.machine = '' THEN call.machine ELSE excluded.machine END,
 			model = excluded.model, ts = excluded.ts, day = excluded.day,
@@ -768,7 +778,8 @@ func insertSessionRows(tx *sql.Tx, sess model.SessionWrite) error {
 			reasoning_tokens = excluded.reasoning_tokens,
 			total_tokens = excluded.total_tokens, llm_seconds = excluded.llm_seconds,
 			cost_usd = excluded.cost_usd, priced = excluded.priced,
-			ingested_at = excluded.ingested_at`)
+			ingested_at = excluded.ingested_at,
+			subagent = excluded.subagent, tool_uses = excluded.tool_uses, compacted = excluded.compacted`)
 	if err != nil {
 		return err
 	}
@@ -807,6 +818,7 @@ func insertSessionRows(tx *sql.Tx, sess model.SessionWrite) error {
 			c.SessionUID, c.CallKey, c.Agent, rowProject(sess.Project, c.Project), rowProject(sess.Machine, c.Machine), c.Model, ts, day,
 			c.InputTokens, c.OutputTokens, c.CacheReadTokens, c.CacheWriteTokens,
 			c.CacheWrite1hTokens, c.ReasoningTokens, c.TotalTokens, c.LLMSeconds, c.CostUSD, boolInt(c.Priced), nowUnix,
+			c.Subagent, c.ToolUses, boolInt(c.Compacted),
 		); err != nil {
 			return fmt.Errorf("insert call %s/%s: %w", c.SessionUID, c.CallKey, err)
 		}

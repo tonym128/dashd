@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/limits"
+	"github.com/tonym128/dashd/internal/source"
 	"github.com/tonym128/dashd/internal/store"
 	"github.com/tonym128/dashd/internal/web"
 )
@@ -46,6 +47,19 @@ func runInsights(ctx context.Context, o options, st *store.Store, out io.Writer)
 	f, err := filterFromOptions(o)
 	if err != nil {
 		return err
+	}
+	if o.analytics {
+		pricer, err := source.NewPricer(o.models, "")
+		if err != nil {
+			if pricer, err = source.NewFallbackPricer(); err != nil {
+				return err
+			}
+		}
+		doc, err := web.BuildAnalytics(ctx, st, f, o.lineSession, priceAt(pricer), pricer.ContextLength)
+		if err != nil {
+			return err
+		}
+		return printAnalytics(o, doc, out)
 	}
 	insights, err := web.BuildInsightsFromStore(ctx, st, f, time.Now())
 	if err != nil {
