@@ -177,10 +177,18 @@ func TestBudgetGatesSkippedRequestsWithoutCountingThem(t *testing.T) {
 	io.Copy(io.Discard, resp.Body)
 	resp = post(t, srv.URL, "/v1/chat/completions", body, nil)
 	io.Copy(io.Discard, resp.Body)
-	if calls, _ := sink.snapshot(); len(calls) != 2 || calls[0].Priced {
+	// The proxy records a call after the client has read the response, so
+	// wait for the second one rather than racing it.
+	calls := sink.waitCalls(t, 2)
+	if len(calls) != 2 || calls[0].Priced {
 		t.Fatalf("calls %+v", calls)
 	}
-	if got := e.Statuses()[0].SpentUSD; got != 12 {
+	// The budget is charged just after the call is recorded.
+	got := e.Statuses()[0].SpentUSD
+	for deadline := time.Now().Add(5 * time.Second); got != 12 && time.Now().Before(deadline); got = e.Statuses()[0].SpentUSD {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got != 12 {
 		t.Errorf("budget spent %v, want 12 from the gate's own pricing", got)
 	}
 	before := hits.Load()

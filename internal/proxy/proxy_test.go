@@ -44,6 +44,19 @@ func (m *memSink) snapshot() ([]model.Call, []string) {
 	return c, t
 }
 
+// waitCalls waits up to five seconds for at least n recorded calls.
+func (m *memSink) waitCalls(t *testing.T, n int) []model.Call {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		calls, _ := m.snapshot()
+		if len(calls) >= n || time.Now().After(deadline) {
+			return calls
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func testLog() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
