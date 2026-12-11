@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-11
+
 ### Fixed
 
 - `dashd status` gives the provider's reset time for a window with a provider reading, not dashd's own estimate. For an Antigravity weekly window, those were days apart.
