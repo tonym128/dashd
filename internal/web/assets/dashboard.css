@@ -1983,3 +1983,10 @@ progress.budget-over::-moz-progress-bar { background: var(--accent-red); }
 .leader-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--bg-tertiary); overflow: hidden; }
 .leader-bar span { display: block; height: 100%; background: var(--accent-blue); border-radius: 4px; }
 .leader-value { min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+
+#leaderboard-table[data-metric="cost"] .lb-col-cost,
+#leaderboard-table[data-metric="tokens"] .lb-col-tokens,
+#leaderboard-table[data-metric="calls"] .lb-col-calls { display: none; }
+
+/* The provider's note wraps rather than widening the table past its card. */
+#limits-table .source-detail { white-space: normal; }

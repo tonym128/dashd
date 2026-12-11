@@ -728,6 +728,9 @@ function renderLeaderboard(doc) {
     const hasPrev = !!doc.prev_from;
     const nameHead = document.getElementById('leaderboard-name-head');
     if (nameHead) nameHead.textContent = LEADER_NAMES[doc.by] || 'Name';
+    // The bar column shows the ranked figure, so its own column is hidden.
+    const table = document.getElementById('leaderboard-table');
+    if (table && table.setAttribute) table.setAttribute('data-metric', metric);
     const valueHead = document.getElementById('leaderboard-value-head');
     if (valueHead) valueHead.textContent = LEADER_METRICS[metric] || metric;
     const period = document.getElementById('leaderboard-period');
@@ -749,18 +752,18 @@ function renderLeaderboard(doc) {
             <td>${hasPrev ? leaderMove(e) : ''}</td>
             <td title="${escapeHtml(e.key)}">${label(e)}</td>
             <td><div class="leader-bar-cell"><div class="leader-bar"><span style="width:${width.toFixed(1)}%"></span></div><span class="leader-value">${leaderValue(metric, e.value)}</span></div></td>
-            <td class="numeric"><span class="cost">${formatMoney(Number(e.cost_usd) || 0)}</span></td>
-            <td class="numeric">${formatCompactNumber(e.total_tokens)}</td>
-            <td class="numeric">${formatCompactNumber(e.calls)}</td>
+            <td class="numeric lb-col-cost"><span class="cost">${formatMoney(Number(e.cost_usd) || 0)}</span></td>
+            <td class="numeric lb-col-tokens">${formatCompactNumber(e.total_tokens)}</td>
+            <td class="numeric lb-col-calls">${formatCompactNumber(e.calls)}</td>
             <td class="numeric">${metric === 'tps' ? '–' : `${(Number(e.pct) || 0).toFixed(1)}%`}</td>
         </tr>`;
     });
     const group = (text, g, note) => g && g.calls > 0 ? `
         <tr class="muted">
             <td></td><td></td><td title="${escapeHtml(note)}">${escapeHtml(text)}</td><td></td>
-            <td class="numeric"><span class="cost">${formatMoney(Number(g.cost_usd) || 0)}</span></td>
-            <td class="numeric">${formatCompactNumber(g.total_tokens)}</td>
-            <td class="numeric">${formatCompactNumber(g.calls)}</td><td></td>
+            <td class="numeric lb-col-cost"><span class="cost">${formatMoney(Number(g.cost_usd) || 0)}</span></td>
+            <td class="numeric lb-col-tokens">${formatCompactNumber(g.total_tokens)}</td>
+            <td class="numeric lb-col-calls">${formatCompactNumber(g.calls)}</td><td></td>
         </tr>` : '';
     if (doc.more) rows.push(`<tr class="muted"><td></td><td></td><td colspan="6">and ${doc.more} more</td></tr>`);
     const priv = doc.private;
