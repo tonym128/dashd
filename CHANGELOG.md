@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The Planning view's Resets column gives the provider's reset time where there is a reading, and the provider's note wraps instead of pushing the table past its card.
+- The leaderboard no longer shows the ranked figure twice: its own column is hidden while the bar shows it.
+
 ## [0.17.2] - 2026-12-11
 
 ### Changed

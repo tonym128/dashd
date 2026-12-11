@@ -153,11 +153,8 @@ func limitViews(statuses []limits.Status, now time.Time) []limitView {
 		if st.Provider != nil {
 			// The provider's figure is the one it enforces.
 			pct, known = st.Provider.Utilization, true
-			v.Provider = fmt.Sprintf("%s reports %.0f%%", st.Provider.Provider, st.Provider.Utilization)
-			if !st.Provider.ResetsAt.IsZero() {
-				v.Provider += ", resets " + untilText(st.Provider.ResetsAt, now)
-			}
-			v.Provider += ", read " + agoText(st.Provider.ObservedAt, now)
+			// Its reset goes in the Resets column below.
+			v.Provider = fmt.Sprintf("%s reports %.0f%%, read %s", st.Provider.Provider, st.Provider.Utilization, agoText(st.Provider.ObservedAt, now))
 		}
 		if known {
 			v.Pct = math.Min(100, pct)
@@ -170,6 +167,9 @@ func limitViews(statuses []limits.Status, now time.Time) []limitView {
 			}
 		}
 		switch {
+		case st.Provider != nil && !st.Provider.ResetsAt.IsZero():
+			// The provider's reset is the one it enforces.
+			v.Reset = untilText(st.Provider.ResetsAt, now)
 		case !st.Active:
 			v.Reset = "no block running"
 		case !st.Reset.IsZero():
