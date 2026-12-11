@@ -10,7 +10,26 @@ It also reads fifteen more agents, marked **unverified** because their parsers w
 
 The scanner and web server are cleanly split: a background scanner owns writes while the HTTP server only reads. SQLite runs in WAL mode, so page loads see a consistent snapshot even while a scan is in progress, and either half can be run independently.
 
+## What it does
+
+- **Costs every call** your coding agents make, priced from OpenRouter's catalogue with a price history, and keeps them after the agents' own logs are gone.
+- **Dashboard views:**
+  - **Overview:** spend over time, burn rate and forecast.
+  - **Insights:** what changed and why.
+  - **Sessions,** each with its own page.
+  - **Breakdowns:** by model, provider, project, tool, subagent and machine, plus efficiency.
+  - **[Leaderboard](#leaderboard).**
+  - **Planning:** budgets, [plan limits](#plan-limits) and what-if pricing.
+  - **[Team](#team-features).**
+  - **[Admin](#admin-view--single-sign-on).**
+  - **System:** sources, machines and maintenance.
+- **Plan limits** for Claude, Codex, Gemini and Antigravity subscriptions, with Anthropic's own utilization where available and [alerts](#alerts) at 80%, 95% and 100%.
+- **Everywhere you look:** a [status line](#status-line) for Claude Code, tmux and shell prompts, a [tray and menu bar app](#tray--menu-bar-app), a [read-only API, SQL and MCP server](#read-only-api-sql-queries--mcp), Prometheus `/metrics`, and webhook alerts and digests (Slack, Discord, ntfy).
+- **Many machines, one server:** [push agents](#remote-server--multi-machine-push) for Linux, macOS and Windows, a [proxy](#proxy-for-ollama-llama-server--direct-apis) for local models and direct API calls with budget enforcement, per-developer attribution with private-by-default sharing, and sign-in with tokens or [OpenID Connect](#single-sign-on-openid-connect).
+
 ## Quick start
+
+Download a release for your platform from the [releases page](https://github.com/tonym128/dashd/releases) (`.tar.gz`, `.zip`, `.deb`, `.rpm` or Arch package), or use an installer: `install.sh` for Linux and macOS, `install.ps1` for Windows (see [below](#2-install-the-push-agent-on-each-machine)). To build from source, you need Go 1.27.5 or later:
 
 ```bash
 go build -o dashd ./cmd/dashd
@@ -22,6 +41,8 @@ go build -o dashd ./cmd/dashd
 ./dashd serve-and-scan
 # → http://127.0.0.1:8753
 ```
+
+Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 
 ## Commands
 
@@ -45,7 +66,10 @@ go build -o dashd ./cmd/dashd
 | `self-update` | Install the latest release (checksum-verified, never downgrades) |
 | `doctor` | Check agent logs, pricing, the database and the remote server; `-probe <agent>` dry-runs one agent's parser |
 | `stats` | Print a summary of the database and the last scan of each source (supports `-remote`) |
-| `line` | Print one status line (today, session, limit %) for Claude Code, tmux or a prompt (supports `-remote`); see [Status line](#status-line) |
+| `line` | Print one status line for Claude Code, tmux or a prompt: spend, tokens, speed, top model, plan limit (`-fields`, `-template`; supports `-remote`); see [Status line](#status-line) |
+| `token` | `create`, `list` or `revoke` issued tokens (`-role ingest\|read\|admin`, `-developer`, `-machine`, `-label`); see [Team features](#team-features) |
+| `developer` | `list` developers, or `share` / `unshare` one's usage with the team |
+| `user` | `list`, `add`, `remove` or `signout` single sign-on users (`-email`, `-role`, `-developer`, `-disabled`); see [Single sign-on](#single-sign-on-openid-connect) |
 
 ## Common flags
 
@@ -78,6 +102,9 @@ go build -o dashd ./cmd/dashd
 | `-tags-file` | none | JSON `{ "tag": ["/project/prefix", ...] }` for cost-centre reporting |
 | `-limits-file` | none | Subscription accounts and their usage windows; see [Plan limits](#plan-limits) |
 | `-provider-usage` | off | For `push` and `serve-and-scan`, read Claude's own limit utilization with Claude Code's local OAuth token |
+| `-developer` | none | Who scanned, pushed or proxied usage belongs to (an issued ingest token's developer overrides it) |
+| `-oidc-issuer`, `-oidc-client-id`, `-oidc-client-secret-file`, `-public-url` | none | Sign-in with OpenID Connect; see [Single sign-on](#single-sign-on-openid-connect) |
+| `-budgets-file` | none | For `proxy`, budgets to alert on, throttle or block; see [Budget enforcement](#budget-enforcement) |
 
 ## How it works
 
@@ -124,19 +151,30 @@ A central server prices every pushed call itself, with its own table, and bucket
 ## Layout
 
 ```
-cmd/dashd/           entry point: flags, wiring, supervision
+cmd/dashd/           entry point: flags, wiring, supervision, CLI commands
 internal/model/      shared types across packages
 internal/source/     per-agent parsers, pricing, protobuf reader
-internal/store/      SQLite schema, idempotent writes, dashboard queries
+internal/store/      SQLite schema and migrations, idempotent writes, queries
 internal/scan/       source discovery, incremental cursors, scan loop
-internal/web/        HTTP handlers, templates, static assets
+internal/web/        HTTP handlers, auth and SSO, alerts, templates, assets
+internal/limits/     plan-limit windows and the provider's own readings
+internal/line/       the status line's figures and formatting
+internal/budget/     budgets for the proxy
+internal/proxy/      the recording proxy
+internal/oidc/       OpenID Connect client (standard library only)
+internal/gitlog/     commits and git remotes for cost per commit and repo
+tray/                dashd-tray, its own Go module (needs a GUI library)
+packaging/           installers, service files, AUR, tray build script
+docs/brand/          logo and icon
 ```
 
 ## Development
 
 ```bash
-make check          # fmt-check, go vet, staticcheck, go test -race ./..., coverage >= 80%
+make check          # fmt-check, go vet, staticcheck, go test -race ./..., coverage >= 80%, and the tray app
 ```
+
+`make check` runs its steps in parallel, so read its exit status rather than its last lines.
 
 Or run individual checks:
 
@@ -247,7 +285,9 @@ docker pull ghcr.io/tonym128/dashd:latest
 docker compose up -d
 ```
 
-To pin or roll back to a specific release, set `image: ghcr.io/tonym128/dashd:v0.11.0` in `docker-compose.yml`.
+To pin or roll back to a specific release, set `image: ghcr.io/tonym128/dashd:vX.Y.Z` in `docker-compose.yml`. A release that changes the schema also backs the database up on its own first, to `dashboard.db.bak-v<old version>` beside it. An older build refuses to open a newer schema, so roll back by restoring the backup, not by pinning alone.
+
+Upgrade the server before the push agents when a release adds fields that agents send: an older server ignores what it doesn't know.
 
 ### Host push agents & CLI binaries
 
@@ -257,6 +297,8 @@ dashd self-update
 systemctl --user restart dashd-push.service   # Linux (systemd)
 # or pass --auto-update 24h to install.sh so push agents update themselves
 ```
+
+`dashd-tray` has no self-update: download the new `dashd-tray_<version>_<os>_<arch>` archive from the release, replace the binary or the macOS app, and start it again. Its saved settings are kept.
 
 ### Keeping pricing current & verifying health
 
@@ -272,7 +314,7 @@ dashd doctor    # checks logs, pricing, database and remote reachability
 
 ## Plan limits
 
-Subscribers to Claude Max or Pro, or a ChatGPT plan, are held to usage windows rather than billed per token. Plan-limit tracking shows how much of each window is used, when it resets, the burn rate, and when the current pace would reach the limit. It appears on the Planning view, at `GET /api/limits`, through the `get_limits` MCP tool and in `dashd status`.
+Subscribers to Claude Max or Pro, a ChatGPT plan, or Google AI Pro or Ultra (Gemini CLI, Antigravity) are held to usage windows rather than billed per token. Plan-limit tracking shows how much of each window is used, when it resets, the burn rate, and when the current pace would reach the limit. It appears on the Planning view, at `GET /api/limits`, through the `get_limits` MCP tool and in `dashd status`.
 
 Windows are derived from the calls dashd already stores, combined across every machine that pushes to the server. Providers do not publish their limits in tokens and change them, so the limits are yours to set in a `-limits-file`. The numbers below are placeholders, not published plan limits:
 
@@ -304,7 +346,9 @@ Windows are derived from the calls dashd already stores, combined across every m
 | `limit_tokens`, `limit_usd` | The allowance in tokens, or in list-price dollars. With both set, the tighter one is used. With neither, usage is shown without a percentage |
 | `provider`, `provider_window` | Match the provider's own reading to this window (see below) |
 
-The token and dollar figures are estimates of what you have set. Tune them against the warnings your agent shows.
+The token and dollar figures are estimates of what you have set. Tune them against the warnings your agent shows. A good way to calibrate is to note the provider's percentage for a window (Claude's `/usage`, or the reading below), then divide the list-price spend dashd shows for that window by it.
+
+Only Claude publishes its own reading. For Codex, Gemini CLI and Antigravity, dashd's estimate is all there is. A window with no limit set still shows its usage, without a percentage.
 
 ### Alerts
 
@@ -317,6 +361,12 @@ With `-webhook-url` set, the server posts an alert when a window reaches each of
 - Each threshold alerts once.
 - A window re-arms only when it drops 10 points below the first threshold, as it does at a reset. The gap stops a rolling window that hovers near a threshold from alerting again and again.
 - Alerts use the provider's own reading wherever there is one.
+
+Any Slack-, Discord- or Mattermost-style webhook works. For [ntfy](https://ntfy.sh), use its template parameters, so the message comes from the JSON `text` field. Use `auth` for a token on a protected server: the base64url of `Bearer tk_…`, without padding.
+
+```
+-webhook-url 'https://ntfy.example.com/dashd-alerts?tpl=yes&t=dashd&md=yes&m=%7B%7B.text%7D%7D'
+```
 
 The tray app also shows a desktop notification when its limit turns amber or red. Turn that off with `-notify=false`.
 
@@ -434,7 +484,7 @@ The same board is at `GET /api/leaderboard?by=model&metric=cost&limit=10&range=7
 
 ## Read-only API, SQL queries & MCP
 
-Give LLMs, scripts and external services a `-read-token` (`DASHD_READ_TOKEN` / `-read-token-file`): it grants read-only access to the dashboard, read APIs, `/api/query` and `/mcp`, and refuses `/api/ingest`, `/api/reprice` and `/api/admin/*`.
+Give LLMs, scripts and external services a `-read-token` (`DASHD_READ_TOKEN` / `-read-token-file`), or an issued `read` token: it grants read-only access to the dashboard, read APIs, `/api/query` and `/mcp`, and refuses `/api/ingest`, `/api/reprice` and `/api/admin/*`. The Admin view's endpoints (`/api/admin/overview`, `/tokens`, `/users`, `/developers`) need an admin.
 
 ### Read-only HTTP JSON endpoints
 
@@ -450,7 +500,13 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/line?session=<id>` | The status-line summary: today's, the week's and the month's spend, tokens, speed and top model, a session's cost, the tightest limit window. `fields`, `sep`, `format` and `output=text` render the line |
 | `GET /api/leaderboard?by=&metric=&limit=` | Ranks `model`, `agent`, `project`, `repo`, `machine` or `developer` by `cost`, `tokens`, `output`, `calls` or `tps`, with each entry's rank in the previous period; takes the usual filters |
 | `GET /api/analytics?session=<id>` | Session analytics: main agent vs subagents, tool follow-up costs, efficiency; with `session`, its context pressure and subagent sessions |
-| `GET /api/sessions` | Paginated sessions (`limit`, `offset`, `sort`) |
+| `GET /api/sessions` | Paginated sessions (`limit`, `offset`, `sort`, `q`) |
+| `GET /api/activity?range=86400&step=3600` | Activity buckets over the last `range` seconds, at `step`-second resolution |
+| `GET /api/whatif?target=<model>` | The filtered calls re-costed as if another model had answered them |
+| `GET /api/team` | Developers and repositories, as this viewer may see them |
+| `GET /api/me` | Who the request is signed in as (token, single sign-on or open) |
+| `GET /metrics` | Prometheus text format: stored totals as gauges, scan and ingest status |
+| `GET /healthz` | Unauthenticated liveness probe: counts and timestamps only |
 | `GET /api/export?kind=calls&format=json` | Streaming CSV/JSON export (`kind=calls\|sessions\|projects\|models\|machines\|daily\|tools\|tags`) |
 | `GET /api/schema` | SQLite tables, views and columns |
 | `POST /api/query` (`{"sql":"...","limit":500}`) | Single read-only SQL query (`SELECT`, `WITH`, `EXPLAIN`) enforced with `PRAGMA query_only = ON`, 10s timeout and row cap (also `GET /api/query?sql=...`) |

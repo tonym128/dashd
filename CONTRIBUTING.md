@@ -2,17 +2,26 @@
 
 ## Build and test
 
+dashd needs Go 1.27.5 or later (the `toolchain` line in `go.mod`).
+
 ```bash
 go build -o dashd ./cmd/dashd
 
+make check        # everything CI checks: below, plus staticcheck, coverage and the tray
 go test ./...
 go test -race ./...
 go vet ./...
 gofmt -l .        # must print nothing
 ```
 
-CI runs `go vet`, `gofmt -l` and `go test -race ./...`. All three must be clean
-before a PR opens. There are no external test dependencies; no database or
+`make check` runs its steps in parallel and its last lines can look clean
+after an earlier step failed, so go by its exit status. CI also runs
+`govulncheck`, a headless-Chrome browser suite, fuzzing of the parsers and
+the installers' linters, on Linux, macOS and Windows. All of it must be clean
+before a PR merges.
+
+The tray app is a separate module in `tray/`, so `./...` from the root does
+not reach it: `cd tray && go test -race ./...`, or `make tray-check`. There are no external test dependencies; no database or
 network fixture needs provisioning to run the suite.
 
 ## Layout
@@ -24,7 +33,17 @@ network fixture needs provisioning to run the suite.
 | `internal/source/` | one parser per agent, plus pricing and the protobuf reader |
 | `internal/store/` | schema, idempotent writes, every read the web layer needs |
 | `internal/scan/` | source discovery, incremental cursors, the background loop |
-| `internal/web/` | HTTP handlers, templates, assets |
+| `internal/web/` | HTTP handlers, auth and single sign-on, alerts, templates, assets |
+| `internal/limits/` | plan-limit windows and the provider's own readings |
+| `internal/line/` | the status line's figures and formatting |
+| `internal/budget/`, `internal/proxy/` | the recording proxy and its budgets |
+| `internal/oidc/` | OpenID Connect client, standard library only, with a fake provider in `oidctest/` |
+| `internal/gitlog/` | commits and git remotes |
+| `tray/` | `dashd-tray`, its own module because it needs a GUI library |
+| `packaging/` | installers, service files, AUR, the tray build script |
+
+A schema change is a new `migrate_vN.go` in `internal/store/`, registered in
+`store.go`. dashd backs the database up before running it.
 
 The `source` package is the only place that knows what a log format looks like.
 Parsers emit `model.Call` and `model.ToolCall`; everything downstream is a rollup.

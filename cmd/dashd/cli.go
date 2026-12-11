@@ -433,7 +433,7 @@ Commands:
   query           run a read-only SQL query (-sql) or inspect -schema (local DB or -remote)
   mcp             run a read-only Model Context Protocol (MCP) server over stdio (local DB or -remote)
   proxy           transparent HTTP proxy for ollama, llama-server, OpenAI and Anthropic APIs
-  line            print one status line (today, session, limit %) for Claude Code, tmux or a prompt
+  line            print one status line (spend, tokens, speed, model, limit %; -fields) for Claude Code, tmux or a prompt
   token           issue, list or revoke tokens: token create -role ingest -developer alice
   developer       list developers, or share / unshare one's usage: developer share -developer alice
   user            single sign-on users: user add -email alice@example.com -role admin; list, remove, signout

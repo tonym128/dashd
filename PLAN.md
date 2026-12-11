@@ -1,7 +1,8 @@
 # dashd — roadmap (`PLAN.md`)
 
-Status of the full project review (2026-11-18). Shipped items are described in
-[CHANGELOG.md](CHANGELOG.md) under *Unreleased*; this file tracks what is left.
+Status of the full project review (2026-11-18), updated 2026-12-11. Shipped
+items are described in [CHANGELOG.md](CHANGELOG.md); this file tracks what is
+left.
 
 ## Done in this round
 
@@ -19,7 +20,33 @@ ARIA tabs, maintenance panel), installation (non-interactive installers,
 `--server`, Windows arm64, packages, CI checks), Antigravity unknown-model
 naming.
 
+## Done since (v0.12 to v0.17, December 2026)
+
+Plan-limit tracking with the provider's own reading and webhook alerts,
+fifteen more agents (unverified), budget enforcement in the proxy, session
+analytics, team features (developer attribution, private-by-default
+sharing, issued tokens, projects by git remote), the Admin view and OpenID
+Connect sign-in, the tray and menu bar app with desktop notifications, a
+configurable status line, the leaderboard, and the logo. See
+[CHANGELOG.md](CHANGELOG.md).
+
 ## Still open
+
+### Backlog (only if asked for)
+- **More agents:** the proposal's tier 2 agents, and tier 3 agents plus API
+  platforms' usage exports.
+
+### Plan limits
+- **Antigravity's own reading.** agy keeps no quota on disk. Its running app
+  reports remaining quota locally; reading that safely would give agy what
+  `-provider-usage` gives Claude. Until then agy windows are estimates.
+- **Codex and Gemini CLI provider readings**, if their providers expose one.
+
+### Tray app
+- **Self-update**, as `dashd self-update` does for the CLI.
+- **macOS notarization** (today: ad-hoc signed, so the first launch needs
+  right-click → Open).
+- **Windows toast** has been compiled but not yet seen on a real desktop.
 
 ### UI / UX
 - **Machine-vs-machine comparison.** The comparison is period-over-period

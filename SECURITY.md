@@ -43,7 +43,7 @@ its own token:
 | Token | Grants | Give it to |
 |---|---|---|
 | `-ingest-token` | `POST /api/ingest`, `GET /api/models` only | push agents (laptops) |
-| `-read-token` | read-only access to the dashboard, read APIs (`/api/summary`, `/api/insights`, `/api/digest`, `/api/stats`, `/api/sessions`, `/api/export`, `/api/schema`, `/api/query`, `/api/models`) and `/mcp`; cannot ingest or run admin actions | LLMs, MCP clients, scripts, external services |
+| `-read-token` | read-only access to the dashboard, read APIs (`/api/summary`, `/api/insights`, `/api/digest`, `/api/stats`, `/api/limits`, `/api/line`, `/api/team`, `/api/leaderboard`, `/api/analytics`, `/api/sessions`, `/api/export`, `/api/schema`, `/api/query`, `/api/models`) and `/mcp`; cannot ingest or run admin actions | LLMs, MCP clients, scripts, the tray app, external services |
 | `-auth-token` | the dashboard and its read APIs, plus ingest; also admin when no admin token is set | people, Grafana |
 | `-admin-token` | reprice, prune, forget a session, rename a machine | whoever maintains the server |
 
@@ -239,6 +239,27 @@ the secret in its command, its compose file and every uptime monitor's config. I
 returns call and session counts and nothing else — no paths, no models, no
 titles — and its aggregate is cached for five seconds, so an unauthenticated
 endpoint cannot be used to make the server scan its call table on demand.
+`/favicon.svg` and `/favicon.ico` are exempt too, so the sign-in page can show
+the icon. They serve one static, embedded image.
+
+### Outbound calls and other people's credentials
+
+- **`-provider-usage`** reads Claude Code's OAuth token from
+  `~/.claude/.credentials.json` for each request and sends it only to
+  `api.anthropic.com`. dashd never refreshes, stores, logs or pushes it. Only
+  the utilization percentage and reset time leave the machine. It is off unless
+  asked for.
+- **Webhook URLs** often carry a secret: a Slack or Discord path, or ntfy's
+  `auth` parameter. Pass them as `DASHD_WEBHOOK_URL` in an env file rather than
+  as `-webhook-url` in a command line or compose file, so they stay out of
+  `ps` and out of version control. Alerts and digests contain spend, models
+  and project names, so send them only to a channel you would show the
+  dashboard to.
+- **`dashd-tray`** sends its read token only to the server it is configured
+  for. Its config file stores the token file's path, never the token. Desktop
+  notifications pass their text to `notify-send` and `osascript` as
+  arguments, and to PowerShell through environment variables, never inside
+  a script, so a window or account name from the server can't run as code.
 
 ## Reporting a vulnerability
 
