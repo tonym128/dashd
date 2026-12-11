@@ -236,6 +236,48 @@ func (s *Store) SetSharing(name string, share bool) error {
 	return nil
 }
 
+// EnsureDeveloper adds a developer, private, if they are not yet known.
+func (s *Store) EnsureDeveloper(name string) error {
+	if !ValidDeveloper(name) {
+		return fmt.Errorf("developer %q is not a valid name", name)
+	}
+	if _, err := s.q.Exec(`INSERT OR IGNORE INTO developer (name, created_at) VALUES (?, ?)`, name, time.Now().Unix()); err != nil {
+		return fmt.Errorf("add developer %s: %w", name, err)
+	}
+	return nil
+}
+
+// AssignDeveloper attributes every call and session no developer is named
+// on to name. Usage that already names a developer is left alone. It returns
+// how many calls and sessions changed.
+func (s *Store) AssignDeveloper(name string) (calls, sessions int64, err error) {
+	if !ValidDeveloper(name) {
+		return 0, 0, fmt.Errorf("developer %q is not a valid name", name)
+	}
+	const where = ` WHERE developer = ''`
+	err = s.InTx(func(tx *sql.Tx) error {
+		res, err := tx.Exec(`UPDATE call SET developer = ?`+where, name)
+		if err != nil {
+			return err
+		}
+		if calls, err = res.RowsAffected(); err != nil {
+			return err
+		}
+		if res, err = tx.Exec(`UPDATE session SET developer = ?`+where, name); err != nil {
+			return err
+		}
+		if sessions, err = res.RowsAffected(); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`INSERT OR IGNORE INTO developer (name, created_at) VALUES (?, ?)`, name, time.Now().Unix())
+		return err
+	})
+	if err != nil {
+		return 0, 0, fmt.Errorf("assign usage to %s: %w", name, err)
+	}
+	return calls, sessions, nil
+}
+
 // ---------------------------------------------------------------- repositories
 
 // SaveProjectRepos records which repository each of a machine's project

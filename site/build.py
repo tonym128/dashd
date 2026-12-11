@@ -102,7 +102,7 @@ EXAMPLES = {
     "proxy": "dashd proxy -upstream http://127.0.0.1:11434 -free",
     "line": "dashd line -template tmux\ndashd line -fields today,tokens,tps,limit\ndashd line -install claude-code",
     "token": "dashd token create -role ingest -developer maya -machine maya-mbp\ndashd token list\ndashd token revoke -id tok_…",
-    "developer": "dashd developer list\ndashd developer share -developer maya",
+    "developer": "dashd developer list\ndashd developer share -developer maya\ndashd developer assign -developer admin",
     "user": "dashd user add -email maya@example.com -role admin\ndashd user list\ndashd user signout -email maya@example.com",
 }
 

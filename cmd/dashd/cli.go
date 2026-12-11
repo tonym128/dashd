@@ -31,7 +31,7 @@ var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "re
 // subcommands are the commands that take a second word: `dashd token create`.
 var subcommands = map[string][]string{
 	"token":     {"create", "list", "revoke"},
-	"developer": {"list", "share", "unshare"},
+	"developer": {"list", "share", "unshare", "assign"},
 	"user":      {"list", "add", "remove", "signout"},
 }
 
@@ -71,6 +71,9 @@ type options struct {
 	machineTokensFile string
 	// developer attributes usage to a person; see the team features.
 	developer string
+	// defaultDeveloper is who a server attributes usage to when nothing
+	// names anyone, and who its own tokens sign in as.
+	defaultDeveloper string
 	// sub is the second word of a command that takes one (token create).
 	sub string
 	// tokenRole, tokenLabel and tokenID configure `dashd token`.
@@ -214,6 +217,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"the dashboard's external URL (e.g. https://dashd.example.com); the sign-on redirect URI is this plus /auth/sso/callback")
 	fs.StringVar(&o.developer, "developer", "",
 		"who scanned, pushed or proxied usage belongs to (a token issued to a developer overrides it); for 'token create' and 'developer', the developer")
+	fs.StringVar(&o.defaultDeveloper, "default-developer", "",
+		"for 'serve' and 'serve-and-scan', who usage belongs to when nothing names a developer (pushes whose token and agent name nobody, and local scans without -developer); signing in with the server's own tokens is signing in as them (also DASHD_DEFAULT_DEVELOPER)")
 	fs.StringVar(&o.remote, "remote", "",
 		"remote dashd base URL for 'push' (e.g. https://dashd.example.com; also DASHD_REMOTE)")
 	fs.BoolVar(&o.once, "once", false,
@@ -435,7 +440,7 @@ Commands:
   proxy           transparent HTTP proxy for ollama, llama-server, OpenAI and Anthropic APIs
   line            print one status line (spend, tokens, speed, model, limit %; -fields) for Claude Code, tmux or a prompt
   token           issue, list or revoke tokens: token create -role ingest -developer alice
-  developer       list developers, or share / unshare one's usage: developer share -developer alice
+  developer       list developers, share / unshare one's usage, or assign usage that names nobody: developer assign -developer alice
   user            single sign-on users: user add -email alice@example.com -role admin; list, remove, signout
 
 Flags:

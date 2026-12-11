@@ -86,6 +86,12 @@ func TestTokenAndDeveloperCommands(t *testing.T) {
 	if _, code = cli("developer", "share"); code == 0 {
 		t.Error("share without -developer succeeded")
 	}
+	if out, code = cli("developer", "assign", "-developer", "admin"); code != 0 || !strings.Contains(out, "Assigned 0 calls") {
+		t.Errorf("assign: %d %s", code, out)
+	}
+	if _, code = cli("developer", "assign"); code == 0 {
+		t.Error("assign without -developer succeeded")
+	}
 }
 
 func TestTokenListEmpty(t *testing.T) {

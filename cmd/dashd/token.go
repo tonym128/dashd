@@ -118,8 +118,20 @@ func runDeveloper(ctx context.Context, o options, st *store.Store, out io.Writer
 			fmt.Fprintf(out, "%s's usage is now private: only they and admins see it.\n", o.developer)
 		}
 		return nil
+	case "assign":
+		// Usage pushed before anyone was named (the shared -ingest-token, or a
+		// server without -default-developer) is nobody's until assigned.
+		if o.developer == "" {
+			return fmt.Errorf("developer assign needs -developer <name>")
+		}
+		calls, sessions, err := st.AssignDeveloper(o.developer)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "Assigned %d calls in %d sessions that named no developer to %s.\n", calls, sessions, o.developer)
+		return nil
 	}
-	return fmt.Errorf("developer needs one of: list, share, unshare")
+	return fmt.Errorf("developer needs one of: list, share, unshare, assign")
 }
 
 func dash(s string) string {
