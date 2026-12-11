@@ -213,3 +213,51 @@ func TestRunCommands(t *testing.T) {
 		t.Error("autostart value")
 	}
 }
+
+func TestAlerterNotifiesOncePerRise(t *testing.T) {
+	var a alerter
+	steps := []struct {
+		s    Status
+		want string
+	}{
+		{Status{HasPct: true, Percent: 50}, ""},
+		{Status{HasPct: true, Percent: 82, Limit: "Claude Pro 5-hour: 82%, resets in 1h"}, "dashd: plan limit at 82%|Claude Pro 5-hour: 82%, resets in 1h"},
+		{Status{HasPct: true, Percent: 90}, ""},
+		{Status{Err: errNotRead}, ""},
+		{Status{HasPct: true, Percent: 101}, "dashd: plan limit reached|101% used"},
+		{Status{HasPct: true, Percent: 100}, ""},
+		{Status{HasPct: true, Percent: 10}, ""},
+		{Status{HasPct: true, Percent: 85}, "dashd: plan limit at 85%|85% used"},
+	}
+	for i, st := range steps {
+		title, body, ok := a.check(st.s)
+		got := ""
+		if ok {
+			got = title + "|" + body
+		}
+		if got != st.want {
+			t.Errorf("step %d: %q, want %q", i, got, st.want)
+		}
+	}
+}
+
+func TestNotifyFlagIsSaved(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "tray.json")
+	var errb bytes.Buffer
+	o, err := parseArgs([]string{"-config", cfg, "-notify=false"}, &errb)
+	if err != nil || !o.NoNotify {
+		t.Fatalf("%+v %v", o, err)
+	}
+	o.Remote = "http://127.0.0.1:8753"
+	if _, err := o.saveConfig(); err != nil {
+		t.Fatal(err)
+	}
+	o2, _ := parseArgs([]string{"-config", cfg}, &errb)
+	if err := o2.load(); err != nil || !o2.NoNotify {
+		t.Fatalf("saved -notify=false not loaded: %+v %v", o2, err)
+	}
+	o3, _ := parseArgs([]string{"-config", cfg, "-notify"}, &errb)
+	if err := o3.load(); err != nil || o3.NoNotify {
+		t.Fatalf("-notify must override the saved value: %v", err)
+	}
+}

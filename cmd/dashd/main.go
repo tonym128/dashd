@@ -393,13 +393,19 @@ func run(o options, command string, stdout io.Writer) error {
 		go runBackups(ctx, st, o.db, o.backupDir, o.backupEvery, o.backupKeep, log)
 	}
 	if o.webhookURL != "" {
+		thresholds, err := web.ParseLimitThresholds(o.limitAlerts)
+		if err != nil {
+			return err
+		}
 		go web.RunNotifier(ctx, st, web.NotifierConfig{
-			WebhookURL:    o.webhookURL,
-			DailyBudget:   o.dailyBudget,
-			MonthlyBudget: o.monthlyBudget,
-			DigestEvery:   o.digestEvery,
-			Tags:          srv.Tags,
-			Log:           log,
+			Limits:          srv.Limits,
+			LimitThresholds: thresholds,
+			WebhookURL:      o.webhookURL,
+			DailyBudget:     o.dailyBudget,
+			MonthlyBudget:   o.monthlyBudget,
+			DigestEvery:     o.digestEvery,
+			Tags:            srv.Tags,
+			Log:             log,
 		})
 	}
 

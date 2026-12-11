@@ -20,6 +20,8 @@ type Config struct {
 	ReadTokenFile string        `json:"read_token_file,omitempty"`
 	Interval      time.Duration `json:"-"`
 	IntervalText  string        `json:"interval,omitempty"`
+	// NoNotify turns off desktop notifications when a limit turns amber or red.
+	NoNotify bool `json:"no_notify,omitempty"`
 	// token is resolved from ReadTokenFile or DASHD_READ_TOKEN.
 	token string
 }
@@ -45,6 +47,7 @@ type options struct {
 	remoteSet   bool
 	tokenSet    bool
 	intervalSet bool
+	notifySet   bool
 }
 
 func parseArgs(args []string, stderr io.Writer) (options, error) {
@@ -54,7 +57,8 @@ func parseArgs(args []string, stderr io.Writer) (options, error) {
 	fs.StringVar(&o.Remote, "remote", defaultRemote, "the dashd server to show (its dashboard URL)")
 	fs.StringVar(&o.ReadTokenFile, "read-token-file", "", "a file holding a read token for the server (or set DASHD_READ_TOKEN)")
 	fs.DurationVar(&o.Interval, "interval", time.Minute, "how often to refresh")
-	fs.BoolVar(&o.save, "save", false, "save -remote, -read-token-file and -interval as the defaults, then exit")
+	notifyOn := fs.Bool("notify", true, "show a desktop notification when a plan limit reaches 80% or 100%")
+	fs.BoolVar(&o.save, "save", false, "save -remote, -read-token-file, -interval and -notify as the defaults, then exit")
 	fs.StringVar(&o.autostart, "autostart", "", "on: start the tray at login; off: stop doing so; then exit")
 	fs.BoolVar(&o.showVersion, "version", false, "print the version and exit")
 	fs.StringVar(&o.configFile, "config", "", "the config file (default: <user config dir>/dashd/tray.json)")
@@ -83,8 +87,11 @@ Flags:
 			o.tokenSet = true
 		case "interval":
 			o.intervalSet = true
+		case "notify":
+			o.notifySet = true
 		}
 	})
+	o.NoNotify = !*notifyOn
 	if o.autostart != "" && o.autostart != "on" && o.autostart != "off" {
 		return o, errors.New(`-autostart takes "on" or "off"`)
 	}
@@ -119,6 +126,9 @@ func (o *options) load() error {
 		if d, err := time.ParseDuration(saved.IntervalText); !o.intervalSet && err == nil {
 			o.Interval = d
 		}
+		if !o.notifySet {
+			o.NoNotify = saved.NoNotify
+		}
 	}
 	if o.Interval < 10*time.Second {
 		o.Interval = 10 * time.Second
@@ -148,7 +158,7 @@ func (o *options) saveConfig() (string, error) {
 			return "", err
 		}
 	}
-	c := Config{Remote: o.Remote, ReadTokenFile: o.ReadTokenFile, IntervalText: o.Interval.String()}
+	c := Config{Remote: o.Remote, ReadTokenFile: o.ReadTokenFile, IntervalText: o.Interval.String(), NoNotify: o.NoNotify}
 	if c.ReadTokenFile != "" {
 		if abs, err := filepath.Abs(expandHome(c.ReadTokenFile)); err == nil {
 			c.ReadTokenFile = abs

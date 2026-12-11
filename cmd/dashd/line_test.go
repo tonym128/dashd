@@ -37,7 +37,7 @@ func lineDB(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at := time.Now().Add(-time.Minute)
+	at := earlierToday()
 	c := model.Call{SessionUID: "sess-1", Agent: model.AgentClaude, Model: "m", CallKey: "k", Time: at,
 		Day: at.Format("2006-01-02"), InputTokens: 10, CostUSD: 1.25, Priced: true}
 	if err := st.ReplaceSession(model.SessionWrite{Session: model.Session{UID: "sess-1", Agent: model.AgentClaude}, Calls: []model.Call{c}}); err != nil {
@@ -235,4 +235,16 @@ func TestLineFields(t *testing.T) {
 	if err := runLine(context.Background(), o, &out); err != nil || strings.TrimSpace(out.String()) != "" {
 		t.Errorf("bad field must print an empty line: %q %v", out.String(), err)
 	}
+}
+
+// earlierToday is a minute ago, but never before local midnight: a fixture
+// meant to count as today's spend must not land in yesterday when the suite
+// runs just after midnight.
+func earlierToday() time.Time {
+	now := time.Now()
+	y, m, d := now.Date()
+	if at, midnight := now.Add(-time.Minute), time.Date(y, m, d, 0, 0, 0, 0, now.Location()); at.After(midnight) {
+		return at
+	}
+	return now
 }

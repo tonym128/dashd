@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -367,7 +368,11 @@ type NotifierConfig struct {
 	Tags Tags
 	// DigestEvery sends a digest covering the same span on this interval.
 	DigestEvery time.Duration
-	Log         *slog.Logger
+	// Limits are the plan-limit windows to watch, and LimitThresholds the
+	// percentages that alert, ascending; none disables limit alerts.
+	Limits          limits.Config
+	LimitThresholds []float64
+	Log             *slog.Logger
 	// Every is how often budgets are checked; default 5 minutes.
 	Every  time.Duration
 	Client *http.Client
@@ -456,6 +461,13 @@ func NotifyOnce(ctx context.Context, st *store.Store, cfg NotifierConfig) error 
 					fmt.Sprintf("📈 dashd: %s %s is projected at %s this month, over its %s budget.", b.Scope, b.Label, b.ProjectedText, b.MonthlyText)})
 			}
 		}
+	}
+	limitAlerts, err := limitAlerts(ctx, st, cfg, now)
+	if err != nil {
+		return err
+	}
+	for _, a := range limitAlerts {
+		alerts = append(alerts, alert(a))
 	}
 	for _, a := range alerts {
 		if prev, _ := st.Meta(a.key); prev == a.mark {

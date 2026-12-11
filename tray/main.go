@@ -80,6 +80,7 @@ type tray struct {
 	client  *Client
 	lines   []*systray.MenuItem
 	refresh chan struct{}
+	alerts  alerter
 }
 
 func (t *tray) ready() {
@@ -145,6 +146,9 @@ func (t *tray) poll() {
 }
 
 func (t *tray) show(s Status) {
+	if title, body, ok := t.alerts.check(s); ok && !t.opts.NoNotify {
+		go func() { _ = notifyFunc(title, body) }()
+	}
 	setIcon(s)
 	systray.SetTitle(s.Title())
 	systray.SetTooltip(s.Tooltip())
