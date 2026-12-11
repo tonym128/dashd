@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 )
@@ -32,6 +33,56 @@ type line struct {
 	} `json:"limit"`
 }
 
+// limitsResponse is GET /api/limits.
+type limitsResponse struct {
+	Windows []struct {
+		Account  string    `json:"account"`
+		Window   string    `json:"window"`
+		Percent  *float64  `json:"percent"`
+		Reset    time.Time `json:"reset"`
+		Provider *struct {
+			Utilization float64   `json:"utilization"`
+			ResetsAt    time.Time `json:"resets_at"`
+		} `json:"provider"`
+	} `json:"windows"`
+}
+
+// Limit is one plan-limit window with a known percentage.
+type Limit struct {
+	Name    string // "Claude Pro 5-hour"
+	Percent float64
+	Reset   time.Time
+}
+
+// spentFor is how long a spent window may take to reset and still count
+// toward the icon. A spent 5-hour window should turn it red; a weekly quota
+// spent with days to go would keep it red long after the news is useful, so
+// it stays in the menu (and was notified) but leaves the icon to the rest.
+const spentFor = 24 * time.Hour
+
+// countsForIcon reports whether a window takes part in the icon's colour.
+func (l Limit) countsForIcon(now time.Time) bool {
+	return l.Percent < 100 || l.Reset.IsZero() || l.Reset.Sub(now) <= spentFor
+}
+
+func (l Limit) level() Level {
+	switch {
+	case l.Percent >= 100:
+		return LevelOver
+	case l.Percent >= 80:
+		return LevelWarn
+	}
+	return LevelOK
+}
+
+func (l Limit) text(now time.Time) string {
+	t := fmt.Sprintf("%s: %.0f%%", l.Name, l.Percent)
+	if !l.Reset.IsZero() {
+		t += ", resets " + resetText(l.Reset, now)
+	}
+	return t
+}
+
 // burnCard is one of GET /api/summary's cost cards.
 type burnCard struct {
 	Label  string `json:"Label"`
@@ -45,7 +96,9 @@ type Status struct {
 	Today float64
 	// Periods are the server's cost cards: today, 7 and 30 days, the month.
 	Periods []burnCard
-	// Limit describes the window closest to its limit, or "".
+	// Limits are every window with a known percentage, tightest first.
+	Limits []Limit
+	// Limit describes the window the icon shows, or "".
 	Limit   string
 	Percent float64
 	HasPct  bool
@@ -114,12 +167,37 @@ func (c *Client) Fetch(ctx context.Context, now time.Time) Status {
 		return st
 	}
 	st.Today = l.TodayUSD
-	if l.Limit != nil {
-		st.Percent, st.HasPct = l.Limit.Percent, true
-		st.Limit = fmt.Sprintf("%s %s: %.0f%%", l.Limit.Account, l.Limit.Window, l.Limit.Percent)
-		if !l.Limit.Reset.IsZero() {
-			st.Limit += ", resets " + resetText(l.Limit.Reset, now)
+	var lr limitsResponse
+	if err := c.get(ctx, "/api/limits", &lr); err == nil {
+		for _, w := range lr.Windows {
+			lim := Limit{Name: w.Account + " " + w.Window, Reset: w.Reset}
+			switch {
+			case w.Provider != nil:
+				// The provider's figure is the one it enforces.
+				lim.Percent = w.Provider.Utilization
+				if !w.Provider.ResetsAt.IsZero() {
+					lim.Reset = w.Provider.ResetsAt
+				}
+			case w.Percent != nil:
+				lim.Percent = *w.Percent
+			default:
+				continue
+			}
+			st.Limits = append(st.Limits, lim)
 		}
+		sort.SliceStable(st.Limits, func(i, j int) bool { return st.Limits[i].Percent > st.Limits[j].Percent })
+		for _, lim := range st.Limits {
+			if lim.countsForIcon(now) {
+				st.Percent, st.HasPct, st.Limit = lim.Percent, true, lim.text(now)
+				break
+			}
+		}
+	} else if l.Limit != nil {
+		// An older server, or one that refuses /api/limits: the tightest
+		// window from /api/line.
+		lim := Limit{Name: l.Limit.Account + " " + l.Limit.Window, Percent: l.Limit.Percent, Reset: l.Limit.Reset}
+		st.Limits = []Limit{lim}
+		st.Percent, st.HasPct, st.Limit = lim.Percent, true, lim.text(now)
 	}
 	// The cost cards are a nicety: without them the tray still works.
 	var sum struct {
@@ -176,8 +254,8 @@ func (s Status) Tooltip() string {
 		return "dashd: " + s.Err.Error()
 	}
 	t := "dashd: today " + money(s.Today)
-	if s.Limit != "" {
-		t += "\n" + s.Limit
+	for _, l := range s.Limits {
+		t += "\n" + l.text(s.At)
 	}
 	return t
 }
@@ -198,8 +276,11 @@ func (s Status) Lines() []string {
 		}
 		out = append(out, e)
 	}
-	if s.Limit != "" {
-		out = append(out, "Limit: "+s.Limit)
+	for _, l := range s.Limits {
+		out = append(out, levelDot[l.level()]+" "+l.text(s.At))
 	}
 	return append(out, "Updated "+s.At.Format("15:04"))
 }
+
+// levelDot marks a window's state in the menu, where text has no colour.
+var levelDot = map[Level]string{LevelOK: "🟢", LevelWarn: "🟡", LevelOver: "🔴"}

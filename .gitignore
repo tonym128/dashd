@@ -30,3 +30,5 @@ coverage.txt
 # Machine-local deployment notes and server inventories.
 *.local.md
 SERVERS.local.md
+/tray/tray
+/tray/tray.exe

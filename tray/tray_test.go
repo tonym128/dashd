@@ -51,7 +51,8 @@ func TestFetchAndFormat(t *testing.T) {
 		t.Errorf("tooltip %q", s.Tooltip())
 	}
 	lines := strings.Join(s.Lines(), "|")
-	if lines != "Today: $1.50 (+20%)|Last 7 days: $9.00|Limit: max 5h: 85%, resets in 30m|Updated 09:00" {
+	// This server has no /api/limits, so the tightest window comes from /api/line.
+	if lines != "Today: $1.50 (+20%)|Last 7 days: $9.00|🟡 max 5h: 85%, resets in 30m|Updated 09:00" {
 		t.Errorf("lines %q", lines)
 	}
 
@@ -214,29 +215,87 @@ func TestRunCommands(t *testing.T) {
 	}
 }
 
+func TestFetchAllLimits(t *testing.T) {
+	now := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/line":
+			w.Write([]byte(`{"today_usd":2,"limit":{"account":"x","window":"y","percent":100}}`))
+		case "/api/limits":
+			w.Write([]byte(`{"windows":[
+			 {"account":"Claude Pro","window":"5-hour","percent":60,"reset":"2026-12-11T12:00:00Z","provider":{"utilization":70,"resets_at":"2026-12-11T11:30:00Z"}},
+			 {"account":"Claude Pro","window":"weekly","percent":45,"reset":"2026-12-15T09:00:00Z"},
+			 {"account":"Gemini","window":"weekly","reset":"2026-12-17T00:00:00Z","provider":{"utilization":100,"resets_at":"2026-12-13T13:42:00Z"}},
+			 {"account":"Gemini","window":"5-hour"}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	s := (&Client{Base: srv.URL, HTTP: newHTTPClient()}).Fetch(context.Background(), now)
+	if s.Err != nil {
+		t.Fatal(s.Err)
+	}
+	// Every window with a percentage, tightest first, the provider's figures
+	// preferred; a window with no percentage is left out.
+	var names []string
+	for _, l := range s.Limits {
+		names = append(names, l.text(now))
+	}
+	want := "Gemini weekly: 100%, resets Sun 13:42|Claude Pro 5-hour: 70%, resets 11:30|Claude Pro weekly: 45%, resets Tue 09:00"
+	if got := strings.Join(names, "|"); got != want {
+		t.Errorf("limits %q\nwant   %q", got, want)
+	}
+	// The spent weekly window resets days away, so the icon follows the 5-hour one.
+	if s.Percent != 70 || s.Level() != LevelOK || s.Title() != "$2.00 · 70%" {
+		t.Errorf("icon window %v%% level %v title %q", s.Percent, s.Level(), s.Title())
+	}
+	lines := strings.Join(s.Lines(), "|")
+	if !strings.Contains(lines, "🔴 Gemini weekly: 100%") || !strings.Contains(lines, "🟢 Claude Pro 5-hour: 70%") {
+		t.Errorf("lines %q", lines)
+	}
+	if tip := s.Tooltip(); strings.Count(tip, "\n") != 3 {
+		t.Errorf("tooltip %q", tip)
+	}
+
+	// A spent window that resets within a day still turns the icon red.
+	soon := Limit{Name: "Claude Pro 5-hour", Percent: 100, Reset: now.Add(3 * time.Hour)}
+	later := Limit{Name: "Gemini weekly", Percent: 100, Reset: now.Add(60 * time.Hour)}
+	if !soon.countsForIcon(now) || later.countsForIcon(now) || !(Limit{Percent: 100}).countsForIcon(now) {
+		t.Error("countsForIcon")
+	}
+}
+
 func TestAlerterNotifiesOncePerRise(t *testing.T) {
 	var a alerter
+	at := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
+	st := func(pcts ...float64) Status {
+		s := Status{At: at}
+		for i, p := range pcts {
+			s.Limits = append(s.Limits, Limit{Name: []string{"A", "B"}[i], Percent: p})
+		}
+		return s
+	}
 	steps := []struct {
 		s    Status
 		want string
 	}{
-		{Status{HasPct: true, Percent: 50}, ""},
-		{Status{HasPct: true, Percent: 82, Limit: "Claude Pro 5-hour: 82%, resets in 1h"}, "dashd: plan limit at 82%|Claude Pro 5-hour: 82%, resets in 1h"},
-		{Status{HasPct: true, Percent: 90}, ""},
+		{st(50, 10), ""},
+		{st(82, 10), "dashd: A at 82%|A: 82%"},
+		{st(90, 85), "dashd: B at 85%|B: 85%"},
 		{Status{Err: errNotRead}, ""},
-		{Status{HasPct: true, Percent: 101}, "dashd: plan limit reached|101% used"},
-		{Status{HasPct: true, Percent: 100}, ""},
-		{Status{HasPct: true, Percent: 10}, ""},
-		{Status{HasPct: true, Percent: 85}, "dashd: plan limit at 85%|85% used"},
+		{st(101, 85), "dashd: A limit reached|A: 101%"},
+		{st(100, 100), "dashd: B limit reached|B: 100%"},
+		{st(10, 100), ""},
+		{st(85, 100), "dashd: A at 85%|A: 85%"},
 	}
-	for i, st := range steps {
-		title, body, ok := a.check(st.s)
-		got := ""
-		if ok {
-			got = title + "|" + body
+	for i, step := range steps {
+		var got []string
+		for _, al := range a.check(step.s) {
+			got = append(got, al.title+"|"+al.body)
 		}
-		if got != st.want {
-			t.Errorf("step %d: %q, want %q", i, got, st.want)
+		if g := strings.Join(got, ";"); g != step.want {
+			t.Errorf("step %d: %q, want %q", i, g, step.want)
 		}
 	}
 }

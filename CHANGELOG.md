@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `dashd-tray` lists every plan-limit window in its menu and tooltip, tightest first, each with a coloured dot and its reset time. It used to show only the tightest window. It notifies for each window as it reaches 80% and 100%. A window spent for more than a day, such as a weekly quota used up early, stays out of the icon, so the icon follows the windows that can still change. Older servers without `/api/limits` still show the tightest window.
+
 ## [0.17.1] - 2026-12-11
 
 ### Fixed

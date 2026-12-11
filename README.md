@@ -369,7 +369,7 @@ Any Slack-, Discord- or Mattermost-style webhook works. For [ntfy](https://ntfy.
 -webhook-url 'https://ntfy.example.com/dashd-alerts?tpl=yes&t=dashd&md=yes&m=%7B%7B.text%7D%7D'
 ```
 
-The tray app also shows a desktop notification when its limit turns amber or red. Turn that off with `-notify=false`.
+The tray app also shows a desktop notification when any of its windows turns amber or red. Turn that off with `-notify=false`.
 
 ### The provider's own reading (optional)
 
@@ -456,13 +456,14 @@ when = true
 
 ## Tray & menu bar app
 
-`dashd-tray` is an optional companion that puts today's spend and the tightest plan-limit window in the macOS menu bar, the Windows notification area or a Linux system tray. It uses the server's JSON API with a read token, so it works against a local `serve-and-scan` or a central server.
+`dashd-tray` is an optional companion that puts today's spend and your plan-limit windows in the macOS menu bar, the Windows notification area or a Linux system tray. It uses the server's JSON API with a read token, so it works against a local `serve-and-scan` or a central server.
 
 - **What it shows:**
   - The icon is dashd's gauge mark. Its arc fills to the tightest limit's percentage and turns amber at 80%, red at 100%, and grey when the server can't be reached. On macOS the menu bar also shows the amount and percentage.
-  - The menu lists today, the last 7 and 30 days and the month to date, each with its change against the period before, plus the limit window and when it resets.
+    - A window that is spent and won't reset for more than a day, such as a weekly quota used up early, stays out of the icon. The icon follows the tightest of the rest, so one spent quota doesn't keep it red for days.
+  - The menu lists today, the last 7 and 30 days and the month to date, each with its change against the period before. Below them, every limit window, tightest first, each with a 🟢, 🟡 or 🔴 dot and when it resets. Windows use the provider's own reading where there is one.
   - It also has **Open dashboard**, **Refresh now**, **Start at login** and **Quit**.
-  - It shows a desktop notification when the limit turns amber (80%) or red (100%), once per rise; `-notify=false` turns this off. Linux uses `notify-send`, macOS `osascript` and Windows a PowerShell toast.
+  - It shows a desktop notification when any window turns amber (80%) or red (100%), once per rise for each window; `-notify=false` turns this off. Linux uses `notify-send`, macOS `osascript` and Windows a PowerShell toast.
 - **Install:** download `dashd-tray_<version>_<os>_<arch>` from the release.
   - On macOS, move **dashd tray.app** to Applications. It is ad-hoc signed, not notarized, so the first time, right-click it and choose Open.
 - **Configure once, then start at login:**
