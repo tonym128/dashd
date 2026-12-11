@@ -89,6 +89,9 @@ type Server struct {
 	ContextLimit func(model string) int
 	// Version is reported to push clients.
 	Version string
+	// DefaultDeveloper is who pushed usage belongs to when neither the token
+	// nor the push agent names a developer. Empty leaves it unattributed.
+	DefaultDeveloper string
 	// TrustProxy uses X-Forwarded-For for rate limiting.
 	TrustProxy bool
 	// Auth describes how sign-in is configured, for the admin view.

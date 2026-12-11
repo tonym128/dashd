@@ -248,3 +248,39 @@ func TestUsersAndSessions(t *testing.T) {
 		t.Errorf("schema = %d %v", v, err)
 	}
 }
+
+func TestAssignDeveloper(t *testing.T) {
+	st := openTeamStore(t)
+	ctx := context.Background()
+	at := time.Now().Add(-time.Hour)
+	write := func(uid, dev string) {
+		t.Helper()
+		if err := st.ReplaceSession(model.SessionWrite{Session: model.Session{UID: uid, Agent: "claude", Machine: "box", Developer: dev},
+			Calls: []model.Call{{CallKey: uid + "-1", Model: "m", Time: at}, {CallKey: uid + "-2", Model: "m", Time: at}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("nobody", "")
+	write("alices", "alice")
+	calls, sessions, err := st.AssignDeveloper("admin")
+	if err != nil || calls != 2 || sessions != 1 {
+		t.Fatalf("AssignDeveloper = %d calls, %d sessions, %v; want 2, 1", calls, sessions, err)
+	}
+	res, err := st.QueryReadOnly(ctx, "SELECT developer, COUNT(*) FROM call GROUP BY developer ORDER BY developer", 10)
+	if err != nil || len(res.Rows) != 2 || res.Rows[0][0] != "admin" || res.Rows[1][0] != "alice" {
+		t.Errorf("calls by developer: %+v %v", res, err)
+	}
+	devs, _ := st.Developers(ctx)
+	if len(devs) != 2 || devs[0].Name != "admin" || devs[0].Share {
+		t.Errorf("developers = %+v; want admin added, private", devs)
+	}
+	if calls, _, _ := st.AssignDeveloper("admin"); calls != 0 {
+		t.Errorf("second assign changed %d calls", calls)
+	}
+	if _, _, err := st.AssignDeveloper("bad name!"); err == nil {
+		t.Error("bad name accepted")
+	}
+	if err := st.EnsureDeveloper("admin"); err != nil {
+		t.Error(err)
+	}
+}

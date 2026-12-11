@@ -97,6 +97,17 @@ func run(o options, command string, stdout io.Writer) error {
 	if o.tz == "" {
 		o.tz = os.Getenv("DASHD_TZ")
 	}
+	if o.defaultDeveloper == "" {
+		o.defaultDeveloper = os.Getenv("DASHD_DEFAULT_DEVELOPER")
+	}
+	if o.defaultDeveloper != "" && !store.ValidDeveloper(o.defaultDeveloper) {
+		return fmt.Errorf("-default-developer %q: use letters, digits, . _ @ - (max 64)", o.defaultDeveloper)
+	}
+	if command == "serve-and-scan" && o.developer == "" {
+		// This machine's own logs are the server's, so they are the default
+		// developer's too.
+		o.developer = o.defaultDeveloper
+	}
 	if o.tz != "" {
 		loc, err := time.LoadLocation(o.tz)
 		if err != nil {
@@ -447,6 +458,12 @@ func run(o options, command string, stdout io.Writer) error {
 		return err
 	}
 	srv.Auth = authSummary(o, sso)
+	if o.defaultDeveloper != "" {
+		if err := st.EnsureDeveloper(o.defaultDeveloper); err != nil {
+			return err
+		}
+		srv.DefaultDeveloper = o.defaultDeveloper
+	}
 	var handler http.Handler = web.WithAuthConfig(web.AuthConfig{
 		SSO:           sso,
 		Tokens:        st,
@@ -457,6 +474,8 @@ func run(o options, command string, stdout io.Writer) error {
 		MachineTokens: machineTokens,
 		TrustProxy:    o.trustProxy,
 		Log:           log,
+
+		DefaultDeveloper: o.defaultDeveloper,
 	}, srv.Handler())
 	if o.authToken == "" && o.readToken == "" && sso == nil {
 		// With no token the Host header is the only thing standing between a

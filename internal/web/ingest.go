@@ -118,10 +118,14 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	}
 	// Likewise a token issued to a developer decides the developer, so no
 	// one can push usage as somebody else. A token that names nobody (the
-	// shared -ingest-token, a machine token) takes the agent's -developer.
+	// shared -ingest-token, a machine token) takes the agent's -developer,
+	// and failing that the server's -default-developer.
 	developer := BoundDeveloper(r.Context())
 	if developer == "" {
 		developer = req.Developer
+	}
+	if developer == "" {
+		developer = s.DefaultDeveloper
 	}
 	if developer != "" && !store.ValidDeveloper(developer) {
 		http.Error(w, "invalid developer name (letters, digits, . _ @ -; max 64)", http.StatusBadRequest)

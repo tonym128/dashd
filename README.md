@@ -72,7 +72,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `stats` | Print a summary of the database and the last scan of each source (supports `-remote`) |
 | `line` | Print one status line for Claude Code, tmux or a prompt: spend, tokens, speed, top model, plan limit (`-fields`, `-template`; supports `-remote`); see [Status line](#status-line) |
 | `token` | `create`, `list` or `revoke` issued tokens (`-role ingest\|read\|admin`, `-developer`, `-machine`, `-label`); see [Team features](#team-features) |
-| `developer` | `list` developers, or `share` / `unshare` one's usage with the team |
+| `developer` | `list` developers, `share` / `unshare` one's usage with the team, or `assign` usage that names nobody to `-developer` |
 | `user` | `list`, `add`, `remove` or `signout` single sign-on users (`-email`, `-role`, `-developer`, `-disabled`); see [Single sign-on](#single-sign-on-openid-connect) |
 
 ## Common flags
@@ -107,6 +107,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `-limits-file` | none | Subscription accounts and their usage windows; see [Plan limits](#plan-limits) |
 | `-provider-usage` | off | For `push` and `serve-and-scan`, read Claude's and Antigravity's own limit utilization (Claude Code's local OAuth token; `agy usage`) |
 | `-developer` | none | Who scanned, pushed or proxied usage belongs to (an issued ingest token's developer overrides it) |
+| `-default-developer` | none | For a server: who usage belongs to when nothing names a developer, and who its own tokens sign in as (also `DASHD_DEFAULT_DEVELOPER`); see [Team features](#team-features) |
 | `-oidc-issuer`, `-oidc-client-id`, `-oidc-client-secret-file`, `-public-url` | none | Sign-in with OpenID Connect; see [Single sign-on](#single-sign-on-openid-connect) |
 | `-budgets-file` | none | For `proxy`, budgets to alert on, throttle or block; see [Budget enforcement](#budget-enforcement) |
 
@@ -651,6 +652,7 @@ Several people can push to one server. Each person's usage is attributed to them
 
   Roles are `ingest` (push only; `-machine` also binds it to one machine), `read` (dashboard and read APIs) and `admin`. Issuing a `read` or `admin` token turns on sign-in for the dashboard; an `ingest` token alone only protects pushing. A server with no tokens of any kind stays open, as before.
 - **Attribution:** an ingest token issued to a developer decides the developer of everything it pushes, whatever the payload says, so no one can report as someone else. With a shared `-ingest-token`, the push agent's `-developer alice` names the developer instead.
+- **The server's own user:** start the server with `-default-developer admin` (or `DASHD_DEFAULT_DEVELOPER=admin`) and usage that names nobody, from the shared `-ingest-token` without `-developer` or the server's own scans, is `admin`'s. Signing in with the server's own `-auth-token`, `-read-token` or `-admin-token` is signing in as `admin`, so you appear on the Team view and the leaderboard as yourself. Issued tokens and single sign-on users are unaffected. Usage pushed before then names nobody: `dashd developer assign -developer admin` gives it to `admin` (back up first; it can't be undone).
 - **Projects by repository:** push agents send each project's `origin` remote (host and path only; credentials are stripped). The Team view combines checkouts of the same repository on different machines and paths.
 - **Privacy:** each developer's usage is **private by default**. It counts toward every total, project and repository figure, but their name and per-person figures appear only to them and to admins. On the Team view, private developers are one unnamed "Private (N developers)" row. A developer opts in with the toggle on the Team view (`POST /api/me/sharing`), or an admin runs `dashd developer share -developer alice` (`unshare` reverses it; `developer list` shows who shares).
   - Filtering by a private developer (`?developer=carol`) is refused with 403 for other viewers.

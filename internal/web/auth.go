@@ -66,6 +66,11 @@ type AuthConfig struct {
 	// SSO, when set, offers single sign-on with an OpenID Connect provider,
 	// and protects the dashboard.
 	SSO *SSOConfig
+	// DefaultDeveloper is who someone signed in with the server's own tokens
+	// (-auth-token, -read-token, -admin-token), or using an unprotected
+	// server, is: they see that developer's figures as their own. It never
+	// decides who pushed usage belongs to; Server.DefaultDeveloper does that.
+	DefaultDeveloper string
 }
 
 // TokenStore is where issued tokens are kept; *store.Store is one.
@@ -241,6 +246,10 @@ func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// every uptime monitor's config, which spreads it much further than the one
 	// request it protects. It also returns only aggregate counts.
 	if a.unprotected(r.Context()) {
+		if a.cfg.DefaultDeveloper != "" {
+			r = r.WithContext(context.WithValue(r.Context(), authCtxKey{},
+				authInfo{open: true, viewAs: a.cfg.DefaultDeveloper}))
+		}
 		a.next.ServeHTTP(w, r)
 		return
 	}
@@ -270,7 +279,7 @@ func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id, viaCookie := a.authenticate(r)
 	role := id.role
 	if need == RoleNone {
-		a.next.ServeHTTP(w, withAuthContext(r, id, true))
+		a.next.ServeHTTP(w, a.withAuthContext(r, id, true))
 		return
 	}
 
@@ -286,7 +295,7 @@ func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing X-Dashd-Request header", http.StatusForbidden)
 		return
 	}
-	a.next.ServeHTTP(w, withAuthContext(r, id, false))
+	a.next.ServeHTTP(w, a.withAuthContext(r, id, false))
 }
 
 func (a *authHandler) reject(w http.ResponseWriter, r *http.Request, need Role) {
@@ -628,10 +637,24 @@ type authInfo struct {
 	identity
 	// open is true when no token protected the route, so loopback rules apply.
 	open bool
+	// viewAs is the developer a viewer who names nobody sees as themselves:
+	// the server's -default-developer, for its own tokens.
+	viewAs string
 }
 
 func withAuthContext(r *http.Request, id identity, open bool) *http.Request {
 	return r.WithContext(context.WithValue(r.Context(), authCtxKey{}, authInfo{identity: id, open: open}))
+}
+
+// withAuthContext adds the server's default developer for a viewer signed in
+// with one of its own tokens: not an issued token or a single sign-on user,
+// who are already someone or deliberately no one.
+func (a *authHandler) withAuthContext(r *http.Request, id identity, open bool) *http.Request {
+	info := authInfo{identity: id, open: open}
+	if id.developer == "" && id.tokenID == "" && id.user == "" && id.role >= RoleRead {
+		info.viewAs = a.cfg.DefaultDeveloper
+	}
+	return r.WithContext(context.WithValue(r.Context(), authCtxKey{}, info))
 }
 
 // BoundMachine returns the machine a machine-bound ingest token pins this
@@ -668,10 +691,14 @@ type Viewer struct {
 // is the setup that has always seen everything.
 func ViewerFrom(ctx context.Context) Viewer {
 	info, ok := ctx.Value(authCtxKey{}).(authInfo)
-	if !ok || info.open {
-		return Viewer{Developer: info.developer, Admin: true}
+	dev := info.developer
+	if dev == "" {
+		dev = info.viewAs
 	}
-	return Viewer{Developer: info.developer, Admin: info.role >= RoleAdmin}
+	if !ok || info.open {
+		return Viewer{Developer: dev, Admin: true}
+	}
+	return Viewer{Developer: dev, Admin: info.role >= RoleAdmin}
 }
 
 // adminAllowed reports whether r may run an admin action. With a token
