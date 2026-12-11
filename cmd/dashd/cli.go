@@ -298,7 +298,7 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.limitsFile, "limits-file", "",
 		"JSON file of subscription accounts and their usage windows (5-hour block, weekly) for plan-limit tracking")
 	fs.BoolVar(&o.providerUsage, "provider-usage", false,
-		"for 'push' and 'serve-and-scan', read limit utilization from Claude's usage endpoint with Claude Code's local OAuth token; only percentages are stored or pushed")
+		"for 'push' and 'serve-and-scan', read limit utilization from Claude's usage endpoint with Claude Code's local OAuth token, and from 'agy usage' when Antigravity's CLI is installed; only percentages are stored or pushed")
 	fs.BoolVar(&o.verbose, "verbose", false, "log every request and scan detail")
 	fs.StringVar(&o.lineTemplate, "template", "default",
 		"for 'line', a preset (default, claude-code, tmux, prompt, full, tokens, json) or a Go template")

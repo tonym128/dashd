@@ -11,8 +11,8 @@ import (
 )
 
 // LimitUses returns the calls an account's windows are measured from: every
-// call by its agents, on its machines (all when none are listed), at or after
-// since. Calls with no timestamp cannot be placed in a window and are skipped.
+// call by its agents, on its machines and to its models (all when none are
+// listed), at or after since. Calls with no timestamp cannot be placed in a window and are skipped.
 func (s *Store) LimitUses(ctx context.Context, a limits.Account, since time.Time) ([]limits.Use, error) {
 	tokens := "input_tokens + output_tokens + reasoning_tokens + cache_write_tokens + cache_read_tokens"
 	if a.ExcludeCacheReads {
@@ -31,6 +31,19 @@ func (s *Store) LimitUses(ctx context.Context, a limits.Account, since time.Time
 	}
 	in("agent", a.Agents)
 	in("machine", a.Machines)
+	if len(a.Models) > 0 {
+		var ors []string
+		for _, m := range a.Models {
+			if p, ok := strings.CutSuffix(m, "*"); ok {
+				ors = append(ors, `model LIKE ? ESCAPE '\'`)
+				args = append(args, escapeLike(p)+"%")
+			} else {
+				ors = append(ors, "model = ?")
+				args = append(args, m)
+			}
+		}
+		clauses = append(clauses, "("+strings.Join(ors, " OR ")+")")
+	}
 	rows, err := s.q.QueryContext(ctx, `SELECT ts, `+tokens+`, cost_usd FROM call WHERE `+
 		strings.Join(clauses, " AND ")+` ORDER BY ts`, args...)
 	if err != nil {

@@ -1,6 +1,7 @@
 package limits
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -241,5 +242,15 @@ func TestLoad(t *testing.T) {
 	}
 	if _, err := Load(t.TempDir() + "/missing.json"); err == nil || !strings.Contains(err.Error(), "limits file") {
 		t.Fatalf("missing file = %v", err)
+	}
+}
+
+func TestValidateModels(t *testing.T) {
+	base := `{"accounts":[{"name":"a","agents":["agy"],"models":[%s],"windows":[{"name":"w","kind":"rolling","hours":5}]}]}`
+	for m, ok := range map[string]bool{`"gemini-*"`: true, `"claude-opus-5.5"`: true, `"*"`: false, `"gem*ini*"`: false, `""`: false} {
+		_, err := Parse([]byte(fmt.Sprintf(base, m)))
+		if (err == nil) != ok {
+			t.Errorf("models %s: err = %v", m, err)
+		}
 	}
 }

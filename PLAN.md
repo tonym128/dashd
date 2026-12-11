@@ -37,9 +37,6 @@ configurable status line, the leaderboard, and the logo. See
   platforms' usage exports.
 
 ### Plan limits
-- **Antigravity's own reading.** agy keeps no quota on disk. Its running app
-  reports remaining quota locally; reading that safely would give agy what
-  `-provider-usage` gives Claude. Until then agy windows are estimates.
 - **Codex and Gemini CLI provider readings**, if their providers expose one.
 
 ### Tray app

@@ -50,6 +50,10 @@ type Account struct {
 	Plan     string   `json:"plan,omitempty"`
 	Agents   []string `json:"agents"`
 	Machines []string `json:"machines,omitempty"`
+	// Models, when set, counts only calls to these models. A trailing *
+	// matches by prefix ("gemini-*"), for a provider that meters model groups
+	// separately, as Antigravity does.
+	Models []string `json:"models,omitempty"`
 	// ExcludeCacheReads leaves cache-read tokens out of the token count.
 	ExcludeCacheReads bool `json:"exclude_cache_reads,omitempty"`
 	// Provider names the provider whose usage readings apply to this account
@@ -118,6 +122,11 @@ func (c Config) Validate() error {
 		}
 		if len(a.Windows) == 0 {
 			return fmt.Errorf("limits file: account %q has no windows", a.Name)
+		}
+		for _, m := range a.Models {
+			if strings.TrimSuffix(m, "*") == "" || strings.Contains(strings.TrimSuffix(m, "*"), "*") {
+				return fmt.Errorf("limits file: account %q has model %q; use a name, or a prefix ending in *", a.Name, m)
+			}
 		}
 		names := map[string]bool{}
 		for _, w := range a.Windows {
