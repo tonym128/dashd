@@ -129,6 +129,13 @@ func limitLine(s limits.Status, now time.Time) string {
 	fmt.Fprintf(&b, "%s · %s: ", s.Account, s.Window)
 	if !s.Active {
 		b.WriteString("no block running")
+		// The provider still knows where its own window stands.
+		if s.Provider != nil {
+			fmt.Fprintf(&b, "; %s reports %.0f%%", s.Provider.Provider, s.Provider.Utilization)
+			if !s.Provider.ResetsAt.IsZero() {
+				fmt.Fprintf(&b, ", resets in %s", s.Provider.ResetsAt.Sub(now).Round(time.Minute))
+			}
+		}
 		return b.String()
 	}
 	if s.Percent != nil {
