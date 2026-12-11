@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-11
+
 ### Added
 
 - **Website** at https://tonym128.github.io/dashd/: what dashd does, the three ways to run it, a guide to every feature, and a CLI reference generated from the binary on each build. It lives in `site/` and is published by the `website` workflow. Its screenshots come from `site/demo`, which writes a database of made-up usage.
