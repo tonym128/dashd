@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.4] - 2026-12-11
+
 ### Added
 
 - `-default-developer` (or `DASHD_DEFAULT_DEVELOPER`) names the server's own user. Usage that names no developer, whether pushed with the shared ingest token and no `-developer` or scanned by the server itself, is theirs. Signing in with the server's own tokens is signing in as them. So a server you run for yourself has a Team view and a Developers leaderboard with you on it. Issued tokens and single sign-on users are unaffected.
