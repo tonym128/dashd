@@ -26,7 +26,7 @@ func TestProxyEnforcesBudgetFromStoredSpend(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	at := time.Now().Add(-time.Minute)
+	at := earlierToday()
 	c := model.Call{SessionUID: "s", Agent: "claude", Model: "opus", CallKey: "k", Time: at, Day: at.Format("2006-01-02"),
 		InputTokens: 1, CostUSD: 20, Priced: true}
 	if err := st.ReplaceSession(model.SessionWrite{Session: model.Session{UID: "s", Agent: "claude"}, Calls: []model.Call{c}}); err != nil {
