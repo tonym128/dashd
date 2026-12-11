@@ -608,6 +608,7 @@ func discover(src Source) ([]string, error) {
 
 	var out []string
 	seen := map[string]bool{}
+	var walked []string // real paths of the roots already walked
 
 	for _, root := range roots {
 		if root == "" {
@@ -615,6 +616,16 @@ func discover(src Source) ([]string, error) {
 		}
 		if _, err := os.Stat(root); err != nil {
 			continue // not installed; not an error
+		}
+		// Two roots can be one tree: ~/.config/claude can be a link to
+		// ~/.claude, and CLAUDE_CONFIG_DIR can name either. Walking both would
+		// read every log twice under two paths, so a root that resolves to, or
+		// into, one already walked is skipped and the first path stands.
+		if real, err := filepath.EvalSymlinks(root); err == nil {
+			if within(real, walked) {
+				continue
+			}
+			walked = append(walked, real)
 		}
 
 		walk := func(path string, d fs.DirEntry, err error) error {
@@ -654,6 +665,16 @@ func discover(src Source) ([]string, error) {
 		out = src.Select(out)
 	}
 	return out, nil
+}
+
+// within reports whether path is one of roots or lies inside one.
+func within(path string, roots []string) bool {
+	for _, r := range roots {
+		if path == r || strings.HasPrefix(path, r+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 // markVanished flags sessions whose source file has disappeared.
@@ -787,7 +808,8 @@ func DefaultSources(home string) ([]Source, string) {
 		},
 		{
 			Agent: model.AgentClaude, Root: root(model.AgentClaude),
-			Ext: ".jsonl", Recurse: true, SkipDirs: defaultSkipDirs,
+			AltRoots: ClaudeAltRoots(home, os.Getenv("CLAUDE_CONFIG_DIR")),
+			Ext:      ".jsonl", Recurse: true, SkipDirs: defaultSkipDirs,
 			parserFor: func() source.Parser { return source.NewClaudeParser() },
 		},
 		{
@@ -811,6 +833,28 @@ func DefaultSources(home string) ([]Source, string) {
 	}
 	sources = append(sources, tier1Sources(home)...)
 	return sources, root(model.AgentOpencode)
+}
+
+// ClaudeAltRoots are the places Claude Code keeps its logs besides
+// ~/.claude/projects: under each directory CLAUDE_CONFIG_DIR names (it takes a
+// comma-separated list), and under ~/.config/claude, where newer Claude Code
+// versions write by default. configDir is the value of CLAUDE_CONFIG_DIR.
+//
+// Roots that turn out to be the same tree are walked once; discover sees to
+// that.
+func ClaudeAltRoots(home, configDir string) []string {
+	var out []string
+	for _, d := range strings.Split(configDir, ",") {
+		d = strings.TrimSpace(d)
+		if d == "" {
+			continue
+		}
+		if d == "~" || strings.HasPrefix(d, "~/") {
+			d = filepath.Join(home, strings.TrimPrefix(d, "~"))
+		}
+		out = append(out, filepath.Join(d, "projects"))
+	}
+	return append(out, filepath.Join(home, ".config", "claude", "projects"))
 }
 
 // testLogger is referenced by the package tests; declared here so the tests do
