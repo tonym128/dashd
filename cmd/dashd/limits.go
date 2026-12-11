@@ -143,8 +143,14 @@ func limitLine(s limits.Status, now time.Time) string {
 	} else {
 		fmt.Fprintf(&b, "%d tokens, $%.2f", s.Tokens, s.Cost)
 	}
-	if !s.Reset.IsZero() {
-		fmt.Fprintf(&b, ", resets in %s", s.Reset.Sub(now).Round(time.Minute))
+	// The provider's reset is the one it enforces; dashd's own is a guess
+	// from the calls it has seen.
+	reset := s.Reset
+	if s.Provider != nil && !s.Provider.ResetsAt.IsZero() {
+		reset = s.Provider.ResetsAt
+	}
+	if !reset.IsZero() {
+		fmt.Fprintf(&b, ", resets in %s", reset.Sub(now).Round(time.Minute))
 	}
 	if s.LimitAt != nil {
 		fmt.Fprintf(&b, ", limit in %s at this pace", s.LimitAt.Sub(now).Round(time.Minute))

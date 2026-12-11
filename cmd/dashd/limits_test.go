@@ -223,6 +223,11 @@ func TestLimitLine(t *testing.T) {
 	if want := "a · weekly: no block running; antigravity reports 100%, resets in 2h0m0s"; idle != want {
 		t.Errorf("idle line = %q, want %q", idle, want)
 	}
+	busy := limitLine(limits.Status{Account: "a", Window: "weekly", Active: true, Reset: now.Add(161 * time.Hour),
+		Provider: &limits.Reading{Provider: "antigravity", Utilization: 100, ResetsAt: now.Add(60 * time.Hour)}}, now)
+	if !strings.Contains(busy, "resets in 60h0m0s") || strings.Contains(busy, "161h") {
+		t.Errorf("line %q should use the provider's reset", busy)
+	}
 	m, ok := providerReader(options{home: "/h"}).(limits.MultiReader)
 	if !ok || len(m) != 2 {
 		t.Fatalf("reader = %+v", m)
