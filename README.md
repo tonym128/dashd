@@ -2,6 +2,10 @@
 
 A long-running cost dashboard for coding agents, written in Go.
 
+**Website and documentation: [tonym128.github.io/dashd](https://tonym128.github.io/dashd/)**, with the [guide](https://tonym128.github.io/dashd/guide.html) and the [CLI reference](https://tonym128.github.io/dashd/cli.html).
+
+**Website and documentation: [tonym128.github.io/dashd](https://tonym128.github.io/dashd/)**: the [guide](https://tonym128.github.io/dashd/guide.html) and the [CLI reference](https://tonym128.github.io/dashd/cli.html).
+
 > `dashd` is a ground-up Go rewrite of the previous Python codebase, [agent-cost-dashboard](https://github.com/tonym128/agent-cost-dashboard).
 
 `dashd` reads the session logs that **pi**, **Claude Code**, **Codex CLI**, **Gemini CLI**, **Antigravity**, and **OpenCode** write, stores them in a SQLite database, and serves an interactive web dashboard from that database.
@@ -541,6 +545,10 @@ dashd query    -remote https://dashd.example.com -read-token-file ~/.config/dash
 ```
 
 ### Model Context Protocol (MCP)
+
+An [agent skill](skills/dashd/SKILL.md) in this repository teaches Claude Code and other agents when to use these tools and how. Copy `skills/dashd` into `~/.claude/skills/` (or a project's `.claude/skills/`).
+
+An [agent skill](skills/dashd/SKILL.md) in this repository teaches Claude Code and other agents when to use these tools and how. Copy `skills/dashd` into `~/.claude/skills/` (or a project's `.claude/skills/`).
 
 `dashd` exposes ten read-only MCP tools (`get_summary`, `list_sessions`, `get_insights`, `get_digest`, `get_limits`, `get_session_analytics`, `get_team`, `get_leaderboard`, `get_schema`, `query_sql`) over both **stdio** and **Streamable HTTP** (`POST /mcp`):
 

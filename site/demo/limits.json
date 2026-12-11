@@ -1,0 +1,14 @@
+{
+  "accounts": [
+    {"name": "Claude Max", "plan": "Max 5x", "agents": ["claude"], "provider": "claude",
+     "windows": [
+       {"name": "5-hour", "kind": "block", "hours": 5, "limit_usd": 120, "provider_window": "five_hour"},
+       {"name": "weekly", "kind": "rolling", "hours": 168, "limit_usd": 900, "provider_window": "seven_day"}]},
+    {"name": "Antigravity Gemini", "plan": "Google AI Pro", "agents": ["agy"], "models": ["gemini-*"], "provider": "antigravity",
+     "windows": [
+       {"name": "weekly", "kind": "block", "hours": 168, "provider_window": "gemini-weekly"},
+       {"name": "5-hour", "kind": "block", "hours": 5, "provider_window": "gemini-5h"}]},
+    {"name": "ChatGPT Pro", "plan": "Pro", "agents": ["codex"],
+     "windows": [{"name": "5-hour", "kind": "block", "hours": 5, "limit_usd": 60}]}
+  ]
+}
