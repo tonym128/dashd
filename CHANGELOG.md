@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Antigravity's own quota reading:** with `-provider-usage`, push agents also run `agy usage --json` where Antigravity's CLI is installed. They report each quota bucket (Gemini and Claude/GPT, weekly and 5-hour) as provider `antigravity`, so agy windows show, warn and alert on Antigravity's own figure. dashd never handles an agy credential.
+- A limits-file account can list `models` (`"gemini-*"` matches by prefix), so one agent's model groups can be separate accounts.
 - **Plan-limit alerts:** with `-webhook-url` and `-limits-file`, the server posts an alert when a window reaches 80%, 95% and 100% (`-limit-alerts` to change, `off` to disable). Alerts use the provider's own reading where there is one, fire once per threshold, and re-arm after the window resets.
 - `dashd-tray` shows a desktop notification when a limit turns amber or red (`-notify=false` to turn it off).
 

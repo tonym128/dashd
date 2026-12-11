@@ -101,7 +101,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `-limit-alerts` | `80,95,100` | With `-webhook-url` and `-limits-file`, the percentages at which a plan-limit window alerts; `off` disables |
 | `-tags-file` | none | JSON `{ "tag": ["/project/prefix", ...] }` for cost-centre reporting |
 | `-limits-file` | none | Subscription accounts and their usage windows; see [Plan limits](#plan-limits) |
-| `-provider-usage` | off | For `push` and `serve-and-scan`, read Claude's own limit utilization with Claude Code's local OAuth token |
+| `-provider-usage` | off | For `push` and `serve-and-scan`, read Claude's and Antigravity's own limit utilization (Claude Code's local OAuth token; `agy usage`) |
 | `-developer` | none | Who scanned, pushed or proxied usage belongs to (an issued ingest token's developer overrides it) |
 | `-oidc-issuer`, `-oidc-client-id`, `-oidc-client-secret-file`, `-public-url` | none | Sign-in with OpenID Connect; see [Single sign-on](#single-sign-on-openid-connect) |
 | `-budgets-file` | none | For `proxy`, budgets to alert on, throttle or block; see [Budget enforcement](#budget-enforcement) |
@@ -339,6 +339,7 @@ Windows are derived from the calls dashd already stores, combined across every m
 |---|---|
 | `agents` | Agents whose calls count (`claude`, `codex`, `gemini`, `agy`, `opencode`, `pi`) |
 | `machines` | Optional; only these machines' calls count. Omitted means every machine |
+| `models` | Optional; only calls to these models count. A trailing `*` matches by prefix (`"gemini-*"`). For a provider that meters model groups separately |
 | `exclude_cache_reads` | Leave cache-read tokens out of the token count |
 | `kind: block` | Starts at the hour of the first call after the previous block ended and lasts `hours`, like Claude's 5-hour limit |
 | `kind: fixed` | Repeats every `hours` from `anchor`, such as a weekly reset. The anchor is an instant, so a reset tied to local time moves by an hour across daylight-saving changes |
@@ -348,7 +349,7 @@ Windows are derived from the calls dashd already stores, combined across every m
 
 The token and dollar figures are estimates of what you have set. Tune them against the warnings your agent shows. A good way to calibrate is to note the provider's percentage for a window (Claude's `/usage`, or the reading below), then divide the list-price spend dashd shows for that window by it.
 
-Only Claude publishes its own reading. For Codex, Gemini CLI and Antigravity, dashd's estimate is all there is. A window with no limit set still shows its usage, without a percentage.
+Claude and Antigravity report their own readings (below). For Codex and Gemini CLI, dashd's estimate is all there is. A window with no limit set still shows its usage, without a percentage.
 
 ### Alerts
 
@@ -378,6 +379,21 @@ With `-provider-usage`, `dashd push` and `dashd serve-and-scan` read Claude's ow
 - The token is read for each request and sent only to `api.anthropic.com`. It is never refreshed, stored or pushed. Only the percentage and reset time go to the dashd server.
 - An expired token is skipped until Claude Code next refreshes it.
 - On macOS, Claude Code keeps the token in the Keychain, which dashd does not read, so this works on Linux and Windows only.
+
+**Antigravity.** Where Antigravity's CLI (`agy`) is installed, on `PATH` or in `~/.local/bin`, the same flag also runs `agy usage --json` every 5 minutes. agy fetches its quota with its own sign-in, so dashd never handles an Antigravity credential. Antigravity meters two model groups separately, each with a weekly and a 5-hour limit, so describe each group as its own account and match the windows to agy's bucket ids:
+
+```json
+{"name": "Antigravity Gemini", "plan": "Google AI Pro", "agents": ["agy"], "models": ["gemini-*"], "provider": "antigravity",
+ "windows": [
+   {"name": "weekly", "kind": "block", "hours": 168, "provider_window": "gemini-weekly"},
+   {"name": "5-hour", "kind": "block", "hours": 5, "provider_window": "gemini-5h"}]},
+{"name": "Antigravity Claude & GPT", "plan": "Google AI Pro", "agents": ["agy"], "models": ["claude-*", "gpt-*"], "provider": "antigravity",
+ "windows": [
+   {"name": "weekly", "kind": "block", "hours": 168, "provider_window": "3p-weekly"},
+   {"name": "5-hour", "kind": "block", "hours": 5, "provider_window": "3p-5h"}]}
+```
+
+While the weekly limit is spent, agy turns that group's 5-hour limit off, and dashd leaves it out until it applies again. A machine with only one of the two agents reads that one, and logs nothing about the other.
 
 ```bash
 dashd push -remote https://dashd.example.com -ingest-token-file ~/.config/dashd/ingest.token -provider-usage

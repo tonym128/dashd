@@ -248,7 +248,9 @@ the icon. They serve one static, embedded image.
   `~/.claude/.credentials.json` for each request and sends it only to
   `api.anthropic.com`. dashd never refreshes, stores, logs or pushes it. Only
   the utilization percentage and reset time leave the machine. It is off unless
-  asked for.
+  asked for. For Antigravity the same flag runs `agy usage --json`, which uses
+  agy's own sign-in. dashd passes it no input and keeps none of its stderr, and
+  parses only the quota numbers from its output.
 - **Webhook URLs** often carry a secret: a Slack or Discord path, or ntfy's
   `auth` parameter. Pass them as `DASHD_WEBHOOK_URL` in an env file rather than
   as `-webhook-url` in a command line or compose file, so they stay out of

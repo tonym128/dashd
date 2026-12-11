@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -23,10 +24,14 @@ type usageReader interface {
 	Read(ctx context.Context) ([]limits.Reading, error)
 }
 
-// providerReader is the reader -provider-usage turns on, looking for Claude
-// Code's credentials under -home.
+// providerReader is the reader -provider-usage turns on: Claude's usage
+// endpoint with Claude Code's credentials under -home, and `agy usage` when
+// Antigravity's CLI is installed.
 func providerReader(o options) usageReader {
-	return limits.ClaudeReader{CredentialsPath: limits.ClaudeCredentialsPath(o.home)}
+	return limits.MultiReader{
+		limits.ClaudeReader{CredentialsPath: limits.ClaudeCredentialsPath(o.home)},
+		limits.AntigravityReader{Home: o.home},
+	}
 }
 
 // runProviderUsage reads provider usage on an interval and hands each reading
@@ -34,10 +39,10 @@ func providerReader(o options) usageReader {
 func runProviderUsage(ctx context.Context, r usageReader, save func([]limits.Reading) error, log *slog.Logger) {
 	for {
 		rs, err := r.Read(ctx)
-		switch {
-		case err != nil:
+		if err != nil {
 			log.Warn("could not read provider usage", "error", err)
-		default:
+		}
+		if len(rs) > 0 {
 			if err := save(rs); err != nil {
 				log.Warn("could not save provider usage", "error", err)
 			}
@@ -60,13 +65,13 @@ func (r *remoteSink) sendProviderUsage(ctx context.Context) error {
 	}
 	r.usageAt = time.Now()
 	rs, err := r.usage.Read(ctx)
-	if err != nil || len(rs) == 0 {
+	if len(rs) == 0 {
 		return err
 	}
 	for i := range rs {
 		rs[i].Machine = ""
 	}
-	return r.postIngest(model.IngestRequest{Machine: r.machine, Version: version, ProviderUsage: rs})
+	return errors.Join(err, r.postIngest(model.IngestRequest{Machine: r.machine, Version: version, ProviderUsage: rs}))
 }
 
 // statusLimits measures plan-limit windows for `dashd status`: from the
@@ -124,6 +129,13 @@ func limitLine(s limits.Status, now time.Time) string {
 	fmt.Fprintf(&b, "%s · %s: ", s.Account, s.Window)
 	if !s.Active {
 		b.WriteString("no block running")
+		// The provider still knows where its own window stands.
+		if s.Provider != nil {
+			fmt.Fprintf(&b, "; %s reports %.0f%%", s.Provider.Provider, s.Provider.Utilization)
+			if !s.Provider.ResetsAt.IsZero() {
+				fmt.Fprintf(&b, ", resets in %s", s.Provider.ResetsAt.Sub(now).Round(time.Minute))
+			}
+		}
 		return b.String()
 	}
 	if s.Percent != nil {

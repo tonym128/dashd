@@ -84,3 +84,43 @@ func TestLimitStatusesCombineMachines(t *testing.T) {
 		t.Fatalf("stale readings returned: %+v", rs)
 	}
 }
+
+// TestLimitUsesModels splits one agent's calls into model groups, the way
+// Antigravity meters Gemini apart from Claude and GPT.
+func TestLimitUsesModels(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "m.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	var calls []model.Call
+	for i, m := range []string{"gemini-4-neon", "gemini-4-argon", "claude-opus-5.5", "gpt-6", "gemini_x"} {
+		c := limitCall("s", "m", "agy", now.Add(-time.Duration(i+1)*time.Minute))
+		c.Model = m
+		calls = append(calls, c)
+	}
+	if err := st.ReplaceSession(model.SessionWrite{Session: model.Session{UID: "s", Agent: "agy", Machine: "m"}, Calls: calls}); err != nil {
+		t.Fatal(err)
+	}
+	count := func(models ...string) int {
+		uses, err := st.LimitUses(context.Background(), limits.Account{Agents: []string{"agy"}, Models: models}, now.Add(-time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(uses)
+	}
+	if n := count(); n != 5 {
+		t.Errorf("no filter = %d, want 5", n)
+	}
+	if n := count("gemini-*"); n != 2 {
+		t.Errorf("gemini-* = %d, want 2", n)
+	}
+	// The prefix is literal: _ is not LIKE's any-character wildcard here.
+	if n := count("gemini_*"); n != 1 {
+		t.Errorf("gemini_* = %d, want 1", n)
+	}
+	if n := count("claude-*", "gpt-6"); n != 2 {
+		t.Errorf("claude-* and gpt-6 = %d, want 2", n)
+	}
+}

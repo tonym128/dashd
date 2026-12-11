@@ -219,7 +219,18 @@ func TestLimitLine(t *testing.T) {
 			t.Errorf("line %q missing %q", got, want)
 		}
 	}
-	if r, ok := providerReader(options{home: "/h"}).(limits.ClaudeReader); !ok || r.CredentialsPath != filepath.Join("/h", ".claude", ".credentials.json") {
-		t.Fatalf("reader = %+v", r)
+	idle := limitLine(limits.Status{Account: "a", Window: "weekly", Provider: &limits.Reading{Provider: "antigravity", Utilization: 100, ResetsAt: now.Add(2 * time.Hour)}}, now)
+	if want := "a · weekly: no block running; antigravity reports 100%, resets in 2h0m0s"; idle != want {
+		t.Errorf("idle line = %q, want %q", idle, want)
+	}
+	m, ok := providerReader(options{home: "/h"}).(limits.MultiReader)
+	if !ok || len(m) != 2 {
+		t.Fatalf("reader = %+v", m)
+	}
+	if r, ok := m[0].(limits.ClaudeReader); !ok || r.CredentialsPath != filepath.Join("/h", ".claude", ".credentials.json") {
+		t.Fatalf("claude reader = %+v", m[0])
+	}
+	if r, ok := m[1].(limits.AntigravityReader); !ok || r.Home != "/h" {
+		t.Fatalf("antigravity reader = %+v", m[1])
 	}
 }
