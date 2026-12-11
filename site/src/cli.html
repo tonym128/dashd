@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{HEAD}}
+<title>CLI reference: dashd</title>
+<meta name="description" content="Every dashd command and flag, generated from the dashd {{VERSION}} binary.">
+</head>
+<body>
+{{HEADER}}
+<main id="main" class="wrap doc">
+  <nav class="toc" aria-label="On this page">
+    <ol>
+      <li><a href="#usage">Usage</a></li>
+      <li><a href="#commands">Commands</a></li>
+      <li><a href="#flags">Flags</a></li>
+      <li><a href="#env">Environment variables</a></li>
+      <li><a href="#tray">dashd-tray</a></li>
+      <li><a href="#files">Files dashd reads</a></li>
+    </ol>
+  </nav>
+  <div class="doc-body">
+    <h1>CLI reference</h1>
+    <p class="lede">Every command and flag in dashd {{VERSION}}, generated from the binary's own help.</p>
+
+    <section id="usage" aria-labelledby="usage-h">
+      <h2 id="usage-h">Usage</h2>
+      <pre><code>dashd [flags] [command]</code></pre>
+      <p>The command may come before or after the flags. With no command, dashd serves the dashboard and scans in the background (<code>serve-and-scan</code>). Flags are shared across commands. Each one's description says which commands it applies to, and a flag no command uses is ignored.</p>
+      <p>Commands that read data, such as <code>stats</code>, <code>insights</code>, <code>digest</code>, <code>export</code>, <code>query</code>, <code>mcp</code>, <code>line</code> and <code>status</code>, work on the local database or, with <code>-remote</code> and a read token, on a server.</p>
+    </section>
+
+    <section id="commands" aria-labelledby="commands-h">
+      <h2 id="commands-h">Commands</h2>
+      {{CLI_COMMANDS}}
+      {{CLI_DETAIL}}
+    </section>
+
+    <section id="flags" aria-labelledby="flags-h">
+      <h2 id="flags-h">Flags</h2>
+      <p>All {{CLI_FLAG_COUNT}} flags, alphabetically. Durations are written like <code>30s</code>, <code>5m</code> or <code>24h</code>. A boolean flag is turned off with <code>-flag=false</code>.</p>
+      <label class="fine" for="flag-filter">Filter flags</label><br>
+      <input id="flag-filter" class="filter" type="search" placeholder="Filter by name or description, such as token or push" hidden>
+      <p id="flag-count" class="fine" aria-live="polite"></p>
+      <div class="table-scroll">
+        <table id="flags">
+          <thead><tr><th scope="col">Flag</th><th scope="col">What it does</th></tr></thead>
+          <tbody>
+{{CLI_FLAGS}}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="env" aria-labelledby="env-h">
+      <h2 id="env-h">Environment variables</h2>
+      <p>These stand in for their flags. A flag on the command line wins. Use them, or the <code>-…-file</code> flags, to keep tokens out of the process list.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Variable</th><th scope="col">Flag</th></tr></thead>
+          <tbody>
+            <tr><td><code>DASHD_AUTH_TOKEN</code></td><td><a href="#flag-auth-token"><code>-auth-token</code></a></td></tr>
+            <tr><td><code>DASHD_READ_TOKEN</code></td><td><a href="#flag-read-token"><code>-read-token</code></a></td></tr>
+            <tr><td><code>DASHD_INGEST_TOKEN</code></td><td><a href="#flag-ingest-token"><code>-ingest-token</code></a></td></tr>
+            <tr><td><code>DASHD_ADMIN_TOKEN</code></td><td><a href="#flag-admin-token"><code>-admin-token</code></a></td></tr>
+            <tr><td><code>DASHD_REMOTE</code></td><td><a href="#flag-remote"><code>-remote</code></a></td></tr>
+            <tr><td><code>DASHD_WEBHOOK_URL</code></td><td><a href="#flag-webhook-url"><code>-webhook-url</code></a></td></tr>
+            <tr><td><code>DASHD_OIDC_CLIENT_SECRET</code></td><td><a href="#flag-oidc-client-secret-file"><code>-oidc-client-secret-file</code></a></td></tr>
+            <tr><td><code>DASHD_TZ</code></td><td><a href="#flag-tz"><code>-tz</code></a></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tray" aria-labelledby="tray-h">
+      <h2 id="tray-h">dashd-tray</h2>
+      <p>The tray and menu bar app is a separate binary in the release's <code>dashd-tray_&lt;version&gt;_&lt;os&gt;_&lt;arch&gt;</code> archives. It reads a server's API with a read token. See <a href="guide.html#tray">the tray guide</a>.</p>
+      <pre><code>dashd-tray -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token -save
+dashd-tray -autostart on
+dashd-tray                                 # runs with the saved settings</code></pre>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Flag</th><th scope="col">What it does</th></tr></thead>
+          <tbody>
+{{TRAY_FLAGS}}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="files" aria-labelledby="files-h">
+      <h2 id="files-h">Files dashd reads</h2>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">File</th><th scope="col">Flag</th><th scope="col">What it holds</th></tr></thead>
+          <tbody>
+            <tr><td>Limits file</td><td><a href="#flag-limits-file"><code>-limits-file</code></a></td><td>Subscription accounts and their usage windows. See <a href="guide.html#limits">Plan limits</a>.</td></tr>
+            <tr><td>Budgets file</td><td><a href="#flag-budgets-file"><code>-budgets-file</code></a></td><td>Budgets the proxy enforces. See <a href="guide.html#proxy">the proxy</a>.</td></tr>
+            <tr><td>Tags file</td><td><a href="#flag-tags-file"><code>-tags-file</code></a></td><td>A tag (client, team, cost centre) and the project path prefixes it covers.</td></tr>
+            <tr><td>Machine tokens file</td><td><a href="#flag-machine-tokens-file"><code>-machine-tokens-file</code></a></td><td>Lines of <code>machine token</code>: each token may push only as its machine.</td></tr>
+            <tr><td><code>models.json</code></td><td><a href="#flag-models"><code>-models</code></a></td><td>OpenRouter's price list. <code>dashd update-models</code> refreshes it.</td></tr>
+            <tr><td>Token files</td><td><code>-…-token-file</code></td><td>One token per file, readable only by you.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+{{FOOTER}}
+</body>
+</html>

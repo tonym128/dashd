@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Website** at https://tonym128.github.io/dashd/: what dashd does, the three ways to run it, a guide to every feature, and a CLI reference generated from the binary on each build. It lives in `site/` and is published by the `website` workflow. Its screenshots come from `site/demo`, which writes a database of made-up usage.
+- **An agent skill** (`skills/dashd/SKILL.md`) that teaches Claude Code and other agents to answer cost and plan-limit questions with dashd's MCP tools or CLI.
+
 ### Fixed
 
 - The Planning view's Resets column gives the provider's reset time where there is a reading, and the provider's note wraps instead of pushing the table past its card.

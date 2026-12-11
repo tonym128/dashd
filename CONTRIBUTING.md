@@ -41,6 +41,8 @@ network fixture needs provisioning to run the suite.
 | `internal/gitlog/` | commits and git remotes |
 | `tray/` | `dashd-tray`, its own module because it needs a GUI library |
 | `packaging/` | installers, service files, AUR, the tray build script |
+| `site/` | the website: pages in `site/src`, `site/build.py`, and `site/demo` for screenshot data |
+| `skills/dashd/` | the agent skill |
 
 A schema change is a new `migrate_vN.go` in `internal/store/`, registered in
 `store.go`. dashd backs the database up before running it.

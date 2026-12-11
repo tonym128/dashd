@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{HEAD}}
+<title>dashd: a meter for your coding agents</title>
+<meta name="description" content="dashd reads the logs your coding agents already write, prices every call and shows where your money and plan limits went. Self-hosted, one binary.">
+<meta property="og:title" content="dashd: a meter for your coding agents">
+<meta property="og:description" content="Cost, tokens and plan limits for Claude Code, Codex, Gemini CLI, Antigravity and more. Self-hosted, one binary.">
+<meta property="og:image" content="https://tonym128.github.io/dashd/assets/og.png">
+</head>
+<body>
+{{HEADER}}
+<main id="main">
+
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <h1>A meter for your coding agents.</h1>
+      <p class="lede">dashd reads the logs Claude Code, Codex, Gemini CLI, Antigravity and a dozen other agents already write, prices every call, and shows where your money and your plan limits went.</p>
+      <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/tonym128/dashd/main/packaging/install.sh | bash -s -- --server</code><button class="copy" type="button">Copy</button></div>
+      <p class="fine" style="margin-top:0.7rem">Installs dashd as a service on this machine and serves the dashboard at <code>http://127.0.0.1:8753</code>. Linux and macOS; <a href="guide.html#install">Windows, Docker and packages</a> too.</p>
+      <div class="hero-actions">
+        <a class="more" href="guide.html">Read the guide</a>
+        <a class="more" href="cli.html">CLI reference</a>
+        <span class="fine">One Go binary. Your data stays on your machines.</span>
+      </div>
+    </div>
+
+    <figure class="meter">
+      <svg class="meter-dial" viewBox="0 0 64 64" role="img" aria-label="Gauge at 42 percent of the 5-hour window" style="--arc: 70.69; --arc-to: 41.0; --needle-to: -21.6deg">
+        <rect class="stem" x="44" y="6" width="10" height="52" rx="5"/>
+        <path class="track" d="M16.39 48.61 A15 15 0 1 1 37.61 48.61" fill="none" stroke-width="8" stroke-linecap="round"/>
+        <path class="fill" d="M16.39 48.61 A15 15 0 1 1 37.61 48.61" fill="none" stroke-width="8" stroke-linecap="round" stroke-dasharray="70.69" stroke-dashoffset="41.0"/>
+        <line class="needle" x1="27" y1="38" x2="27" y2="30.5" stroke-width="4" stroke-linecap="round" transform="rotate(-21.6 27 38)"/>
+        <circle class="hub" cx="27" cy="38" r="3.5"/>
+      </svg>
+      <div class="statusbar" aria-label="dashd status line">$4.12 today · $0.86 session · <span class="lvl">42% 5-hour</span> (resets 1h20m)</div>
+      <figcaption>What <code>dashd line</code> prints in a tmux bar, a shell prompt or Claude Code's status line.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="reads">
+  <div class="wrap">
+    <div class="band-head">
+      <h2 id="reads">It reads the agents you already use</h2>
+      <p>No API keys, no wrapper, no change to how you work. dashd reads the session logs each agent keeps on disk, picks up where it left off on every pass, and keeps every call after the agent's own logs are gone.</p>
+    </div>
+    <ul class="agents" aria-label="Tested agents">
+      <li>Claude Code</li><li>Codex CLI</li><li>Gemini CLI</li><li>Antigravity</li><li>OpenCode</li><li>pi</li>
+    </ul>
+    <ul class="agents" aria-label="Agents read from their documentation, not yet tested against a real install">
+      <li class="unverified">Cursor</li><li class="unverified">GitHub Copilot CLI</li><li class="unverified">Cline</li><li class="unverified">Roo Code</li><li class="unverified">Kilo Code</li><li class="unverified">Goose</li><li class="unverified">Factory Droid</li><li class="unverified">Kiro CLI</li><li class="unverified">Qwen Code</li><li class="unverified">Kimi Code</li><li class="unverified">Grok Build</li><li class="unverified">DeepSeek Harness</li><li class="unverified">OpenClaw</li><li class="unverified">Hermes Agent</li><li class="unverified">ZCode</li>
+    </ul>
+    <p class="fine">Dashed outlines are agents whose formats came from public documentation and haven't been checked against a real install yet. <code>dashd doctor -probe &lt;agent&gt;</code> shows what dashd finds without storing anything. Local models and direct API calls go through <a href="guide.html#proxy">the proxy</a>.</p>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="dashboard">
+  <div class="wrap">
+    <div class="band-head">
+      <h2 id="dashboard">The dashboard</h2>
+      <p>One page served by the same binary. Spend over time, what changed and why, every session, and the breakdowns that explain a bill: by model, provider, project, tool, subagent, machine and developer.</p>
+    </div>
+    <figure class="shot">
+      <a href="assets/shots/overview.webp"><img src="assets/shots/overview.webp" width="1440" height="1000" alt="The dashd Overview: cost cards for today, the last 7 and 30 days, the month and a forecast, above a daily spending chart split by model."></a>
+      <figcaption><strong>Overview.</strong> Each period is compared with the one before it, and the month is forecast from your pace.</figcaption>
+    </figure>
+    <div class="views">
+      <figure class="shot">
+        <a href="assets/shots/insights.webp"><img src="assets/shots/insights.webp" width="1440" height="1000" loading="lazy" alt="The Insights view: plain-English findings about cost, cache use and spikes."></a>
+        <figcaption><strong>Insights.</strong> What changed, in plain sentences: a model that got dearer, a cache that stopped hitting, a spike.</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="assets/shots/sessions.webp"><img src="assets/shots/sessions.webp" width="1440" height="1000" loading="lazy" alt="The Sessions view: a sortable list of sessions with agent, project, cost and tokens."></a>
+        <figcaption><strong>Sessions.</strong> Every session with its cost, each with a page showing context pressure and the subagents it started.</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="assets/shots/breakdown.webp"><img src="assets/shots/breakdown.webp" width="1440" height="1000" loading="lazy" alt="The Breakdowns view: cost by model, provider and project."></a>
+        <figcaption><strong>Breakdowns.</strong> Models, providers, projects, tools, subagents and machines, plus cache savings and cost per output token.</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="assets/shots/leaderboard.webp"><img src="assets/shots/leaderboard.webp" width="1440" height="1000" loading="lazy" alt="The Leaderboard: models ranked by cost with bars scaled to the leader."></a>
+        <figcaption><strong>Leaderboard.</strong> Rank models, agents, projects, repositories or developers by cost, tokens, calls or speed.</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="assets/shots/planning.webp"><img src="assets/shots/planning.webp" width="1440" height="1000" loading="lazy" alt="The Planning view: plan-limit windows with their share used, reset time and pace."></a>
+        <figcaption><strong>Planning.</strong> Budgets, plan-limit windows and what your usage would have cost on another model.</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="assets/shots/team.webp"><img src="assets/shots/team.webp" width="1440" height="1000" loading="lazy" alt="The Team view: developers and repositories by cost."></a>
+        <figcaption><strong>Team.</strong> Developers and repositories, with each person's figures private until they choose to share.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="modes">
+  <div class="wrap">
+    <div class="band-head">
+      <h2 id="modes">Three ways to run it</h2>
+      <p>The same binary does all three. Start on one laptop and move to a server later: push agents send the history they've already read.</p>
+    </div>
+    <div class="modes">
+      <div class="mode">
+        <h3>On your machine</h3>
+        <p class="who">For one person on one computer.</p>
+        <svg viewBox="0 0 240 110" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="70" y="14" width="100" height="64" rx="5"/><path d="M56 88h128"/><path d="M95 40h50M95 52h34"/>
+          <circle cx="152" cy="46" r="9" stroke="#2fbf71" stroke-width="4"/>
+        </svg>
+        <p>dashd scans your agents' logs every 30 seconds and serves the dashboard on <code>127.0.0.1:8753</code>. Nothing leaves the machine.</p>
+        <pre><code>dashd serve-and-scan</code></pre>
+      </div>
+      <div class="mode">
+        <h3>One server, many machines</h3>
+        <p class="who">For your laptop, desktop and build box together.</p>
+        <svg viewBox="0 0 240 110" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="8" y="10" width="44" height="28" rx="3"/><rect x="8" y="46" width="44" height="28" rx="3"/><rect x="8" y="82" width="44" height="22" rx="3"/>
+          <path d="M60 24 L150 52M60 60h90M60 93 L150 66" stroke-dasharray="4 5"/>
+          <rect x="156" y="26" width="72" height="62" rx="5"/><path d="M168 44h48M168 56h48M168 68h30"/>
+        </svg>
+        <p>A push agent on each machine sends new calls to one dashd server, which prices them and combines them. Linux, macOS and Windows, installed as a service.</p>
+        <pre><code>dashd serve                     <span class="c"># the server</span>
+dashd push -remote https://…    <span class="c"># each machine</span></code></pre>
+      </div>
+      <div class="mode">
+        <h3>A team</h3>
+        <p class="who">For several people sharing a server.</p>
+        <svg viewBox="0 0 240 110" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="30" cy="26" r="9"/><path d="M14 52c2-10 30-10 32 0"/><circle cx="30" cy="74" r="9"/><path d="M14 100c2-10 30-10 32 0"/>
+          <path d="M58 40 L150 52M58 86 L150 66" stroke-dasharray="4 5"/>
+          <rect x="156" y="26" width="72" height="62" rx="5"/><path d="M192 42l14 6v10c0 9-6 14-14 17-8-3-14-8-14-17V48z"/>
+        </svg>
+        <p>Per-developer tokens or single sign-on, usage attributed to each person, projects combined by git remote, and private-by-default sharing.</p>
+        <pre><code>dashd token create -role ingest -developer maya
+dashd serve -oidc-issuer https://…</code></pre>
+      </div>
+    </div>
+    <p style="margin-top:2.5rem"><a class="more" href="guide.html#modes">How to set up each mode</a></p>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="limits">
+  <div class="wrap limits">
+    <div>
+      <h2 id="limits">See plan limits coming</h2>
+      <p>On Claude Pro or Max, ChatGPT, or Google AI Pro, the limit you hit is a usage window, not a bill. dashd shows how much of each 5-hour and weekly window you've used, when it resets, and when your current pace would reach the limit.</p>
+      <p>Where the provider reports its own figure, dashd uses it: Anthropic's usage endpoint for Claude, and <code>agy usage</code> for Antigravity.</p>
+      <div class="alert-sample"><span class="from">Posted to ntfy, Slack or Discord</span>⚠️ dashd: Claude Max 5-hour window is at 80% by the provider's own reading, resets in 1h20m; at this pace it reaches the limit in 40m.</div>
+      <a class="more" href="guide.html#limits">Configure plan limits and alerts</a>
+    </div>
+    <figure class="shot">
+      <a href="assets/shots/limits.webp"><img src="assets/shots/limits.webp" width="1440" height="560" loading="lazy" alt="The plan limits table: Claude Max 5-hour at 64%, weekly at 41%, Antigravity Gemini weekly at 86% in amber."></a>
+      <figcaption>Amber from 80%, red at the limit. The tray app and the status line show the same windows.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="everywhere">
+  <div class="wrap">
+    <div class="band-head">
+      <h2 id="everywhere">Wherever you're looking</h2>
+      <p>The dashboard is one way in. The same figures reach your terminal, your menu bar and your agents.</p>
+    </div>
+    <div class="feature-list">
+      <div class="feature">
+        <h3>Status line</h3>
+        <p>Today's spend, the session's cost and the tightest limit, in Claude Code's status line, tmux, zsh, starship or PowerShell. Pick the segments you want.</p>
+        <pre><code>dashd line -install claude-code
+dashd line -fields today,tokens,tps,limit</code></pre>
+        <a class="more" href="guide.html#line">Status line guide</a>
+      </div>
+      <div class="feature">
+        <h3>Tray and menu bar app</h3>
+        <p><code>dashd-tray</code> puts the gauge in the macOS menu bar, the Windows notification area or a Linux tray. It lists every limit window and notifies you as each reaches 80% and 100%.</p>
+        <pre><code>dashd-tray -remote https://dashd.example.com \
+  -read-token-file ~/.config/dashd/read.token -save
+dashd-tray -autostart on</code></pre>
+        <a class="more" href="guide.html#tray">Tray app guide</a>
+      </div>
+      <div class="feature">
+        <h3>MCP server and agent skill</h3>
+        <p>Ask your agent what last week cost. Ten read-only MCP tools, over stdio or HTTP, plus a skill that teaches Claude Code and other agents when and how to use them.</p>
+        <pre><code>claude mcp add dashd -- dashd mcp</code></pre>
+        <a class="more" href="guide.html#mcp">MCP and skill guide</a>
+      </div>
+      <div class="feature">
+        <h3>API, SQL and metrics</h3>
+        <p>JSON endpoints for every view, read-only SQL over the whole call table, CSV and JSON exports, and Prometheus metrics for Grafana.</p>
+        <pre><code>dashd query -sql "SELECT model, ROUND(SUM(cost_usd),2)
+  FROM call GROUP BY model ORDER BY 2 DESC"</code></pre>
+        <a class="more" href="guide.html#api">API guide</a>
+      </div>
+      <div class="feature">
+        <h3>Proxy with budgets</h3>
+        <p>Point Ollama, llama-server or a direct OpenAI or Anthropic client at <code>dashd proxy</code> to record calls that leave no logs, and stop or slow requests once a budget is spent.</p>
+        <a class="more" href="guide.html#proxy">Proxy guide</a>
+      </div>
+      <div class="feature">
+        <h3>Alerts and digests</h3>
+        <p>Budget and plan-limit alerts, and a daily or weekly usage digest, posted to any Slack-, Discord- or ntfy-style webhook.</p>
+        <a class="more" href="guide.html#alerts">Alerts guide</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="security">
+  <div class="wrap">
+    <div class="band-head">
+      <h2 id="security">Private by default</h2>
+      <p>dashd reads counts, not conversations, and refuses setups that would expose your data by accident.</p>
+    </div>
+    <ul class="facts">
+      <li><strong>Counts, not conversations</strong>Tokens, cost, model, timing and tool names. The only text kept is each session's title, which push agents can leave out with <code>-redact-titles</code>.</li>
+      <li><strong>Local unless you say otherwise</strong>It listens on 127.0.0.1 with no account. A network address without a token is refused at startup.</li>
+      <li><strong>Separate tokens for separate jobs</strong>Push agents get write-only tokens that can be bound to one machine. Scripts and MCP get read-only ones.</li>
+      <li><strong>Sign-in that fits your team</strong>Tokens, or single sign-on with Google, Entra ID, Okta, Authentik, Keycloak or Tailscale.</li>
+      <li><strong>Each person decides</strong>A developer's name and figures are private until they choose to share them. Totals still count everyone.</li>
+      <li><strong>Signed releases</strong>Installers and self-update check the release's checksums, which are signed with cosign.</li>
+    </ul>
+    <p style="margin-top:2rem"><a class="more" href="guide.html#security">Security in detail</a></p>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="install">
+  <div class="wrap">
+    <div class="band-head">
+      <h2 id="install">Install</h2>
+      <p>Each release has binaries for Linux, macOS and Windows on amd64 and arm64, <code>.deb</code>, <code>.rpm</code> and Arch packages, a container image and the tray app.</p>
+    </div>
+    <div class="install-grid">
+      <div>
+        <h3>Linux and macOS</h3>
+        <pre><code><span class="c"># the dashboard on this machine</span>
+curl -fsSL https://raw.githubusercontent.com/tonym128/dashd/main/packaging/install.sh | bash -s -- --server
+<span class="c"># or a push agent for a central server</span>
+curl -fsSL https://raw.githubusercontent.com/tonym128/dashd/main/packaging/install.sh | bash</code></pre>
+        <p class="fine">Verifies the release's signed checksums and installs a user service. Every prompt has a flag for unattended installs: <code>--help</code> lists them.</p>
+      </div>
+      <div>
+        <h3>Windows</h3>
+        <pre><code>irm https://raw.githubusercontent.com/tonym128/dashd/main/packaging/install.ps1 | iex</code></pre>
+        <p class="fine">Installs to your user profile and runs as a hidden scheduled task that restarts itself.</p>
+      </div>
+      <div>
+        <h3>Docker</h3>
+        <pre><code>docker run -d -p 127.0.0.1:8753:8753 \
+  -e DASHD_AUTH_TOKEN="$(openssl rand -hex 32)" \
+  -v "$HOME/.claude:/home/dashd/.claude:ro" \
+  -v dashd-data:/var/lib/dashd \
+  ghcr.io/tonym128/dashd serve-and-scan -addr 0.0.0.0:8753 \
+  -models /usr/local/lib/dashd/models.json -db /var/lib/dashd/dashboard.db</code></pre>
+        <p class="fine">For a central server with push agents, use the repository's <a href="guide.html#docker">Compose file</a>.</p>
+      </div>
+      <div>
+        <h3>From source</h3>
+        <pre><code>go install github.com/tonym128/dashd/cmd/dashd@latest
+dashd doctor</code></pre>
+        <p class="fine">Needs Go 1.27.5 or later. <code>dashd doctor</code> checks what it can find.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+{{FOOTER}}
+</body>
+</html>
