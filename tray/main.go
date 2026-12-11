@@ -71,8 +71,9 @@ func executable() string {
 	return exe
 }
 
-// lineSlots is how many informational lines the menu can show.
-const lineSlots = 7
+// lineSlots is how many informational lines the menu can show: four
+// periods, the limit windows and the update time.
+const lineSlots = 20
 
 type tray struct {
 	opts    options
@@ -146,8 +147,12 @@ func (t *tray) poll() {
 }
 
 func (t *tray) show(s Status) {
-	if title, body, ok := t.alerts.check(s); ok && !t.opts.NoNotify {
-		go func() { _ = notifyFunc(title, body) }()
+	if alerts := t.alerts.check(s); len(alerts) > 0 && !t.opts.NoNotify {
+		go func() {
+			for _, a := range alerts {
+				_ = notifyFunc(a.title, a.body)
+			}
+		}()
 	}
 	setIcon(s)
 	systray.SetTitle(s.Title())
