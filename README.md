@@ -276,7 +276,14 @@ Give each machine the **ingest** token, not the dashboard token.
 
 The installers verify the download against the release's signed `checksums.txt`, store the token in a file only you can read, and install a service that restarts itself (systemd user unit, LaunchAgent, or a hidden scheduled task). `dashd status` shows the agent's last push and last error. Options include `--redact-paths`, `--auto-update 24h`, `--version` and `--uninstall`; see `install.sh --help`.
 
-Packages: release pages carry `.deb`, `.rpm` and Arch packages; there is a Homebrew formula (`brew install tonym128/tap/dashd`) and a Scoop manifest when the tap and bucket are set up, and a source [PKGBUILD](packaging/aur/PKGBUILD).
+Packages: release pages carry `.deb`, `.rpm` and Arch packages, and there is a source [PKGBUILD](packaging/aur/PKGBUILD). From v0.19.0, Homebrew and Scoop are updated by each release:
+
+```bash
+brew install --cask tonym128/tap/dashd                                # macOS and Linux
+scoop bucket add tonym128 https://github.com/tonym128/scoop-bucket; scoop install dashd   # Windows
+```
+
+These install the binary only, not a service. Run `dashd update-models` once for current prices, then `dashd serve-and-scan`, or `dashd push` against a server.
 
 ## Upgrading & keeping up to date
 

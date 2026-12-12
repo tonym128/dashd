@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Homebrew and Scoop.** Each release updates a Homebrew cask (`brew install --cask tonym128/tap/dashd`) and a Scoop manifest (`scoop bucket add tonym128 https://github.com/tonym128/scoop-bucket`). They're pushed with deploy keys that can write only to the tap and the bucket. The cask clears macOS's quarantine flag, since the binary isn't notarized. Homebrew moves from the deprecated formula (`brews`) to a cask.
+- **winget, ready to switch on.** Each release can submit `tonym128.dashd` to `microsoft/winget-pkgs` from a `tonym128/winget-pkgs` fork. It's skipped until a `WINGET_GITHUB_TOKEN` secret that can open that pull request is set.
+
 ## [0.18.0] - 2026-12-12
 
 ### Added

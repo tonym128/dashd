@@ -75,6 +75,11 @@ curl -fsSL …/install.sh | bash -s -- --remote https://dashd.example.com --toke
       - agent-logs:/agent/.claude:ro</code></pre>
 
       <h3 id="install-source">Packages and source</h3>
+      <p>With Homebrew (macOS and Linux) or Scoop (Windows), from v0.19.0:</p>
+      <pre><code>brew install --cask tonym128/tap/dashd
+scoop bucket add tonym128 https://github.com/tonym128/scoop-bucket
+scoop install dashd</code></pre>
+      <p>These install the binary only. Run <code>dashd update-models</code> once for current prices.</p>
       <p>Each <a href="https://github.com/tonym128/dashd/releases">release</a> also carries <code>.tar.gz</code> and <code>.zip</code> archives, <code>.deb</code>, <code>.rpm</code> and Arch packages, and the <code>dashd-tray</code> app. A source <a href="https://github.com/tonym128/dashd/blob/main/packaging/aur/PKGBUILD">PKGBUILD</a> is in the repository. To build from source you need Go 1.27.5 or later:</p>
       <pre><code>go install github.com/tonym128/dashd/cmd/dashd@latest
 dashd doctor            <span class="c"># what it can find on this machine</span>
