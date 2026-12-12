@@ -1,6 +1,6 @@
 # dashd — roadmap (`PLAN.md`)
 
-Status of the full project review (2026-11-18), updated 2026-12-11. Shipped
+Status of the full project review (2026-11-18), updated 2026-12-12. Shipped
 items are described in [CHANGELOG.md](CHANGELOG.md); this file tracks what is
 left.
 
@@ -30,6 +30,24 @@ Connect sign-in, the tray and menu bar app with desktop notifications, a
 configurable status line, the leaderboard, and the logo. See
 [CHANGELOG.md](CHANGELOG.md).
 
+## Done since (v0.17.3 to v0.18, and the open PRs below)
+
+- The website and guide on GitHub Pages, with a CLI reference and an agent
+  skill (`skills/dashd`).
+- `-default-developer`, so the server's own user appears on the
+  leaderboard.
+- Claude plan limits on macOS (Keychain) and logs in moved config
+  directories (v0.18.0).
+- In review, and these close their items in this file:
+  - #35: ES modules, and no `style-src 'unsafe-inline'`. Styles come from
+    `data-*` attributes applied through CSSOM.
+  - #36: the fallback price table is dated, the date is logged, and there's
+    one row per model.
+  - #38: the tray self-updates.
+  - #39: the push agent has an on-disk outbox.
+  - #40: Homebrew cask and Scoop bucket, with `goreleaser check` passing;
+    winget is wired up.
+
 ## Still open
 
 ### Backlog (only if asked for)
@@ -40,7 +58,6 @@ configurable status line, the leaderboard, and the logo. See
 - **Codex and Gemini CLI provider readings**, if their providers expose one.
 
 ### Tray app
-- **Self-update**, as `dashd self-update` does for the CLI.
 - **macOS notarization** (today: ad-hoc signed, so the first launch needs
   right-click → Open).
 - **Windows toast** has been compiled but not yet seen on a real desktop.
@@ -48,32 +65,22 @@ configurable status line, the leaderboard, and the logo. See
 ### UI / UX
 - **Machine-vs-machine comparison.** The comparison is period-over-period
   only; the Machines table covers side-by-side totals.
-- **Dynamic inline styles.** Bar widths and chart colours are still `style`
-  attributes, so `style-src 'unsafe-inline'` stays. Moving them to CSS custom
-  properties set from JS would allow dropping it.
-
-### Frontend structure
-- **ES modules.** The scripts remain classic: the node `vm` harness
-  (`jsdom_test.go`) reads top-level bindings, which modules would hide. Layout
-  and interaction are covered by `browser_test.go` (headless Chrome).
 
 ### Agent
-- **On-disk outbound queue.** Unsent batches are re-read from the logs on the
-  next pass (cursors only advance after the server accepts a batch), which is
-  durable as long as the logs exist. A queue would cover logs rotated while a
-  laptop is offline.
+- **Outbox for `dashd proxy`'s remote sink.** Only `dashd push` queues
+  today.
 - **Rate limits beyond Claude Code.** Only its logs were seen to record them.
 - **macOS Keychain** for the token (today: a 0600 file).
 
 ### Installation
-- **winget** manifest and a native Windows service (today: a hidden,
-  auto-restarting scheduled task).
-- Run `goreleaser check` after these `.goreleaser.yml` changes (signs, nfpms,
-  brews, scoops); it could not be run when they were written. The first
-  tagged release should be watched, and the `homebrew-tap` / `scoop-bucket`
-  repositories and their tokens created if those channels are wanted.
-
-### Data
-- **Fallback price table.** Record the date `manual_pricing.json` was
-  generated and log it with the fallback warning; trim it to an emergency
-  floor.
+- **winget: switch on.** Fork `microsoft/winget-pkgs` as
+  `tonym128/winget-pkgs` and add a `WINGET_GITHUB_TOKEN` secret that can open
+  a pull request there. The first submission is reviewed by Microsoft's
+  moderators.
+- **Watch the first release with Homebrew and Scoop.** Check that the cask and
+  manifest land in `tonym128/homebrew-tap` and `tonym128/scoop-bucket`, and
+  that `brew install --cask` and `scoop install` work.
+- **A native Windows service** (today: a hidden, auto-restarting scheduled
+  task).
+- **Homebrew and Scoop for the tray app.** It's built with cgo on macOS, so
+  it would need its own cask from the tray workflow.
