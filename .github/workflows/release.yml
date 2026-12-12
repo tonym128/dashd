@@ -162,6 +162,24 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The tap and bucket are pushed with deploy keys, each able to write to
+      # its one repository. A key is written to a file only when its secret
+      # exists; goreleaser skips a channel whose key file is unset.
+      - name: Package-manager deploy keys
+        env:
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          SCOOP_BUCKET_DEPLOY_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}
+        run: |
+          umask 077
+          if [ -n "$HOMEBREW_TAP_DEPLOY_KEY" ]; then
+            printf '%s\n' "$HOMEBREW_TAP_DEPLOY_KEY" > "$RUNNER_TEMP/homebrew_tap_key"
+            echo "HOMEBREW_TAP_KEY_FILE=$RUNNER_TEMP/homebrew_tap_key" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$SCOOP_BUCKET_DEPLOY_KEY" ]; then
+            printf '%s\n' "$SCOOP_BUCKET_DEPLOY_KEY" > "$RUNNER_TEMP/scoop_bucket_key"
+            echo "SCOOP_BUCKET_KEY_FILE=$RUNNER_TEMP/scoop_bucket_key" >> "$GITHUB_ENV"
+          fi
+
       - name: Release
         id: goreleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
@@ -182,9 +200,9 @@ jobs:
         # anything was published.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Optional: publish the Homebrew formula and Scoop manifest.
-          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
-          SCOOP_BUCKET_GITHUB_TOKEN: ${{ secrets.SCOOP_BUCKET_GITHUB_TOKEN }}
+          # Optional: a token that can open a pull request on
+          # microsoft/winget-pkgs from the tonym128/winget-pkgs fork.
+          WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
 
       - name: Summary
         if: always()
