@@ -76,6 +76,11 @@ curl -fsSL …/install.sh | bash -s -- --remote https://dashd.example.com --toke
       - agent-logs:/agent/.claude:ro</code></pre>
 
       <h3 id="install-source">Packages and source</h3>
+      <p>With Homebrew (macOS and Linux) or Scoop (Windows), from v0.19.0:</p>
+      <pre><code>brew install --cask tonym128/tap/dashd
+scoop bucket add tonym128 https://github.com/tonym128/scoop-bucket
+scoop install dashd</code></pre>
+      <p>These install the binary only. Run <code>dashd update-models</code> once for current prices.</p>
       <p>Each <a href="https://github.com/tonym128/dashd/releases">release</a> also carries <code>.tar.gz</code> and <code>.zip</code> archives, <code>.deb</code>, <code>.rpm</code> and Arch packages, and the <code>dashd-tray</code> app. A source <a href="https://github.com/tonym128/dashd/blob/main/packaging/aur/PKGBUILD">PKGBUILD</a> is in the repository. To build from source you need Go 1.27.5 or later:</p>
       <pre><code>go install github.com/tonym128/dashd/cmd/dashd@latest
 dashd doctor            <span class="c"># what it can find on this machine</span>
@@ -93,7 +98,7 @@ dashd serve                   <span class="c"># serve from the same database</sp
       <p>The database is <code>~/.local/share/dashd/dashboard.db</code> on Linux (<code>-db</code> to change it). Nothing is sent anywhere, and the dashboard needs no sign-in on loopback. Agents' logs are found under your home folder (<code>-home</code>).</p>
 
       <h3 id="server">Server and push agents</h3>
-      <p>Run one server and a push agent on each machine. The agent reads new log lines, sends the calls, and remembers where it stopped, so a laptop that was offline catches up. The server prices every call itself and buckets days in its own time zone (<code>-tz</code>), so totals don't depend on which machine sent them.</p>
+      <p>Run one server and a push agent on each machine. The agent reads new log lines, sends the calls, and remembers where it stopped. When the server can't be reached it keeps the batches on disk and sends them when it's back, so a laptop that was offline catches up, even if its agents' logs were rotated away meanwhile. The server prices every call itself and buckets days in its own time zone (<code>-tz</code>), so totals don't depend on which machine sent them.</p>
       <p><strong>1. The server.</strong> With the repository's Compose file, which needs two tokens:</p>
       <pre><code>export DASHD_AUTH_TOKEN="$(openssl rand -hex 32)"     <span class="c"># people and the browser</span>
 export DASHD_INGEST_TOKEN="$(openssl rand -hex 32)"   <span class="c"># push agents, write-only</span>
@@ -247,18 +252,19 @@ $4.12 today · 1.8M tok · 62 tok/s · claude-sonnet-4-5 71% · 42% 5-hour</code
       </ul>
       <pre><code>dashd-tray -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token -save
 dashd-tray -autostart on       <span class="c"># LaunchAgent, XDG autostart or the Windows Run key</span></code></pre>
-      <p>Download <code>dashd-tray_&lt;version&gt;_&lt;os&gt;_&lt;arch&gt;</code> from the release. On macOS, move <strong>dashd tray.app</strong> to Applications; it isn't notarized, so the first time, right-click it and choose Open. On Linux it needs a tray that supports StatusNotifierItem: KDE, GNOME with the AppIndicator extension, XFCE, Cinnamon and most others. The tray app doesn't update itself: replace it with each release; its settings are kept.</p>
+      <p>Download <code>dashd-tray_&lt;version&gt;_&lt;os&gt;_&lt;arch&gt;</code> from the release. On macOS, move <strong>dashd tray.app</strong> to Applications; it isn't notarized, so the first time, right-click it and choose Open. On Linux it needs a tray that supports StatusNotifierItem: KDE, GNOME with the AppIndicator extension, XFCE, Cinnamon and most others. It checks for a new release daily and offers <strong>Update to</strong> the new version in its menu, which installs it and restarts. <code>-auto-update</code> installs releases without asking, and <code>dashd-tray -update</code> updates from the command line. Downloads are checked against the release's checksums first.</p>
     </section>
 
     <section id="mcp" aria-labelledby="mcp-h">
       <h2 id="mcp-h">MCP server and skill</h2>
-      <p>dashd is a read-only <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server, so your agent can answer "what did this week cost?" or "which project uses the most Opus?" from your own data. It has ten tools:</p>
+      <p>dashd is a read-only <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server, so your agent can answer "what did this week cost?" or "which project uses the most Opus?" from your own data. It has eleven tools:</p>
       <div class="table-scroll"><table>
         <thead><tr><th scope="col">Tool</th><th scope="col">Answers</th></tr></thead>
         <tbody>
           <tr><td><code>get_summary</code></td><td>Totals, burn rate, daily series, models, providers, projects, machines, tools and tags.</td></tr>
           <tr><td><code>list_sessions</code></td><td>Sessions, sorted and paged.</td></tr>
           <tr><td><code>get_insights</code></td><td>The Insights view's findings.</td></tr>
+          <tr><td><code>get_recommendations</code></td><td>Cost-saving recommendations with the savings each could bring.</td></tr>
           <tr><td><code>get_digest</code></td><td>A Markdown usage digest.</td></tr>
           <tr><td><code>get_limits</code></td><td>Plan-limit windows, with the provider's readings.</td></tr>
           <tr><td><code>get_session_analytics</code></td><td>Subagents, tool follow-up costs, efficiency and a session's context pressure.</td></tr>
@@ -293,6 +299,7 @@ curl -fsSL https://raw.githubusercontent.com/tonym128/dashd/main/skills/dashd/SK
         <tbody>
           <tr><td><code>GET /api/summary</code></td><td>The full rollup behind the dashboard.</td></tr>
           <tr><td><code>GET /api/insights</code></td><td>Ordered findings.</td></tr>
+          <tr><td><code>GET /api/optimize</code></td><td>Cost-saving recommendations, the last 30 days unless dates or <code>range</code> are given.</td></tr>
           <tr><td><code>GET /api/limits</code></td><td>Plan-limit windows.</td></tr>
           <tr><td><code>GET /api/line</code></td><td>The status line's figures; <code>fields</code>, <code>sep</code>, <code>format</code> and <code>output=text</code> render it.</td></tr>
           <tr><td><code>GET /api/leaderboard</code></td><td>A ranking (<code>by</code>, <code>metric</code>, <code>limit</code>).</td></tr>

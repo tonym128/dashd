@@ -22,6 +22,7 @@ Never print, echo or paste a token. Pass token files by path.
 | Spend over a period, burn rate, top models, projects or machines | `get_summary` (with `range`, or `from`/`to`) | `dashd stats`, `dashd insights -since YYYY-MM-DD` |
 | How close am I to my plan limit? When does it reset? | `get_limits` | `dashd status`, `dashd line -template full` |
 | What changed, what's unusual, what to fix | `get_insights` | `dashd insights` |
+| How could I spend less? Which model or habit costs more than it needs to? | `get_recommendations` (last 30 days unless `range` or dates are given) | `dashd optimize` |
 | A week's or month's summary to paste somewhere | `get_digest` | `dashd digest -since YYYY-MM-DD` |
 | Rank models, agents, projects, repos, machines or developers | `get_leaderboard` (`by`, `metric`: cost, tokens, output, calls, tps) | `dashd query` (see below) |
 | Main agent vs subagents, tool follow-up costs, cache efficiency, one session's context pressure | `get_session_analytics` | `dashd insights -analytics [-session <id>]` |

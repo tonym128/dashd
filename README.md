@@ -66,6 +66,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `digest` | Print a Markdown usage digest, or POST it to `-webhook-url` (supports `-remote`) |
 | `otel` | Send calls and tool calls not yet exported to an [OpenTelemetry](#opentelemetry-export) collector as traces and metrics (filter flags; `-out` prints instead of sending) |
 | `insights` | Print usage insights (`-json`, filter flags; supports `-remote`); `-analytics` prints [session analytics](#session-analytics) instead |
+| `optimize` | Print [cost-saving recommendations](#cost-saving-recommendations) with the savings each could bring, for the last 30 days unless filter flags say otherwise (`-json`; supports `-remote`) |
 | `query` | Run a read-only SQL query (`-sql`) or inspect `-schema` (local DB or `-remote`) |
 | `mcp` | Run a read-only Model Context Protocol (MCP) server over stdio (local DB or `-remote`) |
 | `proxy` | Transparent HTTP proxy for `ollama`, `llama-server`, OpenAI and Anthropic APIs (local DB or `-remote`) |
@@ -97,7 +98,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `-interval` | `30s` | How often to scan or push |
 | `-home` | `$HOME` | Where to look for agent logs |
 | `-machine` | hostname | Machine name attached to scanned sessions and calls |
-| `-remote` | none | Server URL for `push`, `stats`, `insights`, `digest`, `export`, `query` and `mcp` (also `DASHD_REMOTE`) |
+| `-remote` | none | Server URL for `push`, `stats`, `insights`, `optimize`, `digest`, `export`, `query` and `mcp` (also `DASHD_REMOTE`) |
 | `-redact-paths` | `none` | For `push`: `home`, `basename` or `hash` project paths before sending |
 | `-models` | next to the binary, `~/.local/share/dashd`, `/usr/share/dashd` | OpenRouter price dump |
 | `-models-refresh` | `0` | Auto-update `models.json` on this interval (e.g. `24h`) and reprice |
@@ -277,9 +278,18 @@ Give each machine the **ingest** token, not the dashboard token.
   irm https://raw.githubusercontent.com/tonym128/dashd/main/packaging/install.ps1 | iex
   ```
 
-The installers verify the download against the release's signed `checksums.txt`, store the token in a file only you can read, and install a service that restarts itself (systemd user unit, LaunchAgent, or a hidden scheduled task). `dashd status` shows the agent's last push and last error. Options include `--redact-paths`, `--auto-update 24h`, `--version` and `--uninstall`; see `install.sh --help`.
+The installers verify the download against the release's signed `checksums.txt`, store the token in a file only you can read, and install a service that restarts itself (systemd user unit, LaunchAgent, or a hidden scheduled task). `dashd status` shows the agent's last push and last error.
 
-Packages: release pages carry `.deb`, `.rpm` and Arch packages; there is a Homebrew formula (`brew install tonym128/tap/dashd`) and a Scoop manifest when the tap and bucket are set up, and a source [PKGBUILD](packaging/aur/PKGBUILD).
+When the server can't be reached (no network, a restart, a 5xx or 429, a token being fixed), the push agent keeps each batch in `push-outbox/` beside its state database and moves on, so usage survives even if the agent's own logs are rotated away while a laptop is offline. Queued batches are sent oldest first as soon as the server answers, before anything new. A batch the server refuses outright is set aside as `.rejected` rather than retried forever. The outbox holds at most 2,000 batches or 256 MiB; beyond that the agent waits and re-reads the logs instead. `dashd status` shows how many batches are queued. Options include `--redact-paths`, `--auto-update 24h`, `--version` and `--uninstall`; see `install.sh --help`.
+
+Packages: release pages carry `.deb`, `.rpm` and Arch packages, and there is a source [PKGBUILD](packaging/aur/PKGBUILD). From v0.19.0, Homebrew and Scoop are updated by each release:
+
+```bash
+brew install --cask tonym128/tap/dashd                                # macOS and Linux
+scoop bucket add tonym128 https://github.com/tonym128/scoop-bucket; scoop install dashd   # Windows
+```
+
+These install the binary only, not a service. Run `dashd update-models` once for current prices, then `dashd serve-and-scan`, or `dashd push` against a server.
 
 ## Upgrading & keeping up to date
 
@@ -308,7 +318,7 @@ systemctl --user restart dashd-push.service   # Linux (systemd)
 # or pass --auto-update 24h to install.sh so push agents update themselves
 ```
 
-`dashd-tray` has no self-update: download the new `dashd-tray_<version>_<os>_<arch>` archive from the release, replace the binary or the macOS app, and start it again. Its saved settings are kept.
+`dashd-tray` checks for a new release daily and offers **Update to vX.Y.Z** in its menu; choosing it installs the release and restarts the app. With `-auto-update` (saved by `-save`) it installs new releases without asking. `dashd-tray -update` updates from the command line. The download is checked against the release's `dashd-tray_checksums.txt` first, and on macOS the whole app bundle is replaced. Its saved settings are kept.
 
 ### Keeping pricing current & verifying health
 
@@ -481,6 +491,7 @@ when = true
   ```bash
   dashd-tray -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token -save
   dashd-tray -autostart on      # LaunchAgent, XDG autostart entry or the Windows Run key
+  dashd-tray -update            # install the latest release now
   ```
 
   Without `-save`, the flags apply to that run only. `DASHD_READ_TOKEN` works instead of a token file. The default server is `http://127.0.0.1:8753` and the default refresh is every minute (`-interval`).
@@ -508,6 +519,25 @@ Ranking by speed counts only entries with at least 30 seconds of timed calls, so
 Developers follow the Team view's rule. Those who keep their usage private are folded into one unranked *Private* row, and ranks are counted among the entries the viewer can see, so a gap in the numbering can't give a private developer's place away. Every other dimension still includes private usage.
 
 The same board is at `GET /api/leaderboard?by=model&metric=cost&limit=10&range=7d` and through the `get_leaderboard` MCP tool.
+
+## Cost-saving recommendations
+
+`dashd optimize` reads the stored calls and suggests changes that would have cost less, each with the spend it applies to and the savings it could bring. It covers the last 30 days unless you pass `-since`/`-until` or other filter flags. Findings come in three groups:
+
+- **Fix now:** a setting to change. Subagents running on a model whose cheaper sibling (from the same provider, at most 70% of the price) would likely do, and models spending a large share of their output on reasoning tokens.
+- **Habits:** how you work. Prompt caches rebuilt after a break longer than the cache lasts (5 minutes, or an hour for 1-hour writes), and calls carrying more than 100K tokens of context.
+- **Worth knowing:** no change suggested yet. A main agent on a dear model where a cheaper sibling exists, and sessions that cost at least twice their project's average.
+
+Each finding says whether its saving is **measured** (the extra you paid, priced from the stored calls) or **estimated** (the same calls re-priced on another model, which assumes it would have done the same work). Findings can overlap, so the total is an upper bound. Findings under $1 are left out, and the prices are the ones in force when each call was made.
+
+```bash
+dashd optimize                                   # last 30 days
+dashd optimize -since 2026-11-01 -project dashd  # filtered
+dashd optimize -json
+dashd optimize -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token
+```
+
+The same report is at `GET /api/optimize` and through the `get_recommendations` MCP tool.
 
 ## OpenTelemetry export
 
@@ -548,6 +578,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 |---|---|
 | `GET /api/summary` | Full rollup payload (totals, burn windows, daily series, models, providers, projects, machines, tools, tags, facets, insights) |
 | `GET /api/insights` | Ordered cost, efficiency, cache, budget and spike insights |
+| `GET /api/optimize` | [Cost-saving recommendations](#cost-saving-recommendations), each with its spend, savings and whether the saving is measured or estimated; the last 30 days unless dates or `range` are given (`range=all` for everything) |
 | `GET /api/digest?days=7` | Usage digest (`format=markdown` for raw Markdown, JSON by default) |
 | `GET /api/stats` | Database totals, machines and per-source scan status |
 | `GET /api/limits` | Plan-limit windows: usage, share of the limit, reset, burn rate, projected limit time, provider reading |
@@ -567,7 +598,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 
 ### Remote CLI & `query`
 
-`stats`, `insights`, `digest`, `export` and `query` work against a remote server with `-remote` + `-read-token-file` (or `-auth-token-file`) without needing a local database:
+`stats`, `insights`, `optimize`, `digest`, `export` and `query` work against a remote server with `-remote` + `-read-token-file` (or `-auth-token-file`) without needing a local database:
 
 ```bash
 dashd stats    -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token
@@ -581,7 +612,7 @@ dashd query    -remote https://dashd.example.com -read-token-file ~/.config/dash
 
 An [agent skill](skills/dashd/SKILL.md) in this repository teaches Claude Code and other agents when to use these tools and how. Copy `skills/dashd` into `~/.claude/skills/` (or a project's `.claude/skills/`).
 
-`dashd` exposes ten read-only MCP tools (`get_summary`, `list_sessions`, `get_insights`, `get_digest`, `get_limits`, `get_session_analytics`, `get_team`, `get_leaderboard`, `get_schema`, `query_sql`) over both **stdio** and **Streamable HTTP** (`POST /mcp`):
+`dashd` exposes eleven read-only MCP tools (`get_summary`, `list_sessions`, `get_insights`, `get_recommendations`, `get_digest`, `get_limits`, `get_session_analytics`, `get_team`, `get_leaderboard`, `get_schema`, `query_sql`) over both **stdio** and **Streamable HTTP** (`POST /mcp`):
 
 ```json
 {
@@ -630,6 +661,7 @@ dashd proxy \
 - **Streaming & protocols:** transparently passes through SSE (`text/event-stream`), NDJSON (`application/x-ndjson`), and JSON for OpenAI (`/v1/chat/completions`, `/v1/completions`, `/v1/responses`), Ollama (`/api/chat`, `/api/generate`), `llama-server` (`timings`), and Anthropic (`/v1/messages`).
 - **No double-counting:** requests carrying `X-Dashd-Skip: 1` or a scanned coding-harness `User-Agent` (`-skip-agents`, default: `opencode,claude-code,claude-cli,codex,gemini-cli,antigravity,pi-agent`) are forwarded without recording.
 - **Per-request attribution:** optional headers `X-Dashd-Project`, `X-Dashd-Session`, and `X-Dashd-Agent` tag calls and are stripped before forwarding upstream.
+- **Server outages:** with `-remote`, calls the server can't take are kept on disk in `proxy-outbox/`, in the directory of `-db`, and sent oldest first when it's back, so they survive a proxy restart. This is the push agent's outbox in a separate directory. In a container, put that directory on a volume (for example `-db /var/lib/dashd/dashboard.db` with `/var/lib/dashd` mounted) so the queue also survives the container being recreated.
 
 ### Budget enforcement
 
