@@ -261,10 +261,8 @@ func runDashboardJS(t *testing.T, cfg jsConfig, body string, out any) {
 			t.Fatal(err)
 		}
 	}
-	script := readAsset(t, assets, "assets/dashboard.js")
-	for _, extra := range cfg.Extra {
-		script += "\n;\n" + readAsset(t, assets, "assets/"+extra)
-	}
+	names := append([]string{"util.js", "dashboard.js"}, cfg.Extra...)
+	script := harnessScript(t, names...)
 	write("dashboard.js", script)
 	write("body.js", body)
 	write("js_harness.js", jsHarness)
@@ -283,6 +281,35 @@ func runDashboardJS(t *testing.T, cfg jsConfig, body string, out any) {
 	if err := json.Unmarshal(cmdOut, out); err != nil {
 		t.Fatalf("harness produced %q, which is not JSON: %v", cmdOut, err)
 	}
+}
+
+// moduleImportRe matches an import of a sibling module, one per line, which is
+// the only form the assets use.
+var moduleImportRe = regexp.MustCompile(`(?m)^import \{[^}]*\} from '\./[a-z]+\.js';\n`)
+
+// moduleExportRe matches the export keyword on a declaration, and a bare
+// export list.
+var moduleExportRe = regexp.MustCompile(`(?m)^export (\{[^}]*\};\n)?`)
+
+// harnessScript joins the named assets, in order, into one classic script for
+// node's vm: the page's modules with their imports dropped and export keywords
+// removed. Concatenated in dependency order, every import is then a binding
+// already declared earlier in the same global scope, which is also what lets a
+// test body read and change the modules' top-level state. "use strict"
+// matches a module's semantics, so code that only works sloppily fails here.
+func harnessScript(t *testing.T, names ...string) string {
+	t.Helper()
+	parts := []string{"'use strict';"}
+	for _, name := range names {
+		src := readAsset(t, assets, "assets/"+name)
+		src = moduleImportRe.ReplaceAllString(src, "")
+		src = moduleExportRe.ReplaceAllString(src, "")
+		if strings.Contains(src, "\nimport ") || strings.Contains(src, "\nexport ") {
+			t.Fatalf("%s has an import or export the harness cannot rewrite; use one-line named imports and export on declarations", name)
+		}
+		parts = append(parts, src)
+	}
+	return strings.Join(parts, "\n;\n")
 }
 
 // templateIDRe matches every id the shipped template declares.

@@ -17,13 +17,13 @@ import (
 // handler. A CSP with no 'unsafe-inline' in script-src refuses to run that
 // handler however it got there, which is the point of two independent controls.
 //
+// `style-src 'self'` with no 'unsafe-inline': no markup carries a style=""
+// attribute. Renderers write computed widths and colours as data- attributes,
+// and util.js applies them through the CSSOM, which the policy allows. That
+// keeps injected CSS (attribute selectors that leak values, overlays) out too.
+//
 // What had to be relaxed, and why:
 //
-//   - `style-src 'unsafe-inline'`. The templates and the renderers both write
-//     `style="..."` attributes — bar widths, colours, the activity chart's
-//     columns. Moving all of them into the stylesheet is a large refactor for no
-//     security gain: a style attribute cannot execute script in any browser that
-//     matters, CSS expression() having been dead for well over a decade.
 //   - `script-src` keeps `'self'` plus a per-response nonce. The page needs two
 //     inline scripts: `window.dashboardData` and `window.filterState` are built
 //     server-side and written into the document, and there is no earlier fetch
@@ -39,7 +39,7 @@ import (
 // naming are the four the page actually uses.
 const cspFormat = "default-src 'none'; " +
 	"script-src 'self' 'nonce-%s'; " +
-	"style-src 'self' 'unsafe-inline'; " +
+	"style-src 'self'; " +
 	"img-src 'self' data:; " +
 	"connect-src 'self'; " +
 	"base-uri 'none'; " +

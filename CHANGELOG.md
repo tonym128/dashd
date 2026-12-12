@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The dashboard's Content-Security-Policy no longer allows inline styles (`style-src 'self'`, no `'unsafe-inline'`). Chart widths and colours are written as data attributes and applied through the CSSOM, and the sign-in page's stylesheet is allowed by its hash. Injected CSS can no longer style the page.
+- The dashboard's scripts are ES modules (`<script type="module">`), importing what they share from a new `util.js` rather than reading each other's globals.
+
 ## [0.18.0] - 2026-12-12
 
 ### Added
