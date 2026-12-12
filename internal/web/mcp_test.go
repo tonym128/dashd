@@ -68,7 +68,7 @@ func TestMCPHTTP(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("tools/list: got %d", rec.Code)
 	}
-	for _, name := range []string{"get_summary", "list_sessions", "get_insights", "get_digest", "get_limits", "get_session_analytics", "get_team", "get_leaderboard", "get_schema", "query_sql"} {
+	for _, name := range []string{"get_summary", "list_sessions", "get_insights", "get_recommendations", "get_digest", "get_limits", "get_session_analytics", "get_team", "get_leaderboard", "get_schema", "query_sql"} {
 		if !strings.Contains(rec.Body.String(), `"`+name+`"`) {
 			t.Errorf("tools/list missing %q", name)
 		}

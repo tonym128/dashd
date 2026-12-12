@@ -256,13 +256,14 @@ dashd-tray -autostart on       <span class="c"># LaunchAgent, XDG autostart or t
 
     <section id="mcp" aria-labelledby="mcp-h">
       <h2 id="mcp-h">MCP server and skill</h2>
-      <p>dashd is a read-only <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server, so your agent can answer "what did this week cost?" or "which project uses the most Opus?" from your own data. It has ten tools:</p>
+      <p>dashd is a read-only <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server, so your agent can answer "what did this week cost?" or "which project uses the most Opus?" from your own data. It has eleven tools:</p>
       <div class="table-scroll"><table>
         <thead><tr><th scope="col">Tool</th><th scope="col">Answers</th></tr></thead>
         <tbody>
           <tr><td><code>get_summary</code></td><td>Totals, burn rate, daily series, models, providers, projects, machines, tools and tags.</td></tr>
           <tr><td><code>list_sessions</code></td><td>Sessions, sorted and paged.</td></tr>
           <tr><td><code>get_insights</code></td><td>The Insights view's findings.</td></tr>
+          <tr><td><code>get_recommendations</code></td><td>Cost-saving recommendations with the savings each could bring.</td></tr>
           <tr><td><code>get_digest</code></td><td>A Markdown usage digest.</td></tr>
           <tr><td><code>get_limits</code></td><td>Plan-limit windows, with the provider's readings.</td></tr>
           <tr><td><code>get_session_analytics</code></td><td>Subagents, tool follow-up costs, efficiency and a session's context pressure.</td></tr>
@@ -297,6 +298,7 @@ curl -fsSL https://raw.githubusercontent.com/tonym128/dashd/main/skills/dashd/SK
         <tbody>
           <tr><td><code>GET /api/summary</code></td><td>The full rollup behind the dashboard.</td></tr>
           <tr><td><code>GET /api/insights</code></td><td>Ordered findings.</td></tr>
+          <tr><td><code>GET /api/optimize</code></td><td>Cost-saving recommendations, the last 30 days unless dates or <code>range</code> are given.</td></tr>
           <tr><td><code>GET /api/limits</code></td><td>Plan-limit windows.</td></tr>
           <tr><td><code>GET /api/line</code></td><td>The status line's figures; <code>fields</code>, <code>sep</code>, <code>format</code> and <code>output=text</code> render it.</td></tr>
           <tr><td><code>GET /api/leaderboard</code></td><td>A ranking (<code>by</code>, <code>metric</code>, <code>limit</code>).</td></tr>

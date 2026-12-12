@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Cost-saving recommendations.** `dashd optimize` reads the stored calls and suggests changes that would have cost less, each with the spend it covers and the savings it could bring, marked measured or estimated: subagents on a model whose cheaper sibling would likely do, heavy reasoning, prompt caches rebuilt after a break, long context, and sessions far above their project's average. It covers the last 30 days by default, takes the usual filter flags and `-json`, and works with `-remote`. The same report is at `GET /api/optimize` and through the new `get_recommendations` MCP tool.
+
 ## [0.19.1] - 2026-12-12
 
 ### Added

@@ -65,6 +65,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `export` | Write calls as CSV or JSON (`-format`, `-out`, filter flags; supports `-remote`) |
 | `digest` | Print a Markdown usage digest, or POST it to `-webhook-url` (supports `-remote`) |
 | `insights` | Print usage insights (`-json`, filter flags; supports `-remote`); `-analytics` prints [session analytics](#session-analytics) instead |
+| `optimize` | Print [cost-saving recommendations](#cost-saving-recommendations) with the savings each could bring, for the last 30 days unless filter flags say otherwise (`-json`; supports `-remote`) |
 | `query` | Run a read-only SQL query (`-sql`) or inspect `-schema` (local DB or `-remote`) |
 | `mcp` | Run a read-only Model Context Protocol (MCP) server over stdio (local DB or `-remote`) |
 | `proxy` | Transparent HTTP proxy for `ollama`, `llama-server`, OpenAI and Anthropic APIs (local DB or `-remote`) |
@@ -96,7 +97,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `-interval` | `30s` | How often to scan or push |
 | `-home` | `$HOME` | Where to look for agent logs |
 | `-machine` | hostname | Machine name attached to scanned sessions and calls |
-| `-remote` | none | Server URL for `push`, `stats`, `insights`, `digest`, `export`, `query` and `mcp` (also `DASHD_REMOTE`) |
+| `-remote` | none | Server URL for `push`, `stats`, `insights`, `optimize`, `digest`, `export`, `query` and `mcp` (also `DASHD_REMOTE`) |
 | `-redact-paths` | `none` | For `push`: `home`, `basename` or `hash` project paths before sending |
 | `-models` | next to the binary, `~/.local/share/dashd`, `/usr/share/dashd` | OpenRouter price dump |
 | `-models-refresh` | `0` | Auto-update `models.json` on this interval (e.g. `24h`) and reprice |
@@ -516,6 +517,25 @@ Developers follow the Team view's rule. Those who keep their usage private are f
 
 The same board is at `GET /api/leaderboard?by=model&metric=cost&limit=10&range=7d` and through the `get_leaderboard` MCP tool.
 
+## Cost-saving recommendations
+
+`dashd optimize` reads the stored calls and suggests changes that would have cost less, each with the spend it applies to and the savings it could bring. It covers the last 30 days unless you pass `-since`/`-until` or other filter flags. Findings come in three groups:
+
+- **Fix now:** a setting to change. Subagents running on a model whose cheaper sibling (from the same provider, at most 70% of the price) would likely do, and models spending a large share of their output on reasoning tokens.
+- **Habits:** how you work. Prompt caches rebuilt after a break longer than the cache lasts (5 minutes, or an hour for 1-hour writes), and calls carrying more than 100K tokens of context.
+- **Worth knowing:** no change suggested yet. A main agent on a dear model where a cheaper sibling exists, and sessions that cost at least twice their project's average.
+
+Each finding says whether its saving is **measured** (the extra you paid, priced from the stored calls) or **estimated** (the same calls re-priced on another model, which assumes it would have done the same work). Findings can overlap, so the total is an upper bound. Findings under $1 are left out, and the prices are the ones in force when each call was made.
+
+```bash
+dashd optimize                                   # last 30 days
+dashd optimize -since 2026-11-01 -project dashd  # filtered
+dashd optimize -json
+dashd optimize -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token
+```
+
+The same report is at `GET /api/optimize` and through the `get_recommendations` MCP tool.
+
 ## Read-only API, SQL queries & MCP
 
 Give LLMs, scripts and external services a `-read-token` (`DASHD_READ_TOKEN` / `-read-token-file`), or an issued `read` token: it grants read-only access to the dashboard, read APIs, `/api/query` and `/mcp`, and refuses `/api/ingest`, `/api/reprice` and `/api/admin/*`. The Admin view's endpoints (`/api/admin/overview`, `/tokens`, `/users`, `/developers`) need an admin.
@@ -528,6 +548,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 |---|---|
 | `GET /api/summary` | Full rollup payload (totals, burn windows, daily series, models, providers, projects, machines, tools, tags, facets, insights) |
 | `GET /api/insights` | Ordered cost, efficiency, cache, budget and spike insights |
+| `GET /api/optimize` | [Cost-saving recommendations](#cost-saving-recommendations), each with its spend, savings and whether the saving is measured or estimated; the last 30 days unless dates or `range` are given (`range=all` for everything) |
 | `GET /api/digest?days=7` | Usage digest (`format=markdown` for raw Markdown, JSON by default) |
 | `GET /api/stats` | Database totals, machines and per-source scan status |
 | `GET /api/limits` | Plan-limit windows: usage, share of the limit, reset, burn rate, projected limit time, provider reading |
@@ -547,7 +568,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 
 ### Remote CLI & `query`
 
-`stats`, `insights`, `digest`, `export` and `query` work against a remote server with `-remote` + `-read-token-file` (or `-auth-token-file`) without needing a local database:
+`stats`, `insights`, `optimize`, `digest`, `export` and `query` work against a remote server with `-remote` + `-read-token-file` (or `-auth-token-file`) without needing a local database:
 
 ```bash
 dashd stats    -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token
@@ -561,7 +582,7 @@ dashd query    -remote https://dashd.example.com -read-token-file ~/.config/dash
 
 An [agent skill](skills/dashd/SKILL.md) in this repository teaches Claude Code and other agents when to use these tools and how. Copy `skills/dashd` into `~/.claude/skills/` (or a project's `.claude/skills/`).
 
-`dashd` exposes ten read-only MCP tools (`get_summary`, `list_sessions`, `get_insights`, `get_digest`, `get_limits`, `get_session_analytics`, `get_team`, `get_leaderboard`, `get_schema`, `query_sql`) over both **stdio** and **Streamable HTTP** (`POST /mcp`):
+`dashd` exposes eleven read-only MCP tools (`get_summary`, `list_sessions`, `get_insights`, `get_recommendations`, `get_digest`, `get_limits`, `get_session_analytics`, `get_team`, `get_leaderboard`, `get_schema`, `query_sql`) over both **stdio** and **Streamable HTTP** (`POST /mcp`):
 
 ```json
 {
