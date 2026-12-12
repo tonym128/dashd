@@ -274,9 +274,18 @@ Give each machine the **ingest** token, not the dashboard token.
   irm https://raw.githubusercontent.com/tonym128/dashd/main/packaging/install.ps1 | iex
   ```
 
-The installers verify the download against the release's signed `checksums.txt`, store the token in a file only you can read, and install a service that restarts itself (systemd user unit, LaunchAgent, or a hidden scheduled task). `dashd status` shows the agent's last push and last error. Options include `--redact-paths`, `--auto-update 24h`, `--version` and `--uninstall`; see `install.sh --help`.
+The installers verify the download against the release's signed `checksums.txt`, store the token in a file only you can read, and install a service that restarts itself (systemd user unit, LaunchAgent, or a hidden scheduled task). `dashd status` shows the agent's last push and last error.
 
-Packages: release pages carry `.deb`, `.rpm` and Arch packages; there is a Homebrew formula (`brew install tonym128/tap/dashd`) and a Scoop manifest when the tap and bucket are set up, and a source [PKGBUILD](packaging/aur/PKGBUILD).
+When the server can't be reached (no network, a restart, a 5xx or 429, a token being fixed), the push agent keeps each batch in `push-outbox/` beside its state database and moves on, so usage survives even if the agent's own logs are rotated away while a laptop is offline. Queued batches are sent oldest first as soon as the server answers, before anything new. A batch the server refuses outright is set aside as `.rejected` rather than retried forever. The outbox holds at most 2,000 batches or 256 MiB; beyond that the agent waits and re-reads the logs instead. `dashd status` shows how many batches are queued. Options include `--redact-paths`, `--auto-update 24h`, `--version` and `--uninstall`; see `install.sh --help`.
+
+Packages: release pages carry `.deb`, `.rpm` and Arch packages, and there is a source [PKGBUILD](packaging/aur/PKGBUILD). From v0.19.0, Homebrew and Scoop are updated by each release:
+
+```bash
+brew install --cask tonym128/tap/dashd                                # macOS and Linux
+scoop bucket add tonym128 https://github.com/tonym128/scoop-bucket; scoop install dashd   # Windows
+```
+
+These install the binary only, not a service. Run `dashd update-models` once for current prices, then `dashd serve-and-scan`, or `dashd push` against a server.
 
 ## Upgrading & keeping up to date
 
@@ -305,7 +314,7 @@ systemctl --user restart dashd-push.service   # Linux (systemd)
 # or pass --auto-update 24h to install.sh so push agents update themselves
 ```
 
-`dashd-tray` has no self-update: download the new `dashd-tray_<version>_<os>_<arch>` archive from the release, replace the binary or the macOS app, and start it again. Its saved settings are kept.
+`dashd-tray` checks for a new release daily and offers **Update to vX.Y.Z** in its menu; choosing it installs the release and restarts the app. With `-auto-update` (saved by `-save`) it installs new releases without asking. `dashd-tray -update` updates from the command line. The download is checked against the release's `dashd-tray_checksums.txt` first, and on macOS the whole app bundle is replaced. Its saved settings are kept.
 
 ### Keeping pricing current & verifying health
 
@@ -478,6 +487,7 @@ when = true
   ```bash
   dashd-tray -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token -save
   dashd-tray -autostart on      # LaunchAgent, XDG autostart entry or the Windows Run key
+  dashd-tray -update            # install the latest release now
   ```
 
   Without `-save`, the flags apply to that run only. `DASHD_READ_TOKEN` works instead of a token file. The default server is `http://127.0.0.1:8753` and the default refresh is every minute (`-interval`).

@@ -2,10 +2,12 @@
 //
 // dashboard.js owns the tables and charts; this file owns the controls around
 // them: saved views, auto-refresh, the shortcuts dialog, the period comparison,
-// the tags table, export links and the admin actions. It is a classic script
-// loaded after dashboard.js, so it shares that file's globals (escapeHtml,
-// currentFilterParams, dashboardData) and adds no inline handlers: the CSP
-// forbids them.
+// the tags table, export links and the admin actions. It is an ES module that
+// imports what it uses from dashboard.js and util.js, and adds no inline
+// handlers: the CSP forbids them.
+import { escapeHtml, formatMoney, dashdRefreshers } from './util.js';
+import { dashboardData, currentFilterParams } from './dashboard.js';
+
 (function () {
     'use strict';
     if (typeof document === 'undefined') return;
@@ -26,8 +28,7 @@
         },
     };
     const money = (v, digits) => formatMoney(v, digits);
-    const filterQuery = () => (typeof currentFilterParams === 'function'
-        ? currentFilterParams() : new URLSearchParams(location.search));
+    const filterQuery = () => currentFilterParams();
 
     // A state-changing request. The custom header is what a cross-site form
     // cannot send, and the server requires it for cookie-authenticated POSTs.
