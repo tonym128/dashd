@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -122,7 +123,8 @@ func TestUpdateInstallsLinux(t *testing.T) {
 	if got := readFile(t, exe); got != "new" {
 		t.Errorf("exe = %q, want new", got)
 	}
-	if fi, _ := os.Stat(exe); fi.Mode().Perm()&0o100 == 0 {
+	// Windows has no execute bit to check.
+	if fi, _ := os.Stat(exe); runtime.GOOS != "windows" && fi.Mode().Perm()&0o100 == 0 {
 		t.Errorf("updated exe is not executable: %v", fi.Mode())
 	}
 	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(exe), ".dashd-tray-update-*")); len(left) != 0 {
@@ -200,7 +202,8 @@ func TestUnzipRefusesEscapingPaths(t *testing.T) {
 }
 
 func TestBundleOf(t *testing.T) {
-	if b, ok := bundleOf("/Applications/dashd tray.app/Contents/MacOS/dashd-tray"); !ok || b != "/Applications/dashd tray.app" {
+	want := filepath.FromSlash("/Applications/dashd tray.app")
+	if b, ok := bundleOf(filepath.Join(want, "Contents", "MacOS", "dashd-tray")); !ok || b != want {
 		t.Errorf("bundleOf = %q, %v", b, ok)
 	}
 	if _, ok := bundleOf("/usr/local/bin/dashd-tray"); ok {
