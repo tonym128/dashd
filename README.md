@@ -10,6 +10,8 @@ A long-running cost dashboard for coding agents, written in Go.
 
 `dashd` reads the session logs that **pi**, **Claude Code**, **Codex CLI**, **Gemini CLI**, **Antigravity**, and **OpenCode** write, stores them in a SQLite database, and serves an interactive web dashboard from that database.
 
+Claude Code's logs are read from `~/.claude/projects`, `~/.config/claude/projects`, and each directory `CLAUDE_CONFIG_DIR` names (comma-separated), so a moved or custom config directory is still found. Directories that are the same tree, through a link, are read once.
+
 It also reads fifteen more agents, marked **unverified** because their parsers were written from public documentation and other trackers' source rather than tested against a real install: **Cursor**, **GitHub Copilot CLI**, **Factory Droid**, **Kiro CLI**, **Goose**, **Roo Code**, **Kilo Code** (extension and CLI), **OpenClaw**, **Hermes Agent**, **Grok Build**, **Kimi Code**, **Qwen Code**, **DeepSeek Harness**, **Cline** (extension and CLI) and **ZCode**. If you use one, `dashd doctor -probe <agent>` parses its logs without storing anything and prints what it found; compare that with the agent's own usage view and open an issue if they disagree.
 
 The scanner and web server are cleanly split: a background scanner owns writes while the HTTP server only reads. SQLite runs in WAL mode, so page loads see a consistent snapshot even while a scan is in progress, and either half can be run independently.
@@ -378,12 +380,12 @@ The tray app also shows a desktop notification when any of its windows turns amb
 
 ### The provider's own reading (optional)
 
-With `-provider-usage`, `dashd push` and `dashd serve-and-scan` read Claude's own utilization every 5 minutes from Anthropic's usage endpoint, using the OAuth token Claude Code keeps in `~/.claude/.credentials.json`. The provider's figure is the one it enforces, so the Planning view shows it beside the derived one and uses it for warnings.
+With `-provider-usage`, `dashd push` and `dashd serve-and-scan` read Claude's own utilization every 5 minutes from Anthropic's usage endpoint, using the OAuth token Claude Code keeps: in `~/.claude/.credentials.json` (or under `CLAUDE_CONFIG_DIR`) on Linux and Windows, and in the Keychain on macOS. The provider's figure is the one it enforces, so the Planning view shows it beside the derived one and uses it for warnings.
 
 - It is off by default.
 - The token is read for each request and sent only to `api.anthropic.com`. It is never refreshed, stored or pushed. Only the percentage and reset time go to the dashd server.
 - An expired token is skipped until Claude Code next refreshes it.
-- On macOS, Claude Code keeps the token in the Keychain, which dashd does not read, so this works on Linux and Windows only.
+- On macOS, dashd reads Claude Code's `Claude Code-credentials` Keychain item with the system's `security` tool, only when there is no credentials file. The first time, macOS asks whether `security` may read it; choose **Always Allow** so the question doesn't come back. If you choose Deny, or don't answer within a minute, dashd logs it once and doesn't ask again until it restarts.
 
 **Antigravity.** Where Antigravity's CLI (`agy`) is installed, on `PATH` or in `~/.local/bin`, the same flag also runs `agy usage --json` every 5 minutes. agy fetches its quota with its own sign-in, so dashd never handles an Antigravity credential. Antigravity meters two model groups separately, each with a weekly and a 5-hour limit, so describe each group as its own account and match the windows to agy's bucket ids:
 
@@ -546,8 +548,6 @@ dashd query    -remote https://dashd.example.com -read-token-file ~/.config/dash
 ```
 
 ### Model Context Protocol (MCP)
-
-An [agent skill](skills/dashd/SKILL.md) in this repository teaches Claude Code and other agents when to use these tools and how. Copy `skills/dashd` into `~/.claude/skills/` (or a project's `.claude/skills/`).
 
 An [agent skill](skills/dashd/SKILL.md) in this repository teaches Claude Code and other agents when to use these tools and how. Copy `skills/dashd` into `~/.claude/skills/` (or a project's `.claude/skills/`).
 

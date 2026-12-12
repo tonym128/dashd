@@ -245,8 +245,13 @@ the icon. They serve one static, embedded image.
 ### Outbound calls and other people's credentials
 
 - **`-provider-usage`** reads Claude Code's OAuth token from
-  `~/.claude/.credentials.json` for each request and sends it only to
-  `api.anthropic.com`. dashd never refreshes, stores, logs or pushes it. Only
+  `~/.claude/.credentials.json` (or the file under `CLAUDE_CONFIG_DIR`) for
+  each request, or on macOS, when there is no such file, from the
+  `Claude Code-credentials` Keychain item through `/usr/bin/security`, and
+  sends it only to `api.anthropic.com`. The Keychain read is asked for once:
+  macOS prompts for it, and a refused or unanswered prompt is not repeated
+  until dashd restarts. `security`'s output is parsed in memory and its stderr
+  is not kept. dashd never refreshes, stores, logs or pushes the token. Only
   the utilization percentage and reset time leave the machine. It is off unless
   asked for. For Antigravity the same flag runs `agy usage --json`, which uses
   agy's own sign-in. dashd passes it no input and keeps none of its stderr, and

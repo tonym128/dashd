@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-12
+
+### Added
+
+- **Claude's own plan-limit reading on macOS.** With `-provider-usage`, dashd now reads Claude Code's OAuth token from the macOS Keychain (the `Claude Code-credentials` item, through the system's `security` tool) when there is no credentials file. It used to work on Linux and Windows only. The token is still used for one request to Anthropic's usage endpoint and never stored or pushed. The first read makes macOS ask for permission; a refused or unanswered prompt is logged once and not repeated until dashd restarts.
+- **Claude Code logs in other config directories.** dashd also reads Claude Code's logs under `~/.config/claude/projects` and under each directory in `CLAUDE_CONFIG_DIR`, and reads the credentials file from `CLAUDE_CONFIG_DIR` when it is set. A directory that is the same tree as one already read, through a link, is skipped, so no call is counted twice.
+
+### Fixed
+
+- The README's MCP section repeated its paragraph about the agent skill.
+
 ## [0.17.4] - 2026-12-11
 
 ### Added

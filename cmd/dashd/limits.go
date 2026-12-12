@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"strings"
 	"time"
 
@@ -25,11 +26,15 @@ type usageReader interface {
 }
 
 // providerReader is the reader -provider-usage turns on: Claude's usage
-// endpoint with Claude Code's credentials under -home, and `agy usage` when
-// Antigravity's CLI is installed.
+// endpoint with Claude Code's credentials (under CLAUDE_CONFIG_DIR or -home,
+// or on macOS in the Keychain), and `agy usage` when Antigravity's CLI is
+// installed.
 func providerReader(o options) usageReader {
 	return limits.MultiReader{
-		limits.ClaudeReader{CredentialsPath: limits.ClaudeCredentialsPath(o.home)},
+		limits.ClaudeReader{
+			CredentialsPath: limits.ClaudeCredentialsFile(o.home, os.Getenv("CLAUDE_CONFIG_DIR")),
+			Keychain:        limits.ClaudeKeychain(),
+		},
 		limits.AntigravityReader{Home: o.home},
 	}
 }
