@@ -26,7 +26,7 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "otel", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
 
 // subcommands are the commands that take a second word: `dashd token create`.
 var subcommands = map[string][]string{
@@ -166,8 +166,18 @@ type options struct {
 	// budgetsFile configures the proxy's enforced budgets.
 	budgetsFile   string
 	providerUsage bool
-	verbose       bool
-	showVer       bool
+
+	// OpenTelemetry export: otel, and -otel-every for the serve commands.
+	otelEndpoint    string
+	otelHeaders     string
+	otelHeadersFile string
+	otelServiceName string
+	otelSignals     string
+	otelEvery       time.Duration
+	otelReset       bool
+
+	verbose bool
+	showVer bool
 }
 
 // newFlagSet builds the flag set. It is separate so that both parseArgs and
@@ -281,7 +291,7 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.onlyMachine, "only-machine", "", "for insights/export/digest, comma-separated machines")
 	fs.BoolVar(&o.jsonOut, "json", false, "for insights/status, print JSON")
 	fs.StringVar(&o.format, "format", "csv", "for 'export', csv or json")
-	fs.StringVar(&o.out, "out", "", "for 'export'/'backup', the output file (export defaults to stdout)")
+	fs.StringVar(&o.out, "out", "", "for 'export'/'backup', the output file (export defaults to stdout); for 'otel', write the first batch's requests here instead of sending them")
 	fs.StringVar(&o.webhookURL, "webhook-url", "",
 		"POST budget alerts and digests to this URL (Slack/Discord-compatible JSON; also DASHD_WEBHOOK_URL)")
 	fs.StringVar(&o.limitAlerts, "limit-alerts", "80,95,100",
@@ -304,6 +314,18 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"JSON file of subscription accounts and their usage windows (5-hour block, weekly) for plan-limit tracking")
 	fs.BoolVar(&o.providerUsage, "provider-usage", false,
 		"for 'push' and 'serve-and-scan', read limit utilization from Claude's usage endpoint with Claude Code's local OAuth token (its credentials file, or the Keychain on macOS), and from 'agy usage' when Antigravity's CLI is installed; only percentages are stored or pushed")
+	fs.StringVar(&o.otelEndpoint, "otel-endpoint", "",
+		"for 'otel' and -otel-every, the OTLP/HTTP collector's base URL; /v1/traces and /v1/metrics are added (also OTEL_EXPORTER_OTLP_ENDPOINT; default http://localhost:4318)")
+	fs.StringVar(&o.otelHeadersFile, "otel-headers-file", "",
+		"for 'otel' and -otel-every, read headers for the collector (key=value,key=value, such as an API key) from this file (also OTEL_EXPORTER_OTLP_HEADERS)")
+	fs.StringVar(&o.otelServiceName, "otel-service-name", "",
+		"for 'otel' and -otel-every, the service.name sent with the data (also OTEL_SERVICE_NAME; default dashd)")
+	fs.StringVar(&o.otelSignals, "otel-signals", "traces,metrics",
+		"for 'otel' and -otel-every, what to send: traces, metrics or both")
+	fs.DurationVar(&o.otelEvery, "otel-every", 0,
+		"for 'serve' and 'serve-and-scan', export new calls to an OpenTelemetry collector on this interval (e.g. 1m); 0 disables")
+	fs.BoolVar(&o.otelReset, "otel-reset", false,
+		"for 'otel', forget what was exported before and send all matching history again")
 	fs.BoolVar(&o.verbose, "verbose", false, "log every request and scan detail")
 	fs.StringVar(&o.lineTemplate, "template", "default",
 		"for 'line', a preset (default, claude-code, tmux, prompt, full, tokens, json) or a Go template")
@@ -434,6 +456,7 @@ Commands:
   self-update     download and install the latest dashd release binary
   doctor          check local agent logs, pricing, database, and remote server
   insights        print plain-English usage and cost insights (local DB or -remote)
+  otel            send calls and tool calls not yet exported to an OpenTelemetry collector over OTLP/HTTP, as traces and metrics (filter flags; -out writes the first batch instead of sending)
   stats           print totals from the database (local DB or -remote)
   query           run a read-only SQL query (-sql) or inspect -schema (local DB or -remote)
   mcp             run a read-only Model Context Protocol (MCP) server over stdio (local DB or -remote)

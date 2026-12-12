@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **OpenTelemetry export.** `dashd otel` sends calls and tool calls to an OpenTelemetry collector over OTLP/HTTP (JSON): each session as a trace, each call as a `chat` span and each tool call as an `execute_tool` span with the GenAI semantic conventions' attributes plus cost, project, machine and developer, and token, cost and call totals as delta metrics. A ledger in the database records what the collector accepted, so each record is sent once, late history still goes, and a failed batch is retried on the next run. `-otel-every` keeps exporting from `serve` and `serve-and-scan`. The endpoint, headers and service name also come from the standard `OTEL_*` variables; headers are read from a file or the environment only. No prompt or response text is sent, because none is stored. The database migrates to schema version 18 on first start (a copy is written first); older binaries refuse the migrated database.
+
 ## [0.18.0] - 2026-12-12
 
 ### Added

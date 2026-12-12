@@ -113,7 +113,7 @@ func (s *Store) PruneBefore(ctx context.Context, before time.Time, opt PruneOpti
 		if _, err := tx.ExecContext(ctx, `DELETE FROM tool_call WHERE `+cond, cutoff); err != nil {
 			return fmt.Errorf("prune tool_calls: %w", err)
 		}
-		for _, t := range []string{"rate_limit", "commit_log"} {
+		for _, t := range []string{"rate_limit", "commit_log", "otel_sent"} {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM `+t+` WHERE ts < ?`, cutoff); err != nil {
 				return fmt.Errorf("prune %s: %w", t, err)
 			}
