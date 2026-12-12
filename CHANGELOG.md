@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-12
+
 ### Added
 
 - `dashd proxy -remote` keeps calls the server can't take in an on-disk outbox (`proxy-outbox/` in the directory of `-db`) and sends them, oldest first, when the server answers again. Before, they were held in memory only, so a proxy restart during an outage lost them. Past 2,000 calls the oldest were also dropped.
