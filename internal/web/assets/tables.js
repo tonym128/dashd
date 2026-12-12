@@ -4,6 +4,8 @@
 // rows already on the page, so they are sorted as rows. A cell is compared by
 // its data-sort-value when it has one, otherwise by what its text means: money,
 // 12.3k, 1h02m, "5m ago" and 41% as quantities, everything else as text.
+import { dashdRefreshers } from './util.js';
+
 (function () {
     'use strict';
     if (typeof document === 'undefined' || !document.querySelectorAll || typeof MutationObserver !== 'function') return;
@@ -108,5 +110,5 @@
 
     function enhanceAll() { document.querySelectorAll('table').forEach(enhance); }
     enhanceAll();
-    if (typeof dashdRefreshers !== 'undefined') dashdRefreshers.push(enhanceAll);
+    dashdRefreshers.push(enhanceAll);
 })();
