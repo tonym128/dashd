@@ -19,6 +19,7 @@
         <ol><li><a href="#limits-file">The limits file</a></li><li><a href="#provider">Provider readings</a></li></ol></li>
       <li><a href="#alerts">Alerts and digests</a></li>
       <li><a href="#line">Status line</a></li>
+      <li><a href="#top">Terminal view</a></li>
       <li><a href="#tray">Tray and menu bar app</a></li>
       <li><a href="#mcp">MCP server and skill</a>
         <ol><li><a href="#mcp-setup">Connect an agent</a></li><li><a href="#skill">The dashd skill</a></li></ol></li>
@@ -218,6 +219,15 @@ dashd token revoke -id tok_…</code></pre>
       <p>Any Slack-, Discord- or Mattermost-style webhook works. For <a href="https://ntfy.sh">ntfy</a>, use its template parameters so the message comes from the JSON <code>text</code> field. On a protected server, add <code>auth</code>: the base64url of <code>Bearer tk_…</code>, without padding.</p>
       <pre><code>DASHD_WEBHOOK_URL='https://ntfy.example.com/dashd-alerts?tpl=yes&amp;t=dashd&amp;md=yes&amp;m=%7B%7B.text%7D%7D'</code></pre>
       <p>Keep the URL in an environment file, not on the command line: it often carries a secret.</p>
+    </section>
+
+    <section id="top" aria-labelledby="top-h">
+      <h2 id="top-h">Terminal view</h2>
+      <p><code>dashd top</code> shows the dashboard's figures full screen in a terminal: the period's spend and its change, a daily sparkline, your plan limits, and tables of models, projects, agents, sessions, tools and machines. It reads the local database, or a server with <code>-remote</code> and a read token.</p>
+      <pre><code>$ dashd top
+$ dashd top -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token -period 30d
+$ dashd top -once -project ~/src/app | less</code></pre>
+      <p>←/→ change the period, Tab or <code>1</code> to <code>6</code> pick the table, ↑/↓ and Page Up/Down scroll, <code>r</code> refreshes and <code>q</code> quits. With <code>-once</code>, or when the output is not a terminal, it prints one plain frame and exits. Set <code>NO_COLOR</code> to turn colour off.</p>
     </section>
 
     <section id="line" aria-labelledby="line-h">

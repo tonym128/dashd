@@ -165,6 +165,8 @@ func run(o options, command string, stdout io.Writer) error {
 			return runRemoteInsights(ctx, o, stdout)
 		case "optimize":
 			return runRemoteOptimize(ctx, o, stdout)
+		case "top":
+			return runTop(ctx, o, nil, stdout, log)
 		case "digest":
 			return runRemoteDigest(ctx, o, stdout)
 		case "export":
@@ -222,6 +224,8 @@ func run(o options, command string, stdout io.Writer) error {
 		return runInsights(ctx, o, st, stdout)
 	case "optimize":
 		return runOptimize(ctx, o, st, stdout)
+	case "top":
+		return runTop(ctx, o, st, stdout, log)
 	case "otel":
 		return runOTel(ctx, o, st, stdout, log)
 	case "digest":

@@ -26,7 +26,7 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "otel", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "otel", "top", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
 
 // subcommands are the commands that take a second word: `dashd token create`.
 var subcommands = map[string][]string{
@@ -166,6 +166,8 @@ type options struct {
 	// budgetsFile configures the proxy's enforced budgets.
 	budgetsFile   string
 	providerUsage bool
+	// period is the range `dashd top` starts on.
+	period string
 
 	// OpenTelemetry export: otel, and -otel-every for the serve commands.
 	otelEndpoint    string
@@ -232,7 +234,7 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.remote, "remote", "",
 		"remote dashd base URL for 'push' (e.g. https://dashd.example.com; also DASHD_REMOTE)")
 	fs.BoolVar(&o.once, "once", false,
-		"for 'push', run a single pass and exit instead of looping on -interval")
+		"for 'push', run a single pass and exit instead of looping on -interval; for 'top', print one frame and exit")
 	fs.StringVar(&o.before, "before", "",
 		"for 'prune', delete calls older than this YYYY-MM-DD date")
 	fs.Float64Var(&o.dailyBudget, "daily-budget", 0,
@@ -285,10 +287,10 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"for 'push', check for a new release on this interval and restart into it (e.g. 24h); 0 disables")
 	fs.StringVar(&o.since, "since", "", "for insights/optimize/export/digest, only calls on or after YYYY-MM-DD")
 	fs.StringVar(&o.until, "until", "", "for insights/optimize/export/digest, only calls on or before YYYY-MM-DD")
-	fs.StringVar(&o.project, "project", "", "for insights/optimize/export/digest, comma-separated projects")
-	fs.StringVar(&o.agent, "agent", "", "for insights/optimize/export/digest, comma-separated agents")
-	fs.StringVar(&o.modelFilter, "model", "", "for insights/optimize/export/digest, comma-separated models")
-	fs.StringVar(&o.onlyMachine, "only-machine", "", "for insights/optimize/export/digest, comma-separated machines")
+	fs.StringVar(&o.project, "project", "", "for insights/optimize/export/digest/top, comma-separated projects")
+	fs.StringVar(&o.agent, "agent", "", "for insights/optimize/export/digest/top, comma-separated agents")
+	fs.StringVar(&o.modelFilter, "model", "", "for insights/optimize/export/digest/top, comma-separated models")
+	fs.StringVar(&o.onlyMachine, "only-machine", "", "for insights/optimize/export/digest/top, comma-separated machines")
 	fs.BoolVar(&o.jsonOut, "json", false, "for insights/optimize/status, print JSON")
 	fs.StringVar(&o.format, "format", "csv", "for 'export', csv or json")
 	fs.StringVar(&o.out, "out", "", "for 'export'/'backup', the output file (export defaults to stdout); for 'otel', write the first batch's requests here instead of sending them")
@@ -314,6 +316,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"JSON file of subscription accounts and their usage windows (5-hour block, weekly) for plan-limit tracking")
 	fs.BoolVar(&o.providerUsage, "provider-usage", false,
 		"for 'push' and 'serve-and-scan', read limit utilization from Claude's usage endpoint with Claude Code's local OAuth token (its credentials file, or the Keychain on macOS), and from 'agy usage' when Antigravity's CLI is installed; only percentages are stored or pushed")
+	fs.StringVar(&o.period, "period", "7d",
+		"for 'top', the period to start on: today, 7d, 30d, mtd or all")
 	fs.StringVar(&o.otelEndpoint, "otel-endpoint", "",
 		"for 'otel' and -otel-every, the OTLP/HTTP collector's base URL; /v1/traces and /v1/metrics are added (also OTEL_EXPORTER_OTLP_ENDPOINT; default http://localhost:4318)")
 	fs.StringVar(&o.otelHeadersFile, "otel-headers-file", "",
@@ -457,6 +461,7 @@ Commands:
   doctor          check local agent logs, pricing, database, and remote server
   insights        print plain-English usage and cost insights (local DB or -remote)
   optimize        print cost-saving recommendations with their savings, last 30 days by default (local DB or -remote)
+  top             full-screen terminal view of spend: periods, models, projects, agents, sessions, tools, machines, limits (local DB or -remote)
   otel            send calls and tool calls not yet exported to an OpenTelemetry collector over OTLP/HTTP, as traces and metrics (filter flags; -out writes the first batch instead of sending)
   stats           print totals from the database (local DB or -remote)
   query           run a read-only SQL query (-sql) or inspect -schema (local DB or -remote)
