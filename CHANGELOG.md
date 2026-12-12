@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `dashd-tray` updates itself. It checks for a new release a minute after starting and then daily, and offers **Update to vX.Y.Z** in its menu, which installs the release and restarts the app. `-auto-update` (saved by `-save`) installs releases without asking, and `dashd-tray -update` updates from the command line. Each download is checked against the release's `dashd-tray_checksums.txt` before anything is replaced. On macOS the whole app bundle is swapped, so its signature stays valid, and on Windows the running copy is moved aside and removed on the next start. Development builds never update in the background.
+
 ## [0.18.0] - 2026-12-12
 
 ### Added
