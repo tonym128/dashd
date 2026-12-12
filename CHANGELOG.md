@@ -7,21 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-12
+
+### Added
+
+- `dashd-tray` updates itself. It checks for a new release a minute after starting and then daily, and offers **Update to vX.Y.Z** in its menu, which installs the release and restarts the app. `-auto-update` (saved by `-save`) installs releases without asking, and `dashd-tray -update` updates from the command line. Each download is checked against the release's `dashd-tray_checksums.txt` before anything is replaced. On macOS the whole app bundle is swapped, so its signature stays valid, and on Windows the running copy is moved aside and removed on the next start. Development builds never update in the background.
+- The push agent keeps batches the server can't take in an on-disk outbox (`push-outbox/` beside its state database) and sends them, oldest first, when the server answers again. Before this, unsent usage lived only in the agents' logs, so logs rotated or deleted while a laptop was offline were lost. Failures that can pass are queued: no connection, 5xx, 408, 429, 401 and 403. A batch refused outright is not queued, and a queued batch later refused is set aside as `.rejected`. The outbox is capped at 2,000 batches or 256 MiB, after which the agent goes back to re-reading the logs. `dashd status` shows how many batches are queued.
+- **Homebrew and Scoop.** Each release updates a Homebrew cask (`brew install --cask tonym128/tap/dashd`) and a Scoop manifest (`scoop bucket add tonym128 https://github.com/tonym128/scoop-bucket`). They're pushed with deploy keys that can write only to the tap and the bucket. The cask clears macOS's quarantine flag, since the binary isn't notarized. Homebrew moves from the deprecated formula (`brews`) to a cask.
+- **winget, ready to switch on.** Each release can submit `tonym128.dashd` to `microsoft/winget-pkgs` from a `tonym128/winget-pkgs` fork. It's skipped until a `WINGET_GITHUB_TOKEN` secret that can open that pull request is set.
+
 ### Changed
 
 - The dashboard's Content-Security-Policy no longer allows inline styles (`style-src 'self'`, no `'unsafe-inline'`). Chart widths and colours are written as data attributes and applied through the CSSOM, and the sign-in page's stylesheet is allowed by its hash. Injected CSS can no longer style the page.
 - The dashboard's scripts are ES modules (`<script type="module">`), importing what they share from a new `util.js` rather than reading each other's globals.
 - The built-in fallback price table (used when `models.json` is missing) records when its rates were last checked. The warning about running on it, and `dashd doctor`, say so. Its patterns are matched on the normalised model name, so one row covers `claude-opus-4.5` and `claude-opus-4-5`. Six duplicate rows are gone, and no model lost its price.
-### Added
-
-- `dashd-tray` updates itself. It checks for a new release a minute after starting and then daily, and offers **Update to vX.Y.Z** in its menu, which installs the release and restarts the app. `-auto-update` (saved by `-save`) installs releases without asking, and `dashd-tray -update` updates from the command line. Each download is checked against the release's `dashd-tray_checksums.txt` before anything is replaced. On macOS the whole app bundle is swapped, so its signature stays valid, and on Windows the running copy is moved aside and removed on the next start. Development builds never update in the background.
-### Added
-
-- The push agent keeps batches the server can't take in an on-disk outbox (`push-outbox/` beside its state database) and sends them, oldest first, when the server answers again. Before this, unsent usage lived only in the agents' logs, so logs rotated or deleted while a laptop was offline were lost. Failures that can pass are queued: no connection, 5xx, 408, 429, 401 and 403. A batch refused outright is not queued, and a queued batch later refused is set aside as `.rejected`. The outbox is capped at 2,000 batches or 256 MiB, after which the agent goes back to re-reading the logs. `dashd status` shows how many batches are queued.
-### Added
-
-- **Homebrew and Scoop.** Each release updates a Homebrew cask (`brew install --cask tonym128/tap/dashd`) and a Scoop manifest (`scoop bucket add tonym128 https://github.com/tonym128/scoop-bucket`). They're pushed with deploy keys that can write only to the tap and the bucket. The cask clears macOS's quarantine flag, since the binary isn't notarized. Homebrew moves from the deprecated formula (`brews`) to a cask.
-- **winget, ready to switch on.** Each release can submit `tonym128.dashd` to `microsoft/winget-pkgs` from a `tonym128/winget-pkgs` fork. It's skipped until a `WINGET_GITHUB_TOKEN` secret that can open that pull request is set.
 
 ## [0.18.0] - 2026-12-12
 
