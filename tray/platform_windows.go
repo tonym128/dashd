@@ -59,3 +59,8 @@ func notify(title, body string) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	return cmd.Run()
 }
+
+// relaunch starts the updated app.
+func relaunch(exe string, args []string) error {
+	return exec.Command(exe, args...).Start()
+}

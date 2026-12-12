@@ -305,7 +305,7 @@ systemctl --user restart dashd-push.service   # Linux (systemd)
 # or pass --auto-update 24h to install.sh so push agents update themselves
 ```
 
-`dashd-tray` has no self-update: download the new `dashd-tray_<version>_<os>_<arch>` archive from the release, replace the binary or the macOS app, and start it again. Its saved settings are kept.
+`dashd-tray` checks for a new release daily and offers **Update to vX.Y.Z** in its menu; choosing it installs the release and restarts the app. With `-auto-update` (saved by `-save`) it installs new releases without asking. `dashd-tray -update` updates from the command line. The download is checked against the release's `dashd-tray_checksums.txt` first, and on macOS the whole app bundle is replaced. Its saved settings are kept.
 
 ### Keeping pricing current & verifying health
 
@@ -478,6 +478,7 @@ when = true
   ```bash
   dashd-tray -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token -save
   dashd-tray -autostart on      # LaunchAgent, XDG autostart entry or the Windows Run key
+  dashd-tray -update            # install the latest release now
   ```
 
   Without `-save`, the flags apply to that run only. `DASHD_READ_TOKEN` works instead of a token file. The default server is `http://127.0.0.1:8753` and the default refresh is every minute (`-interval`).

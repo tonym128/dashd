@@ -40,3 +40,12 @@ func notify(title, body string) error {
 	return exec.Command("osascript", "-e", "on run argv", "-e",
 		"display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", title, body).Run()
 }
+
+// relaunch starts the updated app: through Launch Services when it is a
+// bundle, so it runs as the app rather than as a bare binary.
+func relaunch(exe string, args []string) error {
+	if bundle, ok := bundleOf(exe); ok {
+		return exec.Command("open", append([]string{"-n", bundle, "--args"}, args...)...).Start()
+	}
+	return exec.Command(exe, args...).Start()
+}

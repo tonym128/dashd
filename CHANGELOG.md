@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The dashboard's Content-Security-Policy no longer allows inline styles (`style-src 'self'`, no `'unsafe-inline'`). Chart widths and colours are written as data attributes and applied through the CSSOM, and the sign-in page's stylesheet is allowed by its hash. Injected CSS can no longer style the page.
 - The dashboard's scripts are ES modules (`<script type="module">`), importing what they share from a new `util.js` rather than reading each other's globals.
 - The built-in fallback price table (used when `models.json` is missing) records when its rates were last checked. The warning about running on it, and `dashd doctor`, say so. Its patterns are matched on the normalised model name, so one row covers `claude-opus-4.5` and `claude-opus-4-5`. Six duplicate rows are gone, and no model lost its price.
+### Added
+
+- `dashd-tray` updates itself. It checks for a new release a minute after starting and then daily, and offers **Update to vX.Y.Z** in its menu, which installs the release and restarts the app. `-auto-update` (saved by `-save`) installs releases without asking, and `dashd-tray -update` updates from the command line. Each download is checked against the release's `dashd-tray_checksums.txt` before anything is replaced. On macOS the whole app bundle is swapped, so its signature stays valid, and on Windows the running copy is moved aside and removed on the next start. Development builds never update in the background.
 
 ## [0.18.0] - 2026-12-12
 
