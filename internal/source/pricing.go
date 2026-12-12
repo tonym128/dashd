@@ -104,6 +104,9 @@ type Pricer struct {
 	overrides  map[string]Rates
 	openRouter map[string]Rates
 	manual     map[string]Rates
+	// manualUpdated is when the fallback table's rates were last checked
+	// (YYYY-MM-DD), "" for a table that does not say.
+	manualUpdated string
 	// manualKeys is sorted longest-first so the first substring hit is also the
 	// most specific one, and the lookup stays a plain linear scan.
 	manualKeys []string
@@ -326,10 +329,38 @@ func (p *Pricer) loadManual(path string) error {
 	return p.loadManualBytes(raw, path)
 }
 
+// manualDoc is the fallback table's file: when its rates were last checked,
+// and the rates by model pattern. A file that is only the rates map is read
+// too, with no date.
+type manualDoc struct {
+	Updated string           `json:"updated"`
+	Models  map[string]Rates `json:"models"`
+}
+
 func (p *Pricer) loadManualBytes(raw []byte, origin string) error {
-	if err := json.Unmarshal(raw, &p.manual); err != nil {
-		return fmt.Errorf("parse %s: %w", origin, err)
+	var doc manualDoc
+	if err := json.Unmarshal(raw, &doc); err != nil || doc.Models == nil {
+		doc = manualDoc{}
+		if err := json.Unmarshal(raw, &doc.Models); err != nil {
+			return fmt.Errorf("parse %s: %w", origin, err)
+		}
 	}
+	if doc.Updated != "" {
+		if _, err := time.Parse("2006-01-02", doc.Updated); err != nil {
+			return fmt.Errorf("parse %s: updated %q is not YYYY-MM-DD", origin, doc.Updated)
+		}
+	}
+	// Patterns are kept normalised, as model names are matched, so one row
+	// covers "claude-opus-4.5" and "claude-opus-4-5" alike.
+	p.manual = make(map[string]Rates, len(doc.Models))
+	for k, r := range doc.Models {
+		n := NormalizeModel(k)
+		if _, dup := p.manual[n]; dup {
+			return fmt.Errorf("parse %s: %q and another pattern both normalise to %q; keep one", origin, k, n)
+		}
+		p.manual[n] = r
+	}
+	p.manualUpdated = doc.Updated
 	p.manualKeys = make([]string, 0, len(p.manual))
 	for k := range p.manual {
 		p.manualKeys = append(p.manualKeys, k)
@@ -382,9 +413,9 @@ func (p *Pricer) resolveUncached(model string) resolved {
 		return resolved{ok: true}
 	}
 	// 3. Fallback table, most specific substring.
-	lower := strings.ToLower(model)
+	norm := NormalizeModel(model)
 	for _, pattern := range p.manualKeys {
-		if strings.Contains(lower, pattern) {
+		if strings.Contains(norm, pattern) {
 			return resolved{rates: p.manual[pattern], ok: true}
 		}
 	}
@@ -482,6 +513,14 @@ func (p *Pricer) LiveCatalogueSize() int {
 // no live catalogue behind it.
 func (p *Pricer) FallbackOnly() bool {
 	return p.LiveCatalogueSize() == 0
+}
+
+// FallbackUpdated is when the fallback table's rates were last checked, as
+// YYYY-MM-DD, or "" when the table does not say.
+func (p *Pricer) FallbackUpdated() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.manualUpdated
 }
 
 // FallbackSize reports how many patterns the fallback table holds, which is the

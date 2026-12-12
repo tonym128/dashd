@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The built-in fallback price table (used when `models.json` is missing) records when its rates were last checked. The warning about running on it, and `dashd doctor`, say so. Its patterns are matched on the normalised model name, so one row covers `claude-opus-4.5` and `claude-opus-4-5`. Six duplicate rows are gone, and no model lost its price.
+
 ## [0.18.0] - 2026-12-12
 
 ### Added
