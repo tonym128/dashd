@@ -26,7 +26,7 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "top", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
 
 // subcommands are the commands that take a second word: `dashd token create`.
 var subcommands = map[string][]string{
@@ -166,8 +166,10 @@ type options struct {
 	// budgetsFile configures the proxy's enforced budgets.
 	budgetsFile   string
 	providerUsage bool
-	verbose       bool
-	showVer       bool
+	// period is the range `dashd top` starts on.
+	period  string
+	verbose bool
+	showVer bool
 }
 
 // newFlagSet builds the flag set. It is separate so that both parseArgs and
@@ -222,7 +224,7 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.remote, "remote", "",
 		"remote dashd base URL for 'push' (e.g. https://dashd.example.com; also DASHD_REMOTE)")
 	fs.BoolVar(&o.once, "once", false,
-		"for 'push', run a single pass and exit instead of looping on -interval")
+		"for 'push', run a single pass and exit instead of looping on -interval; for 'top', print one frame and exit")
 	fs.StringVar(&o.before, "before", "",
 		"for 'prune', delete calls older than this YYYY-MM-DD date")
 	fs.Float64Var(&o.dailyBudget, "daily-budget", 0,
@@ -275,10 +277,10 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"for 'push', check for a new release on this interval and restart into it (e.g. 24h); 0 disables")
 	fs.StringVar(&o.since, "since", "", "for insights/export/digest, only calls on or after YYYY-MM-DD")
 	fs.StringVar(&o.until, "until", "", "for insights/export/digest, only calls on or before YYYY-MM-DD")
-	fs.StringVar(&o.project, "project", "", "for insights/export/digest, comma-separated projects")
-	fs.StringVar(&o.agent, "agent", "", "for insights/export/digest, comma-separated agents")
-	fs.StringVar(&o.modelFilter, "model", "", "for insights/export/digest, comma-separated models")
-	fs.StringVar(&o.onlyMachine, "only-machine", "", "for insights/export/digest, comma-separated machines")
+	fs.StringVar(&o.project, "project", "", "for insights/export/digest/top, comma-separated projects")
+	fs.StringVar(&o.agent, "agent", "", "for insights/export/digest/top, comma-separated agents")
+	fs.StringVar(&o.modelFilter, "model", "", "for insights/export/digest/top, comma-separated models")
+	fs.StringVar(&o.onlyMachine, "only-machine", "", "for insights/export/digest/top, comma-separated machines")
 	fs.BoolVar(&o.jsonOut, "json", false, "for insights/status, print JSON")
 	fs.StringVar(&o.format, "format", "csv", "for 'export', csv or json")
 	fs.StringVar(&o.out, "out", "", "for 'export'/'backup', the output file (export defaults to stdout)")
@@ -304,6 +306,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"JSON file of subscription accounts and their usage windows (5-hour block, weekly) for plan-limit tracking")
 	fs.BoolVar(&o.providerUsage, "provider-usage", false,
 		"for 'push' and 'serve-and-scan', read limit utilization from Claude's usage endpoint with Claude Code's local OAuth token (its credentials file, or the Keychain on macOS), and from 'agy usage' when Antigravity's CLI is installed; only percentages are stored or pushed")
+	fs.StringVar(&o.period, "period", "7d",
+		"for 'top', the period to start on: today, 7d, 30d, mtd or all")
 	fs.BoolVar(&o.verbose, "verbose", false, "log every request and scan detail")
 	fs.StringVar(&o.lineTemplate, "template", "default",
 		"for 'line', a preset (default, claude-code, tmux, prompt, full, tokens, json) or a Go template")
@@ -434,6 +438,7 @@ Commands:
   self-update     download and install the latest dashd release binary
   doctor          check local agent logs, pricing, database, and remote server
   insights        print plain-English usage and cost insights (local DB or -remote)
+  top             full-screen terminal view of spend: periods, models, projects, agents, sessions, tools, machines, limits (local DB or -remote)
   stats           print totals from the database (local DB or -remote)
   query           run a read-only SQL query (-sql) or inspect -schema (local DB or -remote)
   mcp             run a read-only Model Context Protocol (MCP) server over stdio (local DB or -remote)

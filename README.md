@@ -65,6 +65,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `export` | Write calls as CSV or JSON (`-format`, `-out`, filter flags; supports `-remote`) |
 | `digest` | Print a Markdown usage digest, or POST it to `-webhook-url` (supports `-remote`) |
 | `insights` | Print usage insights (`-json`, filter flags; supports `-remote`); `-analytics` prints [session analytics](#session-analytics) instead |
+| `top` | Full-screen terminal view of spend: periods, models, projects, agents, sessions, tools, machines and plan limits (local DB or `-remote`); see [Terminal view](#terminal-view) |
 | `query` | Run a read-only SQL query (`-sql`) or inspect `-schema` (local DB or `-remote`) |
 | `mcp` | Run a read-only Model Context Protocol (MCP) server over stdio (local DB or `-remote`) |
 | `proxy` | Transparent HTTP proxy for `ollama`, `llama-server`, OpenAI and Anthropic APIs (local DB or `-remote`) |
@@ -96,7 +97,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `-interval` | `30s` | How often to scan or push |
 | `-home` | `$HOME` | Where to look for agent logs |
 | `-machine` | hostname | Machine name attached to scanned sessions and calls |
-| `-remote` | none | Server URL for `push`, `stats`, `insights`, `digest`, `export`, `query` and `mcp` (also `DASHD_REMOTE`) |
+| `-remote` | none | Server URL for `push`, `stats`, `insights`, `digest`, `export`, `query`, `mcp` and `top` (also `DASHD_REMOTE`) |
 | `-redact-paths` | `none` | For `push`: `home`, `basename` or `hash` project paths before sending |
 | `-models` | next to the binary, `~/.local/share/dashd`, `/usr/share/dashd` | OpenRouter price dump |
 | `-models-refresh` | `0` | Auto-update `models.json` on this interval (e.g. `24h`) and reprice |
@@ -166,6 +167,7 @@ internal/scan/       source discovery, incremental cursors, scan loop
 internal/web/        HTTP handlers, auth and SSO, alerts, templates, assets
 internal/limits/     plan-limit windows and the provider's own readings
 internal/line/       the status line's figures and formatting
+internal/tui/        dashd top, the terminal view (raw mode per platform, no library)
 internal/budget/     budgets for the proxy
 internal/proxy/      the recording proxy
 internal/oidc/       OpenID Connect client (standard library only)
@@ -460,6 +462,30 @@ when = true
 ```
 
 **PowerShell:** inside `function prompt`, add `"$(dashd line -template prompt) "` to the string it returns.
+
+## Terminal view
+
+`dashd top` shows the dashboard's figures full screen in a terminal, for a server you reach over SSH or when you would rather not open a browser.
+
+```
+dashd top · Last 7 days · local                                       updated 14:15:11
+Today $16.31 +12%   Last 7 days $79.52 +23%   Last 30 days $291.50 -21%
+$79.52 spend · 2,518 calls · 67 sessions · 184.6M tokens · cache hit 96%
+Daily ▂▇▄█▃▅▇  2026-12-06 to 2026-12-12
+Limit max 5h █████████████▌       68% · resets in 1h20m
+
+ 1 Models  2 Projects  3 Agents  4 Sessions  5 Tools  6 Machines
+Model                Cost  Share  Calls  Tokens  Tok/s
+claude-opus-4-6    $35.74  44.9%    428   29.2M     63  █████████
+claude-sonnet-4-5  $22.49  28.3%    473   30.6M     64  █████▋
+```
+
+- **Keys:** ←/→ (or `h`/`l`) change the period (today, 7 days, 30 days, this month, all time); Tab, Shift-Tab or `1` to `6` pick the table; ↑/↓, Page Up/Down, Home and End scroll it; `r` refreshes; `q` or Esc quits. It also refreshes every 10 seconds.
+- **Where it reads:** the local database, or a server with `-remote` and a read token, through the same read API the dashboard uses, so the numbers match the dashboard's. Plan limits come from `-limits-file` locally, or the server's own.
+- **Flags:** `-period` picks the starting period (default `7d`). `-project`, `-agent`, `-model` and `-only-machine` narrow every table.
+- **Scripts:** with `-once`, or when the output is not a terminal, it prints one frame as plain text, sized by `COLUMNS` and `LINES` (default 100 by 40), and exits. Colour is off when `NO_COLOR` is set.
+
+It needs no extra library: raw mode is a few system calls on Linux, macOS, the BSDs and Windows, and drawing is plain ANSI escape sequences.
 
 ## Tray & menu bar app
 

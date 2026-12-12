@@ -163,6 +163,8 @@ func run(o options, command string, stdout io.Writer) error {
 			return runRemoteStats(ctx, o, stdout)
 		case "insights":
 			return runRemoteInsights(ctx, o, stdout)
+		case "top":
+			return runTop(ctx, o, nil, stdout, log)
 		case "digest":
 			return runRemoteDigest(ctx, o, stdout)
 		case "export":
@@ -218,6 +220,8 @@ func run(o options, command string, stdout io.Writer) error {
 		return printStats(st, stdout)
 	case "insights":
 		return runInsights(ctx, o, st, stdout)
+	case "top":
+		return runTop(ctx, o, st, stdout, log)
 	case "digest":
 		return runDigest(ctx, o, st, stdout)
 	case "query":
