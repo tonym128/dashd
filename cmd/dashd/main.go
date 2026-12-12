@@ -299,6 +299,7 @@ func run(o options, command string, stdout io.Writer) error {
 		rsink = newRemoteSink(o.remote, pushToken, o.machine).
 			withModelsSync(o.models, pricer, log).
 			withState(st).
+			withOutbox(outboxDir(o.db)).
 			withRedaction(redact, o.redactTitles)
 		rsink.git = o.git
 		rsink.developer = o.developer

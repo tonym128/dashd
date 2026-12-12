@@ -92,7 +92,7 @@ dashd serve                   <span class="c"># serve from the same database</sp
       <p>The database is <code>~/.local/share/dashd/dashboard.db</code> on Linux (<code>-db</code> to change it). Nothing is sent anywhere, and the dashboard needs no sign-in on loopback. Agents' logs are found under your home folder (<code>-home</code>).</p>
 
       <h3 id="server">Server and push agents</h3>
-      <p>Run one server and a push agent on each machine. The agent reads new log lines, sends the calls, and remembers where it stopped, so a laptop that was offline catches up. The server prices every call itself and buckets days in its own time zone (<code>-tz</code>), so totals don't depend on which machine sent them.</p>
+      <p>Run one server and a push agent on each machine. The agent reads new log lines, sends the calls, and remembers where it stopped. When the server can't be reached it keeps the batches on disk and sends them when it's back, so a laptop that was offline catches up, even if its agents' logs were rotated away meanwhile. The server prices every call itself and buckets days in its own time zone (<code>-tz</code>), so totals don't depend on which machine sent them.</p>
       <p><strong>1. The server.</strong> With the repository's Compose file, which needs two tokens:</p>
       <pre><code>export DASHD_AUTH_TOKEN="$(openssl rand -hex 32)"     <span class="c"># people and the browser</span>
 export DASHD_INGEST_TOKEN="$(openssl rand -hex 32)"   <span class="c"># push agents, write-only</span>

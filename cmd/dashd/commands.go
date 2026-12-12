@@ -143,7 +143,9 @@ type pushStatus struct {
 	LastError     string `json:"last_error,omitempty"`
 	LastErrorAt   string `json:"last_error_at,omitempty"`
 	TrackedFiles  int    `json:"tracked_files"`
-	ServerHealthy *bool  `json:"server_healthy,omitempty"`
+	// Queued is how many batches wait in the outbox for the server.
+	Queued        int   `json:"queued_batches"`
+	ServerHealthy *bool `json:"server_healthy,omitempty"`
 	// Limits are the plan-limit windows, when any are configured.
 	Limits     []limits.Status `json:"limits,omitempty"`
 	LimitsNote string          `json:"limits_note,omitempty"`
@@ -164,6 +166,9 @@ func runStatus(ctx context.Context, o options, st *store.Store, out io.Writer) e
 		s.LastErrorAt = unixMeta(meta(metaLastErrorAt))
 	}
 	s.TrackedFiles, _ = st.CountScanStates()
+	if names, _, err := newOutbox(outboxDir(o.db)).entries(); err == nil {
+		s.Queued = len(names)
+	}
 	if s.Remote != "" {
 		cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
@@ -203,6 +208,9 @@ func runStatus(ctx context.Context, o options, st *store.Store, out io.Writer) e
 		row("last error", "none")
 	}
 	row("tracked files", strconv.Itoa(s.TrackedFiles))
+	if s.Queued > 0 {
+		row("queued", fmt.Sprintf("%d batches in %s, sent when the server is back", s.Queued, outboxDir(o.db)))
+	}
 	printLimits(out, s.Limits, time.Now())
 	if s.LimitsNote != "" {
 		row("limits", s.LimitsNote)

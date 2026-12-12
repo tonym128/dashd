@@ -274,7 +274,9 @@ Give each machine the **ingest** token, not the dashboard token.
   irm https://raw.githubusercontent.com/tonym128/dashd/main/packaging/install.ps1 | iex
   ```
 
-The installers verify the download against the release's signed `checksums.txt`, store the token in a file only you can read, and install a service that restarts itself (systemd user unit, LaunchAgent, or a hidden scheduled task). `dashd status` shows the agent's last push and last error. Options include `--redact-paths`, `--auto-update 24h`, `--version` and `--uninstall`; see `install.sh --help`.
+The installers verify the download against the release's signed `checksums.txt`, store the token in a file only you can read, and install a service that restarts itself (systemd user unit, LaunchAgent, or a hidden scheduled task). `dashd status` shows the agent's last push and last error.
+
+When the server can't be reached (no network, a restart, a 5xx or 429, a token being fixed), the push agent keeps each batch in `push-outbox/` beside its state database and moves on, so usage survives even if the agent's own logs are rotated away while a laptop is offline. Queued batches are sent oldest first as soon as the server answers, before anything new. A batch the server refuses outright is set aside as `.rejected` rather than retried forever. The outbox holds at most 2,000 batches or 256 MiB; beyond that the agent waits and re-reads the logs instead. `dashd status` shows how many batches are queued. Options include `--redact-paths`, `--auto-update 24h`, `--version` and `--uninstall`; see `install.sh --help`.
 
 Packages: release pages carry `.deb`, `.rpm` and Arch packages; there is a Homebrew formula (`brew install tonym128/tap/dashd`) and a Scoop manifest when the tap and bucket are set up, and a source [PKGBUILD](packaging/aur/PKGBUILD).
 
