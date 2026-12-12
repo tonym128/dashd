@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-12
+
 ### Added
 
 - **`dashd top`, a terminal view.** A full-screen view of spend for a terminal or an SSH session: the period's total and change, a daily sparkline, plan-limit windows, and tables of models, projects, agents, sessions, tools and machines with each row's share. ←/→ change the period, Tab or 1 to 6 pick the table, ↑/↓ scroll, `r` refreshes and `q` quits; it refreshes itself every 10 seconds. It reads the local database or a server with `-remote` and a read token, through the same read API as the dashboard. `-period` sets the starting period and the usual filter flags narrow it. With `-once`, or when the output is not a terminal, it prints one plain frame and exits. No new dependency: raw mode is a few system calls per platform.
