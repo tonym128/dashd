@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `dashd-tray` updates itself. It checks for a new release a minute after starting and then daily, and offers **Update to vX.Y.Z** in its menu, which installs the release and restarts the app. `-auto-update` (saved by `-save`) installs releases without asking, and `dashd-tray -update` updates from the command line. Each download is checked against the release's `dashd-tray_checksums.txt` before anything is replaced. On macOS the whole app bundle is swapped, so its signature stays valid, and on Windows the running copy is moved aside and removed on the next start. Development builds never update in the background.
+### Added
+
+- The push agent keeps batches the server can't take in an on-disk outbox (`push-outbox/` beside its state database) and sends them, oldest first, when the server answers again. Before this, unsent usage lived only in the agents' logs, so logs rotated or deleted while a laptop was offline were lost. Failures that can pass are queued: no connection, 5xx, 408, 429, 401 and 403. A batch refused outright is not queued, and a queued batch later refused is set aside as `.rejected`. The outbox is capped at 2,000 batches or 256 MiB, after which the agent goes back to re-reading the logs. `dashd status` shows how many batches are queued.
 
 ## [0.18.0] - 2026-12-12
 
