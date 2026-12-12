@@ -51,6 +51,12 @@ func outboxDir(stateDB string) string {
 	return filepath.Join(filepath.Dir(stateDB), "push-outbox")
 }
 
+// proxyOutboxDir is where dashd proxy queues: its own directory, so a push
+// agent and a proxy on one machine never number files in the same queue.
+func proxyOutboxDir(db string) string {
+	return filepath.Join(filepath.Dir(db), "proxy-outbox")
+}
+
 // entries lists the queued batches, oldest first.
 func (o *outbox) entries() ([]string, int64, error) {
 	des, err := os.ReadDir(o.dir)

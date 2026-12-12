@@ -184,3 +184,99 @@ func TestTemporaryStatus(t *testing.T) {
 		}
 	}
 }
+
+func proxyCall(key string) model.Call {
+	at := time.Now().UTC().Truncate(time.Second)
+	return model.Call{SessionUID: "llama-swap:box:" + at.Format("2006-01-02"), CallKey: key, Agent: "llama-swap", Machine: "box",
+		Model: "qwen", Time: at, Day: at.Format("2006-01-02"), InputTokens: 10, OutputTokens: 5, TotalTokens: 15, Priced: true}
+}
+
+// The proxy's calls outlive the server being down, and the proxy itself
+// restarting: a new sink over the same directory sends what the old one
+// queued.
+func TestProxyOutboxSurvivesRestart(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "remote.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv, err := web.New(st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := httptest.NewServer(web.WithAuth("tok", nil, srv.Handler()))
+	defer up.Close()
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+
+	dir := filepath.Join(t.TempDir(), "proxy-outbox")
+	ctx := context.Background()
+	first := newRemoteProxySink(down.URL, "tok", "box", nil).withOutbox(dir)
+	for _, k := range []string{"c1", "c2"} {
+		if err := first.RecordCall(proxyCall(k), "llama-swap"); err != nil {
+			t.Fatal(err)
+		}
+		if err := first.Flush(ctx); err != nil {
+			t.Fatalf("Flush with the server down = %v, want nil (queued)", err)
+		}
+	}
+	if names, _, _ := first.outbox.entries(); len(names) != 2 {
+		t.Fatalf("queued %d batches, want 2", len(names))
+	}
+
+	// A restarted proxy: nothing in memory, the queue on disk.
+	second := newRemoteProxySink(up.URL, "tok", "box", nil).withOutbox(dir)
+	if err := second.Flush(ctx); err != nil {
+		t.Fatalf("Flush after restart: %v", err)
+	}
+	if names, _, _ := second.outbox.entries(); len(names) != 0 {
+		t.Errorf("%d batches still queued", len(names))
+	}
+	tot, err := st.Totals(ctx, store.Filter{})
+	if err != nil || tot.Calls != 2 {
+		t.Errorf("server has %d calls (%v), want 2", tot.Calls, err)
+	}
+}
+
+// A batch the server refuses outright is reported and dropped: it is not
+// queued, and not kept in memory to block every later flush.
+func TestProxyRefusedBatchIsDropped(t *testing.T) {
+	rc := &recorder{status: http.StatusBadRequest}
+	ts := httptest.NewServer(rc)
+	defer ts.Close()
+	s := newRemoteProxySink(ts.URL, "", "box", nil).withOutbox(t.TempDir())
+	s.RecordCall(proxyCall("c1"), "x")
+	if err := s.Flush(context.Background()); err == nil || retryable(err) {
+		t.Fatalf("Flush on 400 = %v, want a permanent error", err)
+	}
+	if names, _, _ := s.outbox.entries(); len(names) != 0 || len(s.pending) != 0 {
+		t.Errorf("refused batch kept: %d queued, %d pending", len(names), len(s.pending))
+	}
+	rc.status = http.StatusOK
+	s.RecordCall(proxyCall("c2"), "x")
+	if err := s.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(rc.got) != 1 {
+		t.Errorf("server received %d batches after recovery, want 1 (only c2)", len(rc.got))
+	}
+}
+
+// Once the outbox is full the proxy falls back to holding calls in memory.
+func TestProxyFullOutboxKeepsCallsInMemory(t *testing.T) {
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	s := newRemoteProxySink(down.URL, "", "box", nil).withOutbox(t.TempDir())
+	s.outbox.maxFiles = 1
+	s.RecordCall(proxyCall("c1"), "x")
+	if err := s.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.RecordCall(proxyCall("c2"), "x")
+	if err := s.Flush(context.Background()); !errors.Is(err, errOutboxFull) {
+		t.Fatalf("Flush with a full outbox = %v, want errOutboxFull", err)
+	}
+	if len(s.pending) != 1 {
+		t.Errorf("pending = %d, want the one call kept in memory", len(s.pending))
+	}
+}

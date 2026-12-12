@@ -308,14 +308,41 @@ func (r *remoteSink) postIngest(payload model.IngestRequest) error {
 	return r.sendIngest(gz)
 }
 
-// encodeIngest is the gzipped JSON body of an ingest request.
-func (r *remoteSink) encodeIngest(payload model.IngestRequest) ([]byte, error) {
-	if payload.Developer == "" {
-		payload.Developer = r.developer
+// postIngestBody posts an encoded ingest body (gzipped JSON, as
+// encodeIngest makes) and returns the start of the server's reply. A failure
+// is a *pushError that says whether sending it again later could succeed.
+func postIngestBody(ctx context.Context, client *http.Client, endpoint, token, userAgent string, body []byte) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("build ingest request: %w", err)
 	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Encoding", "gzip")
+	req.Header.Set("User-Agent", userAgent)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, &pushError{err: fmt.Errorf("post %s: %w", endpoint, err), temporary: true}
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return nil, &pushError{err: fmt.Errorf("post %s: status %d: %s", endpoint, resp.StatusCode, strings.TrimSpace(string(msg))),
+			temporary: temporaryStatus(resp.StatusCode)}
+	}
+	ack, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	return ack, nil
+}
+
+// gzipJSON is v as gzipped JSON.
+func gzipJSON(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
-	if err := json.NewEncoder(gz).Encode(payload); err != nil {
+	if err := json.NewEncoder(gz).Encode(v); err != nil {
 		return nil, fmt.Errorf("encode ingest payload: %w", err)
 	}
 	if err := gz.Close(); err != nil {
@@ -324,35 +351,25 @@ func (r *remoteSink) encodeIngest(payload model.IngestRequest) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// encodeIngest is the gzipped JSON body of an ingest request.
+func (r *remoteSink) encodeIngest(payload model.IngestRequest) ([]byte, error) {
+	if payload.Developer == "" {
+		payload.Developer = r.developer
+	}
+	return gzipJSON(payload)
+}
+
 // sendIngest posts an encoded ingest body. A failure is a *pushError that
 // says whether sending it again later could succeed.
 func (r *remoteSink) sendIngest(body []byte) error {
-	req, err := http.NewRequest(http.MethodPost, r.endpoint, bytes.NewReader(body))
+	ackBody, err := postIngestBody(context.Background(), r.client, r.endpoint, r.token, "dashd-push/"+version, body)
 	if err != nil {
-		return fmt.Errorf("build ingest request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Content-Encoding", "gzip")
-	req.Header.Set("User-Agent", "dashd-push/"+version)
-	if r.token != "" {
-		req.Header.Set("Authorization", "Bearer "+r.token)
-	}
-
-	resp, err := r.client.Do(req)
-	if err != nil {
-		return &pushError{err: fmt.Errorf("post %s: %w", r.endpoint, err), temporary: true}
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return &pushError{err: fmt.Errorf("post %s: status %d: %s", r.endpoint, resp.StatusCode, strings.TrimSpace(string(msg))),
-			temporary: temporaryStatus(resp.StatusCode)}
+		return err
 	}
 
 	r.lastPushAt = time.Now()
 	var ack model.IngestResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&ack); err == nil {
+	if err := json.Unmarshal(ackBody, &ack); err == nil {
 		r.noteServer(ack)
 		if ack.ModelsETag != "" && ack.ModelsETag != r.localModelsETag && r.modelsPath != "" {
 			r.SyncModels()
