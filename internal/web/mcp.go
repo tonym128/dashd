@@ -110,6 +110,23 @@ var mcpTools = []mcpToolDef{
 		},
 	},
 	{
+		Name:        "get_recommendations",
+		Description: "Get cost-saving recommendations: subagents or reasoning on a dearer model or effort than needed, context re-cached after breaks, oversized context, and unusually expensive sessions, each with the fix and its savings in dollars (measured or estimated). Defaults to the last 30 days.",
+		InputSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"range":   map[string]any{"type": "string", "description": "Rolling range shortcut (e.g. 7d, 30d, 90d, all); default 30d"},
+				"from":    map[string]any{"type": "string", "description": "Start date YYYY-MM-DD"},
+				"to":      map[string]any{"type": "string", "description": "End date YYYY-MM-DD"},
+				"project": map[string]any{"type": "string", "description": "Filter by project"},
+				"agent":   map[string]any{"type": "string", "description": "Filter by agent"},
+				"model":   map[string]any{"type": "string", "description": "Filter by model"},
+				"machine": map[string]any{"type": "string", "description": "Filter by machine"},
+				"tag":     map[string]any{"type": "string", "description": "Filter by tag"},
+			},
+		},
+	},
+	{
 		Name:        "get_digest",
 		Description: "Get a Markdown usage digest summarizing spend, top models, projects, and insights over the last N days.",
 		InputSchema: map[string]any{
@@ -404,6 +421,19 @@ func (s *Server) callMCPTool(ctx context.Context, name string, args map[string]a
 			insights = []Insight{}
 		}
 		return mcpJSONResult(insights), nil
+
+	case "get_recommendations":
+		q := argsToQuery(args)
+		filter, _, err := parseFilter(q)
+		if err != nil {
+			return mcpErrorResult(err.Error()), nil
+		}
+		s.applyTagFilter(ctx, &filter, q)
+		rep, err := BuildOptimize(ctx, s.store, s.optimizeFilter(filter, q), s.Pricer)
+		if err != nil {
+			return mcpErrorResult(err.Error()), nil
+		}
+		return mcpJSONResult(rep), nil
 
 	case "get_digest":
 		q := argsToQuery(args)
