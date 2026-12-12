@@ -30,7 +30,7 @@ import (
 	"github.com/tonym128/dashd/internal/store"
 )
 
-//go:embed assets/dashboard.css assets/dashboard.js assets/app.js assets/session.js assets/tables.js assets/admin.js assets/favicon.svg
+//go:embed assets/dashboard.css assets/dashboard.js assets/app.js assets/session.js assets/tables.js assets/admin.js assets/util.js assets/favicon.svg
 var assets embed.FS
 
 //go:embed templates/*.html
@@ -204,7 +204,7 @@ func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 	switch name {
 	case "dashboard.css":
 		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	case "dashboard.js", "app.js", "session.js", "tables.js", "admin.js":
+	case "dashboard.js", "app.js", "session.js", "tables.js", "admin.js", "util.js":
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	case "favicon.svg":
 		w.Header().Set("Content-Type", "image/svg+xml")
