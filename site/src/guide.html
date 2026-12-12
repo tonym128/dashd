@@ -24,6 +24,7 @@
       <li><a href="#mcp">MCP server and skill</a>
         <ol><li><a href="#mcp-setup">Connect an agent</a></li><li><a href="#skill">The dashd skill</a></li></ol></li>
       <li><a href="#api">API, SQL and metrics</a></li>
+      <li><a href="#otel">OpenTelemetry export</a></li>
       <li><a href="#proxy">Proxy and budgets</a></li>
       <li><a href="#security">Security</a></li>
       <li><a href="#upgrading">Upgrading and backups</a></li>
@@ -327,6 +328,14 @@ curl -fsSL https://raw.githubusercontent.com/tonym128/dashd/main/skills/dashd/SK
 dashd insights -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token
 dashd query    -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token \
   -sql "SELECT model, COUNT(*) AS calls, ROUND(SUM(cost_usd),2) AS usd FROM call GROUP BY model ORDER BY usd DESC"</code></pre>
+    </section>
+
+    <section id="otel" aria-labelledby="otel-h">
+      <h2 id="otel-h">OpenTelemetry export</h2>
+      <p><code>dashd otel</code> sends calls and tool calls to an OpenTelemetry collector over OTLP/HTTP, so agent spend sits beside your other telemetry. Each session is a trace, each call a <code>chat</code> span and each tool call an <code>execute_tool</code> span, with the GenAI conventions' attributes and dashd's cost. Token, cost and call counts go as delta metrics. Each record is sent once, and only after the collector accepts it, so it can run from cron or keep going with <code>-otel-every</code>.</p>
+      <pre><code>dashd otel -otel-endpoint https://otlp.example.com -otel-headers-file ~/.config/dashd/otel.headers
+dashd serve-and-scan -otel-every 1m   <span class="c"># OTEL_EXPORTER_OTLP_ENDPOINT and _HEADERS work too</span></code></pre>
+      <p>No prompt, response or tool argument is sent, because dashd stores none. <code>-out -</code> prints the first batch's requests instead of sending them.</p>
     </section>
 
     <section id="proxy" aria-labelledby="proxy-h">

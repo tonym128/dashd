@@ -26,6 +26,7 @@ func resolveSecrets(o *options) error {
 		{&o.ingestToken, o.ingestTokenFile, "DASHD_INGEST_TOKEN", "-ingest-token-file"},
 		{&o.adminToken, o.adminTokenFile, "DASHD_ADMIN_TOKEN", "-admin-token-file"},
 		{&o.oidcClientSecret, o.oidcClientSecretFile, "DASHD_OIDC_CLIENT_SECRET", "-oidc-client-secret-file"},
+		{&o.otelHeaders, o.otelHeadersFile, "OTEL_EXPORTER_OTLP_HEADERS", "-otel-headers-file"},
 	} {
 		if *t.val != "" {
 			continue
