@@ -22,6 +22,9 @@ type Config struct {
 	IntervalText  string        `json:"interval,omitempty"`
 	// NoNotify turns off desktop notifications when a limit turns amber or red.
 	NoNotify bool `json:"no_notify,omitempty"`
+	// AutoUpdate installs a new release as soon as the daily check finds one,
+	// instead of offering it in the menu.
+	AutoUpdate bool `json:"auto_update,omitempty"`
 	// token is resolved from ReadTokenFile or DASHD_READ_TOKEN.
 	token string
 }
@@ -40,14 +43,16 @@ func configPath() (string, error) {
 // options is the parsed command line.
 type options struct {
 	Config
-	save        bool
-	autostart   string
-	showVersion bool
-	configFile  string
-	remoteSet   bool
-	tokenSet    bool
-	intervalSet bool
-	notifySet   bool
+	save          bool
+	autostart     string
+	showVersion   bool
+	update        bool
+	autoUpdateSet bool
+	configFile    string
+	remoteSet     bool
+	tokenSet      bool
+	intervalSet   bool
+	notifySet     bool
 }
 
 func parseArgs(args []string, stderr io.Writer) (options, error) {
@@ -58,9 +63,11 @@ func parseArgs(args []string, stderr io.Writer) (options, error) {
 	fs.StringVar(&o.ReadTokenFile, "read-token-file", "", "a file holding a read token for the server (or set DASHD_READ_TOKEN)")
 	fs.DurationVar(&o.Interval, "interval", time.Minute, "how often to refresh")
 	notifyOn := fs.Bool("notify", true, "show a desktop notification when a plan limit reaches 80% or 100%")
-	fs.BoolVar(&o.save, "save", false, "save -remote, -read-token-file, -interval and -notify as the defaults, then exit")
+	fs.BoolVar(&o.save, "save", false, "save -remote, -read-token-file, -interval, -notify and -auto-update as the defaults, then exit")
 	fs.StringVar(&o.autostart, "autostart", "", "on: start the tray at login; off: stop doing so; then exit")
 	fs.BoolVar(&o.showVersion, "version", false, "print the version and exit")
+	fs.BoolVar(&o.update, "update", false, "install the latest release over this app, then exit")
+	fs.BoolVar(&o.AutoUpdate, "auto-update", false, "install new releases automatically (otherwise the menu offers them)")
 	fs.StringVar(&o.configFile, "config", "", "the config file (default: <user config dir>/dashd/tray.json)")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, `dashd-tray shows dashd's spend and plan-limit use in the menu bar or
@@ -68,6 +75,7 @@ notification area, and opens the dashboard.
 
   dashd-tray -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token -save
   dashd-tray -autostart on
+  dashd-tray -update
 
 Flags:
 `)
@@ -89,6 +97,8 @@ Flags:
 			o.intervalSet = true
 		case "notify":
 			o.notifySet = true
+		case "auto-update":
+			o.autoUpdateSet = true
 		}
 	})
 	o.NoNotify = !*notifyOn
@@ -129,6 +139,9 @@ func (o *options) load() error {
 		if !o.notifySet {
 			o.NoNotify = saved.NoNotify
 		}
+		if !o.autoUpdateSet {
+			o.AutoUpdate = saved.AutoUpdate
+		}
 	}
 	if o.Interval < 10*time.Second {
 		o.Interval = 10 * time.Second
@@ -158,7 +171,7 @@ func (o *options) saveConfig() (string, error) {
 			return "", err
 		}
 	}
-	c := Config{Remote: o.Remote, ReadTokenFile: o.ReadTokenFile, IntervalText: o.Interval.String(), NoNotify: o.NoNotify}
+	c := Config{Remote: o.Remote, ReadTokenFile: o.ReadTokenFile, IntervalText: o.Interval.String(), NoNotify: o.NoNotify, AutoUpdate: o.AutoUpdate}
 	if c.ReadTokenFile != "" {
 		if abs, err := filepath.Abs(expandHome(c.ReadTokenFile)); err == nil {
 			c.ReadTokenFile = abs
