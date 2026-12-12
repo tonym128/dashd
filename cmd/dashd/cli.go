@@ -167,7 +167,7 @@ type options struct {
 	budgetsFile   string
 	providerUsage bool
 	// period is the range `dashd top` starts on.
-	period  string
+	period string
 
 	// OpenTelemetry export: otel, and -otel-every for the serve commands.
 	otelEndpoint    string
