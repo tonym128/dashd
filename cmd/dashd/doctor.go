@@ -37,7 +37,11 @@ func runDoctor(ctx context.Context, o options, out io.Writer) error {
 	}
 
 	if info, err := os.Stat(o.models); err != nil {
-		fmt.Fprintf(out, "models:   missing at %s (fallback table only)\n", o.models)
+		updated := "-"
+		if p, err := source.NewFallbackPricer(); err == nil {
+			updated = dash(p.FallbackUpdated())
+		}
+		fmt.Fprintf(out, "models:   missing at %s (fallback table only, rates from %s)\n", o.models, updated)
 	} else {
 		fmt.Fprintf(out, "models:   %s (%d bytes, updated %s)\n",
 			o.models, info.Size(), info.ModTime().Format("2006-01-02 15:04"))

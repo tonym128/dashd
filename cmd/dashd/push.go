@@ -107,6 +107,12 @@ type remoteSink struct {
 	// instanceChanged is set when the server reports a different database
 	// than the one this agent's cursors were built against.
 	instanceChanged bool
+
+	// outbox, when set, keeps batches the server could not take; see
+	// outbox.go. outboxErr is why the oldest is still queued, nil when the
+	// queue is empty.
+	outbox    *outbox
+	outboxErr error
 }
 
 func newRemoteSink(remoteURL, token, machine string) *remoteSink {
@@ -136,6 +142,11 @@ func (r *remoteSink) withModelsSync(modelsPath string, pricer *source.Pricer, lo
 
 func (r *remoteSink) withState(st *store.Store) *remoteSink {
 	r.state = st
+	return r
+}
+
+func (r *remoteSink) withOutbox(dir string) *remoteSink {
+	r.outbox = newOutbox(dir)
 	return r
 }
 
@@ -223,7 +234,59 @@ func (r *remoteSink) Flush() error {
 	r.pending = map[string]model.IngestSession{}
 	r.order = nil
 	r.orphaned = nil
-	return r.postIngest(req)
+	gz, err := r.encodeIngest(req)
+	if err != nil {
+		return err
+	}
+	if r.outbox == nil {
+		return r.sendIngest(gz)
+	}
+	// Anything already queued goes first. If it still can't, this batch
+	// queues behind it rather than overtaking it.
+	if err := r.drainOutbox(); err != nil {
+		if qerr := r.outbox.put(gz); qerr != nil {
+			return errors.Join(err, qerr)
+		}
+		return nil
+	}
+	err = r.sendIngest(gz)
+	if err == nil || !retryable(err) {
+		return err
+	}
+	if qerr := r.outbox.put(gz); qerr != nil {
+		return errors.Join(err, qerr)
+	}
+	r.outboxErr = err
+	r.log.Warn("server unavailable; batch kept in the outbox", "dir", r.outbox.dir, "error", err)
+	return nil
+}
+
+// drainOutbox sends the queued batches. It returns an error only when one
+// that can still succeed is left queued; batches the server refused outright
+// are set aside and logged.
+func (r *remoteSink) drainOutbox() error {
+	if r.outbox == nil {
+		return nil
+	}
+	sent, err := r.outbox.drain(r.sendIngest)
+	if sent > 0 {
+		r.log.Info("sent queued batches", "batches", sent)
+	}
+	if err != nil && !retryable(err) {
+		r.log.Warn("the server refused queued batches; set aside as .rejected", "dir", r.outbox.dir, "error", err)
+		err = nil
+	}
+	r.outboxErr = err
+	return err
+}
+
+// queued is how many batches wait in the outbox.
+func (r *remoteSink) queued() int {
+	if r.outbox == nil {
+		return 0
+	}
+	names, _, _ := r.outbox.entries()
+	return len(names)
 }
 
 // SendHeartbeat sends an empty ingest payload so the remote server records
@@ -238,19 +301,33 @@ func (r *remoteSink) SendHeartbeat(lastErr error) error {
 }
 
 func (r *remoteSink) postIngest(payload model.IngestRequest) error {
+	gz, err := r.encodeIngest(payload)
+	if err != nil {
+		return err
+	}
+	return r.sendIngest(gz)
+}
+
+// encodeIngest is the gzipped JSON body of an ingest request.
+func (r *remoteSink) encodeIngest(payload model.IngestRequest) ([]byte, error) {
 	if payload.Developer == "" {
 		payload.Developer = r.developer
 	}
 	var buf bytes.Buffer
 	gz := gzip.NewWriter(&buf)
 	if err := json.NewEncoder(gz).Encode(payload); err != nil {
-		return fmt.Errorf("encode ingest payload: %w", err)
+		return nil, fmt.Errorf("encode ingest payload: %w", err)
 	}
 	if err := gz.Close(); err != nil {
-		return fmt.Errorf("compress ingest payload: %w", err)
+		return nil, fmt.Errorf("compress ingest payload: %w", err)
 	}
+	return buf.Bytes(), nil
+}
 
-	req, err := http.NewRequest(http.MethodPost, r.endpoint, &buf)
+// sendIngest posts an encoded ingest body. A failure is a *pushError that
+// says whether sending it again later could succeed.
+func (r *remoteSink) sendIngest(body []byte) error {
+	req, err := http.NewRequest(http.MethodPost, r.endpoint, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("build ingest request: %w", err)
 	}
@@ -263,13 +340,14 @@ func (r *remoteSink) postIngest(payload model.IngestRequest) error {
 
 	resp, err := r.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("post %s: %w", r.endpoint, err)
+		return &pushError{err: fmt.Errorf("post %s: %w", r.endpoint, err), temporary: true}
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("post %s: status %d: %s", r.endpoint, resp.StatusCode, strings.TrimSpace(string(msg)))
+		return &pushError{err: fmt.Errorf("post %s: status %d: %s", r.endpoint, resp.StatusCode, strings.TrimSpace(string(msg))),
+			temporary: temporaryStatus(resp.StatusCode)}
 	}
 
 	r.lastPushAt = time.Now()
@@ -323,7 +401,14 @@ func (r *remoteSink) resetCursors(reason string) error {
 
 // runPass runs one scan pass and handles what it learned about the server.
 func (r *remoteSink) runPass(ctx context.Context, scanner *scan.Scanner) error {
+	// The queue first, so a pass with nothing new still empties it.
+	_ = r.drainOutbox()
 	err := scanner.RunOnce(ctx)
+	if err == nil && r.outboxErr != nil {
+		// Delivered as far as the cursors go, but not to the server yet:
+		// that is still a failure to report, and to back off from.
+		err = fmt.Errorf("%d batches waiting in the outbox: %w", r.queued(), r.outboxErr)
+	}
 	r.recordOutcome(err)
 	if err == nil {
 		if gerr := r.sendCommits(ctx); gerr != nil {

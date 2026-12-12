@@ -320,3 +320,23 @@ func TestNotifyFlagIsSaved(t *testing.T) {
 		t.Fatalf("-notify must override the saved value: %v", err)
 	}
 }
+
+func TestAutoUpdateFlagIsSaved(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "tray.json")
+	var errb bytes.Buffer
+	o, err := parseArgs([]string{"-config", cfg, "-auto-update"}, &errb)
+	if err != nil || !o.AutoUpdate {
+		t.Fatalf("%+v %v", o, err)
+	}
+	if _, err := o.saveConfig(); err != nil {
+		t.Fatal(err)
+	}
+	o2, _ := parseArgs([]string{"-config", cfg}, &errb)
+	if err := o2.load(); err != nil || !o2.AutoUpdate {
+		t.Fatalf("saved -auto-update not loaded: %+v %v", o2, err)
+	}
+	o3, _ := parseArgs([]string{"-config", cfg, "-auto-update=false"}, &errb)
+	if err := o3.load(); err != nil || o3.AutoUpdate {
+		t.Fatalf("-auto-update=false must override the saved value: %v", err)
+	}
+}

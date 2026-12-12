@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // Start at login is an XDG autostart entry, which GNOME, KDE, XFCE and
@@ -31,4 +32,11 @@ func openURL(u string) error { return exec.Command("xdg-open", u).Start() }
 // notify shows a desktop notification through the freedesktop service.
 func notify(title, body string) error {
 	return exec.Command("notify-send", "-a", "dashd", title, body).Run()
+}
+
+// relaunch starts the app at exe in its own session, so it outlives this one.
+func relaunch(exe string, args []string) error {
+	cmd := exec.Command(exe, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return cmd.Start()
 }
