@@ -1,9 +1,7 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -60,6 +58,14 @@ type remoteProxySink struct {
 
 	mu      sync.Mutex
 	pending []model.IngestSession
+
+	// flushMu keeps one flush at a time, so a flush started by RecordCall and
+	// one from the ticker never send or queue concurrently.
+	flushMu sync.Mutex
+	// outbox, when set, keeps batches the server could not take on disk
+	// (see outbox.go); outboxErr is why the oldest is still queued.
+	outbox    *outbox
+	outboxErr error
 }
 
 func newRemoteProxySink(remoteURL, token, machine string, log *slog.Logger) *remoteProxySink {
@@ -101,47 +107,98 @@ func (s *remoteProxySink) RecordCall(call model.Call, sessionTitle string) error
 	return nil
 }
 
+func (s *remoteProxySink) withOutbox(dir string) *remoteProxySink {
+	s.outbox = newOutbox(dir)
+	return s
+}
+
+// Flush sends the calls recorded since the last flush.
+//
+// With an outbox, batches already queued go first, and a batch the server
+// can't take for now is queued on disk behind them, so it survives restarts
+// and Flush reports success. Without one, or once the outbox is full, the
+// calls stay in memory for the next flush. Either way a batch the server
+// refuses outright is dropped and reported, not retried forever.
 func (s *remoteProxySink) Flush(ctx context.Context) error {
+	s.flushMu.Lock()
+	defer s.flushMu.Unlock()
+
 	s.mu.Lock()
-	if len(s.pending) == 0 {
-		s.mu.Unlock()
-		return nil
-	}
 	batch := s.pending
 	s.pending = nil
 	s.mu.Unlock()
 
-	payload := model.IngestRequest{
+	var queueErr error
+	if s.outbox != nil {
+		queueErr = s.drainOutbox(ctx)
+	}
+	if len(batch) == 0 {
+		return queueErr
+	}
+
+	body, err := gzipJSON(model.IngestRequest{
 		Machine:   s.machine,
 		Sessions:  batch,
 		Version:   version,
 		Developer: s.developer,
-	}
-	body, err := json.Marshal(payload)
+	})
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(body))
-	if err != nil {
-		s.requeue(batch)
-		return err
+	if queueErr == nil {
+		// Nothing waiting ahead of this batch: send it.
+		err = s.send(ctx, body)
+		if err == nil {
+			return nil
+		}
+		if !retryable(err) {
+			return fmt.Errorf("the server refused %d calls, which are dropped: %w", len(batch), err)
+		}
+	} else {
+		err = queueErr
 	}
-	req.Header.Set("Content-Type", "application/json")
-	if s.token != "" {
-		req.Header.Set("Authorization", "Bearer "+s.token)
+	if s.outbox != nil {
+		qerr := s.outbox.put(body)
+		if qerr == nil {
+			s.setOutboxErr(err)
+			return nil
+		}
+		err = errors.Join(err, qerr)
 	}
-	resp, err := s.client.Do(req)
-	if err != nil {
-		s.requeue(batch)
-		return err
+	s.requeue(batch)
+	return err
+}
+
+func (s *remoteProxySink) send(ctx context.Context, body []byte) error {
+	_, err := postIngestBody(ctx, s.client, s.endpoint, s.token, "dashd-proxy/"+version, body)
+	return err
+}
+
+// drainOutbox sends the queued batches in order. It returns an error only
+// when one that can still succeed is left queued.
+func (s *remoteProxySink) drainOutbox(ctx context.Context) error {
+	sent, err := s.outbox.drain(func(b []byte) error { return s.send(ctx, b) })
+	if sent > 0 {
+		s.log.Info("sent queued batches", "batches", sent)
 	}
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	if resp.StatusCode >= 400 {
-		s.requeue(batch)
-		return fmt.Errorf("ingest %s: %d %s", s.endpoint, resp.StatusCode, strings.TrimSpace(string(respBody)))
+	if err != nil && !retryable(err) {
+		s.log.Warn("the server refused queued batches; set aside as .rejected", "dir", s.outbox.dir, "error", err)
+		err = nil
 	}
-	return nil
+	s.setOutboxErr(err)
+	return err
+}
+
+// setOutboxErr records why the queue is stuck, logging only when that
+// starts or ends rather than on every 5-second flush.
+func (s *remoteProxySink) setOutboxErr(err error) {
+	switch {
+	case err != nil && s.outboxErr == nil:
+		s.log.Warn("server unavailable; keeping batches in the outbox until it is back", "dir", s.outbox.dir, "error", err)
+	case err == nil && s.outboxErr != nil:
+		s.log.Info("server reachable again; outbox emptied")
+	}
+	s.outboxErr = err
 }
 
 func (s *remoteProxySink) requeue(batch []model.IngestSession) {
@@ -174,6 +231,11 @@ func runProxy(ctx context.Context, o options, st *store.Store, log *slog.Logger,
 			tok = o.authToken
 		}
 		rsink = newRemoteProxySink(o.remote, tok, o.machine, log)
+		if o.db != "" {
+			// Beside the database the proxy would use in local mode, which
+			// in remote mode is otherwise unused.
+			rsink.withOutbox(proxyOutboxDir(o.db))
+		}
 		rsink.developer = o.developer
 		sink = rsink
 	} else {

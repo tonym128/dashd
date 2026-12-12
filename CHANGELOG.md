@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `dashd proxy -remote` keeps calls the server can't take in an on-disk outbox (`proxy-outbox/` in the directory of `-db`) and sends them, oldest first, when the server answers again. Before, they were held in memory only, so a proxy restart during an outage lost them. Past 2,000 calls the oldest were also dropped.
+
+### Fixed
+
+- `dashd proxy -remote` no longer retries a batch the server refuses outright (a 400, say) on every flush, which held back every call after it. The batch is dropped and the error logged. The proxy also sends gzipped batches now, as the push agent does.
+
 ## [0.19.0] - 2026-12-12
 
 ### Added

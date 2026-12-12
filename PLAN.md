@@ -67,8 +67,6 @@ configurable status line, the leaderboard, and the logo. See
   only; the Machines table covers side-by-side totals.
 
 ### Agent
-- **Outbox for `dashd proxy`'s remote sink.** Only `dashd push` queues
-  today.
 - **Rate limits beyond Claude Code.** Only its logs were seen to record them.
 - **macOS Keychain** for the token (today: a 0600 file).
 
