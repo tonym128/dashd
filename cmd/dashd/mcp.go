@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/limits"
+	"github.com/tonym128/dashd/internal/source"
 	"github.com/tonym128/dashd/internal/store"
 	"github.com/tonym128/dashd/internal/web"
 )
@@ -38,6 +39,12 @@ func runMCP(ctx context.Context, o options, st *store.Store, in io.Reader, out i
 		localSrv.Version = version
 		localSrv.DailyBudget = o.dailyBudget
 		localSrv.MonthlyBudget = o.monthlyBudget
+		// get_recommendations re-costs calls on other models.
+		if pricer, err := source.NewPricer(o.models, ""); err == nil {
+			localSrv.Pricer = priceAt(pricer)
+		} else if pricer, err := source.NewFallbackPricer(); err == nil {
+			localSrv.Pricer = priceAt(pricer)
+		}
 		if o.tagsFile != "" {
 			localSrv.Tags, err = web.LoadTags(o.tagsFile)
 			if err != nil {

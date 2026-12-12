@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"html/template"
 	"log/slog"
@@ -499,13 +500,10 @@ func isSecureRequest(r *http.Request, trustProxy bool) bool {
 	return trustProxy && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
-var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sign in · dashd</title>
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<style>
-:root{color-scheme:light dark;--bg:#0f1115;--card:#171a21;--text:#e6e8ee;--muted:#9aa3b2;--accent:#5b8def;--err:#f87171}
+// loginCSS is the sign-in page's whole stylesheet. Its hash, not
+// 'unsafe-inline', is what the page's CSP allows, so it is kept byte for byte
+// in one constant that both the page and the hash are made from.
+const loginCSS = `:root{color-scheme:light dark;--bg:#0f1115;--card:#171a21;--text:#e6e8ee;--muted:#9aa3b2;--accent:#5b8def;--err:#f87171}
 @media (prefers-color-scheme: light){:root{--bg:#f5f6f8;--card:#fff;--text:#14171f;--muted:#5b6475}}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif;padding:16px}
 form{background:var(--card);padding:28px;border-radius:12px;width:100%;max-width:360px;box-shadow:0 4px 24px rgba(0,0,0,.2)}
@@ -516,7 +514,20 @@ button{margin-top:16px;width:100%;padding:10px;border:0;border-radius:8px;backgr
 .err{color:var(--err);font-size:14px;margin-bottom:12px}
 .sso{display:block;text-align:center;margin:12px 0 4px;padding:10px;border-radius:8px;background:var(--accent);color:#fff;text-decoration:none}
 .or{text-align:center;margin:12px 0}
-</style></head><body>
+`
+
+// loginStyleHash is loginCSS's CSP source expression.
+var loginStyleHash = func() string {
+	sum := sha256.Sum256([]byte(loginCSS))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+}()
+
+var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign in · dashd</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>` + loginCSS + `</style></head><body>
 <form method="post" action="/login">
 <h1>dashd</h1>
 {{if .Error}}<div class="err" role="alert">{{.Error}}</div>{{end}}

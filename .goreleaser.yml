@@ -115,28 +115,39 @@ nfpms:
       - src: packaging/dashd-push.service
         dst: /usr/lib/systemd/user/dashd-push.service
 
-# Homebrew tap and Scoop bucket. Both publish only when their token is
+# Homebrew tap, Scoop bucket and winget.
+#
+# The tap and the bucket are pushed over SSH with a deploy key that can write
+# to that one repository and nothing else; the release workflow writes each
+# key to a file and passes its path. winget submits a pull request to
+# microsoft/winget-pkgs from the tonym128/winget-pkgs fork, which needs a
+# token that can open it. Each publishes only when its key or token is
 # configured, so a fork without them still releases cleanly.
-brews:
+homebrew_casks:
   - name: dashd
     ids: [default]
     repository:
       owner: tonym128
       name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-    skip_upload: '{{ if index .Env "HOMEBREW_TAP_GITHUB_TOKEN" }}false{{ else }}true{{ end }}'
-    homepage: https://github.com/tonym128/dashd
-    description: Self-hosted dashboard of what your coding agents cost.
+      git:
+        url: git@github.com:tonym128/homebrew-tap.git
+        private_key: "{{ .Env.HOMEBREW_TAP_KEY_FILE }}"
+    skip_upload: '{{ if index .Env "HOMEBREW_TAP_KEY_FILE" }}false{{ else }}true{{ end }}'
+    directory: Casks
+    homepage: https://tonym128.github.io/dashd/
+    description: Self-hosted dashboard of what your coding agents cost
     license: MIT
-    install: |
-      bin.install "dashd"
-      pkgshare.install "models.json"
+    binaries: [dashd]
+    # The binary is not notarized; without this macOS would refuse to run it.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/dashd"]
+          end
     caveats: |
-      Prices live in #{opt_pkgshare}/models.json; pass it with
-        dashd -models #{opt_pkgshare}/models.json
-      or run `dashd update-models -models ~/.local/share/dashd/models.json`.
-    test: |
-      system "#{bin}/dashd", "-version"
+      Download current model prices once with:
+        dashd update-models
 
 scoops:
   - name: dashd
@@ -144,11 +155,44 @@ scoops:
     repository:
       owner: tonym128
       name: scoop-bucket
-      token: "{{ .Env.SCOOP_BUCKET_GITHUB_TOKEN }}"
-    skip_upload: '{{ if index .Env "SCOOP_BUCKET_GITHUB_TOKEN" }}false{{ else }}true{{ end }}'
-    homepage: https://github.com/tonym128/dashd
+      git:
+        url: git@github.com:tonym128/scoop-bucket.git
+        private_key: "{{ .Env.SCOOP_BUCKET_KEY_FILE }}"
+    skip_upload: '{{ if index .Env "SCOOP_BUCKET_KEY_FILE" }}false{{ else }}true{{ end }}'
+    homepage: https://tonym128.github.io/dashd/
     description: Self-hosted dashboard of what your coding agents cost.
     license: MIT
+
+winget:
+  - name: dashd
+    ids: [default]
+    package_identifier: tonym128.dashd
+    publisher: tonym128
+    publisher_url: https://github.com/tonym128
+    publisher_support_url: https://github.com/tonym128/dashd/issues
+    author: tonym128
+    homepage: https://tonym128.github.io/dashd/
+    short_description: Self-hosted dashboard of what your coding agents cost.
+    description: >-
+      dashd reads the logs Claude Code, Codex, Gemini CLI, Antigravity and other
+      coding agents write, prices every call, and shows spend and plan-limit use
+      in a dashboard, a status line, a tray app and an MCP server.
+    license: MIT
+    license_url: https://github.com/tonym128/dashd/blob/main/LICENSE
+    release_notes_url: "https://github.com/tonym128/dashd/releases/tag/{{ .Tag }}"
+    tags: [ai, llm, claude, codex, cost, dashboard]
+    repository:
+      owner: tonym128
+      name: winget-pkgs
+      branch: "dashd-{{ .Version }}"
+      token: "{{ .Env.WINGET_GITHUB_TOKEN }}"
+      pull_request:
+        enabled: true
+        base:
+          owner: microsoft
+          name: winget-pkgs
+          branch: master
+    skip_upload: '{{ if index .Env "WINGET_GITHUB_TOKEN" }}false{{ else }}true{{ end }}'
 
 changelog:
   sort: asc

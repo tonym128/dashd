@@ -31,7 +31,7 @@ func (s localSource) Get(ctx context.Context, path string, q url.Values) ([]byte
 	if err != nil {
 		return nil, err
 	}
-	rec := &recorder{header: http.Header{}, status: http.StatusOK}
+	rec := &handlerRecorder{header: http.Header{}, status: http.StatusOK}
 	s.h.ServeHTTP(rec, req)
 	if rec.status != http.StatusOK {
 		return nil, fmt.Errorf("%s: %d %s", path, rec.status, strings.TrimSpace(rec.body.String()))
@@ -39,21 +39,21 @@ func (s localSource) Get(ctx context.Context, path string, q url.Values) ([]byte
 	return rec.body.Bytes(), nil
 }
 
-// recorder is the smallest http.ResponseWriter that keeps what it is given.
-type recorder struct {
+// handlerRecorder is the smallest http.ResponseWriter that keeps what it is given.
+type handlerRecorder struct {
 	header http.Header
 	status int
 	body   bytes.Buffer
 	wrote  bool
 }
 
-func (r *recorder) Header() http.Header { return r.header }
-func (r *recorder) WriteHeader(code int) {
+func (r *handlerRecorder) Header() http.Header { return r.header }
+func (r *handlerRecorder) WriteHeader(code int) {
 	if !r.wrote {
 		r.status, r.wrote = code, true
 	}
 }
-func (r *recorder) Write(b []byte) (int, error) {
+func (r *handlerRecorder) Write(b []byte) (int, error) {
 	r.wrote = true
 	return r.body.Write(b)
 }

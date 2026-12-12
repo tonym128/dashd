@@ -163,6 +163,8 @@ func run(o options, command string, stdout io.Writer) error {
 			return runRemoteStats(ctx, o, stdout)
 		case "insights":
 			return runRemoteInsights(ctx, o, stdout)
+		case "optimize":
+			return runRemoteOptimize(ctx, o, stdout)
 		case "top":
 			return runTop(ctx, o, nil, stdout, log)
 		case "digest":
@@ -220,6 +222,8 @@ func run(o options, command string, stdout io.Writer) error {
 		return printStats(st, stdout)
 	case "insights":
 		return runInsights(ctx, o, st, stdout)
+	case "optimize":
+		return runOptimize(ctx, o, st, stdout)
 	case "top":
 		return runTop(ctx, o, st, stdout, log)
 	case "digest":
@@ -303,6 +307,7 @@ func run(o options, command string, stdout io.Writer) error {
 		rsink = newRemoteSink(o.remote, pushToken, o.machine).
 			withModelsSync(o.models, pricer, log).
 			withState(st).
+			withOutbox(outboxDir(o.db)).
 			withRedaction(redact, o.redactTitles)
 		rsink.git = o.git
 		rsink.developer = o.developer
@@ -750,6 +755,7 @@ func warnIfFallbackOnly(pricer *source.Pricer, modelsPath string, log *slog.Logg
 		"models", modelsPath,
 		"priced_from", "embedded fallback table",
 		"fallback_models", pricer.FallbackSize(),
+		"fallback_updated", pricer.FallbackUpdated(),
 		"live_models", 0,
 		"effect", "models absent from the fallback table are reported unpriced; "+
 			"fallback rows may be older than the provider's current rates",

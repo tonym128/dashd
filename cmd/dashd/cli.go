@@ -26,7 +26,7 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "top", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "top", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
 
 // subcommands are the commands that take a second word: `dashd token create`.
 var subcommands = map[string][]string{
@@ -275,13 +275,13 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.BoolVar(&o.redactTitles, "redact-titles", false, "for 'push', do not send session titles")
 	fs.DurationVar(&o.autoUpdate, "auto-update", 0,
 		"for 'push', check for a new release on this interval and restart into it (e.g. 24h); 0 disables")
-	fs.StringVar(&o.since, "since", "", "for insights/export/digest, only calls on or after YYYY-MM-DD")
-	fs.StringVar(&o.until, "until", "", "for insights/export/digest, only calls on or before YYYY-MM-DD")
-	fs.StringVar(&o.project, "project", "", "for insights/export/digest/top, comma-separated projects")
-	fs.StringVar(&o.agent, "agent", "", "for insights/export/digest/top, comma-separated agents")
-	fs.StringVar(&o.modelFilter, "model", "", "for insights/export/digest/top, comma-separated models")
-	fs.StringVar(&o.onlyMachine, "only-machine", "", "for insights/export/digest/top, comma-separated machines")
-	fs.BoolVar(&o.jsonOut, "json", false, "for insights/status, print JSON")
+	fs.StringVar(&o.since, "since", "", "for insights/optimize/export/digest, only calls on or after YYYY-MM-DD")
+	fs.StringVar(&o.until, "until", "", "for insights/optimize/export/digest, only calls on or before YYYY-MM-DD")
+	fs.StringVar(&o.project, "project", "", "for insights/optimize/export/digest/top, comma-separated projects")
+	fs.StringVar(&o.agent, "agent", "", "for insights/optimize/export/digest/top, comma-separated agents")
+	fs.StringVar(&o.modelFilter, "model", "", "for insights/optimize/export/digest/top, comma-separated models")
+	fs.StringVar(&o.onlyMachine, "only-machine", "", "for insights/optimize/export/digest/top, comma-separated machines")
+	fs.BoolVar(&o.jsonOut, "json", false, "for insights/optimize/status, print JSON")
 	fs.StringVar(&o.format, "format", "csv", "for 'export', csv or json")
 	fs.StringVar(&o.out, "out", "", "for 'export'/'backup', the output file (export defaults to stdout)")
 	fs.StringVar(&o.webhookURL, "webhook-url", "",
@@ -438,6 +438,7 @@ Commands:
   self-update     download and install the latest dashd release binary
   doctor          check local agent logs, pricing, database, and remote server
   insights        print plain-English usage and cost insights (local DB or -remote)
+  optimize        print cost-saving recommendations with their savings, last 30 days by default (local DB or -remote)
   top             full-screen terminal view of spend: periods, models, projects, agents, sessions, tools, machines, limits (local DB or -remote)
   stats           print totals from the database (local DB or -remote)
   query           run a read-only SQL query (-sql) or inspect -schema (local DB or -remote)
