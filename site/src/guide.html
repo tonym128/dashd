@@ -246,7 +246,7 @@ $4.12 today · 1.8M tok · 62 tok/s · claude-sonnet-4-5 71% · 42% 5-hour</code
       </ul>
       <pre><code>dashd-tray -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token -save
 dashd-tray -autostart on       <span class="c"># LaunchAgent, XDG autostart or the Windows Run key</span></code></pre>
-      <p>Download <code>dashd-tray_&lt;version&gt;_&lt;os&gt;_&lt;arch&gt;</code> from the release. On macOS, move <strong>dashd tray.app</strong> to Applications; it isn't notarized, so the first time, right-click it and choose Open. On Linux it needs a tray that supports StatusNotifierItem: KDE, GNOME with the AppIndicator extension, XFCE, Cinnamon and most others. The tray app doesn't update itself: replace it with each release; its settings are kept.</p>
+      <p>Download <code>dashd-tray_&lt;version&gt;_&lt;os&gt;_&lt;arch&gt;</code> from the release. On macOS, move <strong>dashd tray.app</strong> to Applications; it isn't notarized, so the first time, right-click it and choose Open. On Linux it needs a tray that supports StatusNotifierItem: KDE, GNOME with the AppIndicator extension, XFCE, Cinnamon and most others. It checks for a new release daily and offers <strong>Update to</strong> the new version in its menu, which installs it and restarts. <code>-auto-update</code> installs releases without asking, and <code>dashd-tray -update</code> updates from the command line. Downloads are checked against the release's checksums first.</p>
     </section>
 
     <section id="mcp" aria-labelledby="mcp-h">

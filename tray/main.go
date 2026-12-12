@@ -34,6 +34,27 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	exe := executable()
+	// Windows moves the running app aside to update it; that copy can go now.
+	_ = os.Remove(exe + ".old")
+	if o.update {
+		u := newUpdater(runtime.GOOS, runtime.GOARCH)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+		latest, newer, err := u.latest(ctx)
+		if err == nil && !newer && version != "dev" {
+			fmt.Fprintf(stdout, "dashd-tray %s is up to date (latest release %s).\n", version, latest)
+			return 0
+		}
+		if err == nil {
+			err = u.install(ctx, latest, exe)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, "dashd-tray:", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "Updated dashd-tray to %s. Quit and reopen it to use the new version.\n", latest)
+		return 0
+	}
 	if o.autostart != "" {
 		if err := setAutostart(exe, o.autostart == "on"); err != nil {
 			fmt.Fprintln(stderr, "dashd-tray:", err)
@@ -55,7 +76,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "Saved to %s. Run dashd-tray with no flags to use it, and -autostart on to start it at login.\n", path)
 		return 0
 	}
-	t := &tray{opts: o, exe: exe, client: &Client{Base: o.Remote, Token: o.token, HTTP: newHTTPClient()}}
+	t := &tray{opts: o, exe: exe, args: args, client: &Client{Base: o.Remote, Token: o.token, HTTP: newHTTPClient()},
+		updater: newUpdater(runtime.GOOS, runtime.GOARCH)}
 	systray.Run(t.ready, func() {})
 	return 0
 }
@@ -82,6 +104,15 @@ type tray struct {
 	lines   []*systray.MenuItem
 	refresh chan struct{}
 	alerts  alerter
+	// args are the flags the app was started with, for the restart after an
+	// update.
+	args    []string
+	updater *updater
+	// update is the menu item that offers a new release; hidden until there
+	// is one.
+	update *systray.MenuItem
+	// available is the release update offers.
+	available chan string
 }
 
 func (t *tray) ready() {
@@ -101,13 +132,29 @@ func (t *tray) ready() {
 	open := systray.AddMenuItem("Open dashboard", "Open "+t.opts.Remote+" in the browser")
 	refresh := systray.AddMenuItem("Refresh now", "")
 	login := systray.AddMenuItemCheckbox("Start at login", "Start dashd-tray when you sign in", autostartEnabled(t.exe))
+	t.update = systray.AddMenuItem("", "Install the new release and restart")
+	t.update.Hide()
 	systray.AddSeparator()
 	quit := systray.AddMenuItem("Quit", "")
 
 	go t.poll()
+	t.available = make(chan string, 1)
+	go t.checkUpdates()
 	go func() {
+		var offered string
 		for {
 			select {
+			case v := <-t.available:
+				offered = v
+				t.update.SetTitle("Update to " + v)
+				t.update.Enable()
+				t.update.Show()
+			case <-t.update.ClickedCh:
+				if offered != "" {
+					t.update.SetTitle("Updating to " + offered + "…")
+					t.update.Disable()
+					go t.installAndRestart(offered)
+				}
 			case <-open.ClickedCh:
 				_ = openURL(t.opts.Remote + "/")
 			case <-refresh.ClickedCh:
@@ -183,4 +230,58 @@ func setIcon(s Status) {
 	default:
 		systray.SetIcon(IconPNG(s))
 	}
+}
+
+// checkUpdates looks for a new release a minute after start and then daily.
+// A new one is offered in the menu, or with -auto-update installed at once.
+// Development builds are never updated behind anyone's back.
+func (t *tray) checkUpdates() {
+	if version == "dev" {
+		return
+	}
+	wait := time.Minute
+	for {
+		time.Sleep(wait)
+		wait = updateEvery
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		latest, newer, err := t.updater.latest(ctx)
+		cancel()
+		if err != nil || !newer {
+			continue
+		}
+		if t.opts.AutoUpdate {
+			t.installAndRestart(latest)
+			return
+		}
+		select {
+		case t.available <- latest:
+		default:
+		}
+	}
+}
+
+// installAndRestart installs ver and starts the new app in place of this one.
+// A failure is shown in the menu item, and this app keeps running.
+func (t *tray) installAndRestart(ver string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	if err := t.updater.install(ctx, ver, t.exe); err != nil {
+		t.update.SetTitle("Update failed: " + shorten(err.Error(), 60))
+		t.update.SetTooltip(err.Error())
+		t.update.Show()
+		return
+	}
+	if err := relaunch(t.exe, t.args); err != nil {
+		t.update.SetTitle("Updated to " + ver + ": quit and reopen to use it")
+		t.update.Show()
+		return
+	}
+	systray.Quit()
+}
+
+func shorten(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n-1] + "…"
 }

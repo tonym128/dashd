@@ -62,11 +62,10 @@ func TestCSPDoesNotAllowInlineScript(t *testing.T) {
 			t.Errorf("no %s directive", want)
 		}
 	}
-	// style-src is the documented relaxation; assert it is present rather than
-	// leaving it to be discovered as a broken page.
-	if got := directive(t, csp, "style-src"); !strings.Contains(got, "'unsafe-inline'") {
-		t.Errorf("style-src = %q: the page writes style attributes, so this "+
-			"relaxation is deliberate and should be stated, not accidental", got)
+	// style-src allows no inline styles either: the page applies computed
+	// styles through the CSSOM (util.js), so injected CSS has nowhere to go.
+	if got := directive(t, csp, "style-src"); strings.Contains(got, "'unsafe-inline'") {
+		t.Errorf("style-src = %q: inline styles are no longer needed and must not come back", got)
 	}
 }
 
