@@ -21,7 +21,7 @@ import (
 // browser; asserting that the script's own output cannot contain an unescaped
 // quote is the check that holds without one.
 func TestJSEscaperNeutralisesQuotesAndBacktick(t *testing.T) {
-	script := readAsset(t, assets, "assets/dashboard.js")
+	script := readAsset(t, assets, "assets/util.js")
 
 	// The old implementation, which must not come back.
 	if strings.Contains(script, "div.textContent = text") ||

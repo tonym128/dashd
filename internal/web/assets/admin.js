@@ -1,10 +1,12 @@
 // The Admin view: tokens, single sign-on users, developers and the server's
 // state. Loaded only for admins; every change goes through dashdPost, which
 // sends the header cookie-authenticated changes require.
+import { escapeHtml } from './util.js';
+
 (function () {
     'use strict';
     const $ = id => document.getElementById(id);
-    const esc = v => (typeof escapeHtml === 'function' ? escapeHtml(String(v == null ? '' : v)) : String(v));
+    const esc = v => escapeHtml(String(v == null ? '' : v));
     const toast = msg => { if (typeof window.showDashdToast === 'function') window.showDashdToast(msg); };
     const day = ts => ts ? new Date(ts * 1000).toLocaleDateString() : '–';
     const when = ts => ts ? new Date(ts * 1000).toLocaleString() : 'never';

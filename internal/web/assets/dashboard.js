@@ -1,51 +1,14 @@
 // Dashboard rendering and interactions.
 // Data is injected by the Go template as window.dashboardData.
+//
+// This is an ES module. app.js imports dashboardData and currentFilterParams
+// from it; the shared helpers live in util.js.
 
-// Escapes a value for HTML, in a text node and in a quoted attribute alike.
-//
-// This used to round-trip through a detached element's innerHTML, which escapes
-// & < > and nothing else. Every value that reaches a title= or a data- attribute
-// is attacker-influenced — project paths, model names and session titles are all
-// read out of agent logs — so leaving " and ' intact let a crafted log close the
-// attribute and add its own. A project path of
-//
-//     /tmp/evil" onmouseover="window.__xss1=1
-//
-// rendered as `<td class="project-name" title="/tmp/evil" onmouseover="…">`: a
-// live event handler, not an escaped string. There is no element injection to
-// worry about, since < > are escaped, but a handler is enough — and this page is
-// built around hover tooltips, so onmouseover fires on ordinary use.
-//
-// Both quotes are escaped, plus the backtick, so a value is also inert if it is
-// ever interpolated into a JS string or a template literal. This is defined
-// before the render IIFEs below because those run at load, and a `const` further
-// down the file would be in its temporal dead zone when they call it.
-const HTML_ESCAPES = {
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-    '`': '&#96;',
-};
+import { escapeHtml, formatMoney, dashdRefreshers } from './util.js';
 
-function escapeHtml(text) {
-    return String(text == null ? '' : text).replace(/[&<>"'`]/g, ch => HTML_ESCAPES[ch]);
-}
-
-// Dollars with thousands separators, the one format used across the page.
-function formatMoney(value, digits = 2) {
-    const n = Number(value) || 0;
-    return (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', {
-        minimumFractionDigits: digits, maximumFractionDigits: digits,
-    });
-}
+export { dashboardData };
 
 const dashboardData = window.dashboardData || {};
-
-// Filtering swaps the data under a live page: app.js replaces the contents of
-// dashboardData and then calls every refresher registered here.
-const dashdRefreshers = [];
 
 function refillArray(target, values) {
     target.length = 0;
@@ -191,7 +154,7 @@ function refillArray(target, values) {
                 const shortName = m.length > 35
                     ? m.slice(0, 32) + '...' : m;
                 html += `<span class="legend-item">
-                    <span class="legend-dot" style="background:${color}"></span>
+                    <span class="legend-dot" data-bg="${color}"></span>
                     ${escapeHtml(shortName)}
                 </span>`;
             });
@@ -216,7 +179,7 @@ function refillArray(target, values) {
                 const mCost = d.models[m] || 0;
                 const mPct = (mCost / maxCost * 100);
                 if (mPct < 0.01) return;
-                stackedSegments += `<a class="bar-segment" href="${filterLink('model', m)}" style="width:${mPct.toFixed(2)}%;background:${modelColor(m, i)}" title="${escapeHtml(m)}: ${formatMoney(mCost, 4)}"></a>`;
+                stackedSegments += `<a class="bar-segment" href="${filterLink('model', m)}" data-w="${mPct.toFixed(2)}%" data-bg="${modelColor(m, i)}" title="${escapeHtml(m)}: ${formatMoney(mCost, 4)}"></a>`;
             });
 
             html += `
@@ -262,7 +225,7 @@ function refillArray(target, values) {
             const mCost = mt.models[m] || 0;
             const mPct = mt.cost > 0 ? (mCost / mt.cost * 100) : 0;
             if (mPct < 0.01) return;
-            segments += `<div class="bar-segment" style="width:${mPct.toFixed(2)}%;background:${modelColor(m, i)};opacity:0.55" title="${escapeHtml(m)}: ${formatMoney(mCost, 4)}"></div>`;
+            segments += `<div class="bar-segment" data-w="${mPct.toFixed(2)}%" data-bg="${modelColor(m, i)}" data-opacity="0.55" title="${escapeHtml(m)}: ${formatMoney(mCost, 4)}"></div>`;
         });
         return `
             <div class="monthly-total-row">
@@ -600,7 +563,7 @@ let sessionsRequest = 0;
 
 // The page's own filter (everything in the query string that the server's
 // filter understands), so the table always agrees with the rest of the page.
-function currentFilterParams() {
+export function currentFilterParams() {
     const src = new URLSearchParams((typeof location !== 'undefined' && location.search) || '');
     const out = new URLSearchParams();
     ['model', 'agent', 'project', 'machine', 'developer', 'tag', 'unpriced', 'range', 'date_from', 'date_to'].forEach(k => {
@@ -751,7 +714,7 @@ function renderLeaderboard(doc) {
             <td class="numeric"><span class="leader-rank${medal}">${e.rank}</span></td>
             <td>${hasPrev ? leaderMove(e) : ''}</td>
             <td title="${escapeHtml(e.key)}">${label(e)}</td>
-            <td><div class="leader-bar-cell"><div class="leader-bar"><span style="width:${width.toFixed(1)}%"></span></div><span class="leader-value">${leaderValue(metric, e.value)}</span></div></td>
+            <td><div class="leader-bar-cell"><div class="leader-bar"><span data-w="${width.toFixed(1)}%"></span></div><span class="leader-value">${leaderValue(metric, e.value)}</span></div></td>
             <td class="numeric lb-col-cost"><span class="cost">${formatMoney(Number(e.cost_usd) || 0)}</span></td>
             <td class="numeric lb-col-tokens">${formatCompactNumber(e.total_tokens)}</td>
             <td class="numeric lb-col-calls">${formatCompactNumber(e.calls)}</td>
@@ -1212,7 +1175,7 @@ function renderProviders() {
                 <td class="cost numeric">${formatMoney(p.cost)}</td>
                 <td class="numeric">
                     <div class="bar-container bar-inline">
-                        <div class="bar" style="width: ${p.pct}%"></div>
+                        <div class="bar" data-w="${p.pct}%"></div>
                     </div>
                     ${p.pct.toFixed(1)}%
                 </td>
@@ -1269,7 +1232,7 @@ function renderModels() {
                 <td class="numeric" title="cost per 1,000 generated (output + reasoning) tokens">${formatMoney(Number(m.per_1k_output || 0), 4)}</td>
                 <td class="numeric">
                     <div class="bar-container bar-inline">
-                        <div class="bar" style="width: ${m.pct}%"></div>
+                        <div class="bar" data-w="${m.pct}%"></div>
                     </div>
                     ${m.pct.toFixed(1)}%
                 </td>
@@ -1311,7 +1274,7 @@ function renderTools() {
                 <td class="numeric" title="share of attributed cost: ${share.toFixed(1)}%">
                     <span class="cost">${formatMoney((Number(t.cost) || 0))}</span>
                     <div class="bar-container bar-inline">
-                        <div class="bar" style="width: ${share.toFixed(1)}%; background: var(--accent-green)"></div>
+                        <div class="bar" data-w="${share.toFixed(1)}%" data-bg="var(--accent-green)"></div>
                     </div>
                 </td>
                 <td class="numeric">${formatMoney(Number(t.avg_followup) || 0, 4)}</td>
@@ -1718,8 +1681,8 @@ updateSortIcons('tools-table', toolSort);
             const color = value > 0 ? metric.color : '';
             return '<div class="' + classes.join(' ') + '" title="' +
                 escapeHtml(lines.join('\n')) + '">' +
-                '<div class="activity-col-fill" style="height:' + height.toFixed(2) +
-                '%;' + (color ? 'background:' + color : '') + '"></div></div>';
+                '<div class="activity-col-fill" data-h="' + height.toFixed(2) + '%"' +
+                (color ? ' data-bg="' + escapeHtml(color) + '"' : '') + '></div></div>';
         }).join('');
 
         // Label roughly a dozen buckets, however many there are.
@@ -1736,13 +1699,13 @@ updateSortIcons('tools-table', toolSort);
             ? [1, 0.5, 0].map(f => {
                 const bottom = f * 100;
                 const label = f === 0 ? '0' : metric.format(max * f);
-                return '<span class="activity-y-tick" style="bottom:' + bottom + '%">' +
+                return '<span class="activity-y-tick" data-bottom="' + bottom + '%">' +
                     escapeHtml(label) + '</span>';
             }).join('')
-            : '<span class="activity-y-tick" style="bottom:0%">0</span>';
+            : '<span class="activity-y-tick" data-bottom="0%">0</span>';
         const gridlines = max > 0
             ? [50, 0].map(f =>
-                '<div class="activity-gridline" style="bottom:' + f + '%"></div>').join('')
+                '<div class="activity-gridline" data-bottom="' + f + '%"></div>').join('')
             : '';
 
         return '<div class="activity-plot">' +
@@ -2159,7 +2122,7 @@ updateSortIcons('tools-table', toolSort);
                 <td class="numeric">${formatMoney(Number(m.per_session || 0))}</td>
                 <td class="numeric">
                     <div class="bar-container bar-inline">
-                        <div class="bar" style="width: ${Number(m.pct || 0)}%"></div>
+                        <div class="bar" data-w="${Number(m.pct || 0)}%"></div>
                     </div>
                     ${Number(m.pct || 0).toFixed(1)}%
                 </td>

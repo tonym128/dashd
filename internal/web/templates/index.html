@@ -953,10 +953,10 @@
   fill(new URLSearchParams(location.search));
 })();
 </script>
-<script src="/assets/dashboard.js"></script>
-<script src="/assets/app.js"></script>
-<script src="/assets/tables.js"></script>
-{{if .Admin}}<script src="/assets/admin.js"></script>{{end}}
+<script type="module" src="/assets/dashboard.js"></script>
+<script type="module" src="/assets/app.js"></script>
+<script type="module" src="/assets/tables.js"></script>
+{{if .Admin}}<script type="module" src="/assets/admin.js"></script>{{end}}
 </body>
 </html>
 {{end}}
@@ -1157,8 +1157,8 @@
   </footer>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="/assets/session.js"></script>
-<script src="/assets/tables.js"></script>
+<script type="module" src="/assets/session.js"></script>
+<script type="module" src="/assets/tables.js"></script>
 </body>
 </html>
 {{end}}
