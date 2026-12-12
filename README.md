@@ -64,6 +64,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `backup` | Write a consistent copy of the database to `-out` (safe while serving) |
 | `export` | Write calls as CSV or JSON (`-format`, `-out`, filter flags; supports `-remote`) |
 | `digest` | Print a Markdown usage digest, or POST it to `-webhook-url` (supports `-remote`) |
+| `otel` | Send calls and tool calls not yet exported to an [OpenTelemetry](#opentelemetry-export) collector as traces and metrics (filter flags; `-out` prints instead of sending) |
 | `insights` | Print usage insights (`-json`, filter flags; supports `-remote`); `-analytics` prints [session analytics](#session-analytics) instead |
 | `optimize` | Print [cost-saving recommendations](#cost-saving-recommendations) with the savings each could bring, for the last 30 days unless filter flags say otherwise (`-json`; supports `-remote`) |
 | `query` | Run a read-only SQL query (`-sql`) or inspect `-schema` (local DB or `-remote`) |
@@ -112,6 +113,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `-developer` | none | Who scanned, pushed or proxied usage belongs to (an issued ingest token's developer overrides it) |
 | `-default-developer` | none | For a server: who usage belongs to when nothing names a developer, and who its own tokens sign in as (also `DASHD_DEFAULT_DEVELOPER`); see [Team features](#team-features) |
 | `-oidc-issuer`, `-oidc-client-id`, `-oidc-client-secret-file`, `-public-url` | none | Sign-in with OpenID Connect; see [Single sign-on](#single-sign-on-openid-connect) |
+| `-otel-every` | `0` | For `serve` and `serve-and-scan`, export new calls to an OpenTelemetry collector on this interval; see [OpenTelemetry export](#opentelemetry-export) |
 | `-budgets-file` | none | For `proxy`, budgets to alert on, throttle or block; see [Budget enforcement](#budget-enforcement) |
 
 ## How it works
@@ -171,6 +173,7 @@ internal/budget/     budgets for the proxy
 internal/proxy/      the recording proxy
 internal/oidc/       OpenID Connect client (standard library only)
 internal/gitlog/     commits and git remotes for cost per commit and repo
+internal/otel/       OpenTelemetry export over OTLP/HTTP JSON (standard library only)
 tray/                dashd-tray, its own Go module (needs a GUI library)
 packaging/           installers, service files, AUR, tray build script
 docs/brand/          logo and icon
@@ -535,6 +538,33 @@ dashd optimize -remote https://dashd.example.com -read-token-file ~/.config/dash
 ```
 
 The same report is at `GET /api/optimize` and through the `get_recommendations` MCP tool.
+
+## OpenTelemetry export
+
+`dashd otel` sends calls and tool calls to an OpenTelemetry collector over OTLP/HTTP (JSON), so agent spend can sit beside your other telemetry in Grafana, Honeycomb, Datadog or any backend that takes OTLP. Each call and each tool call is sent once: a ledger in the database records what the collector accepted, so the command can run from cron, and history that arrives late (a push from a laptop that was offline, a re-read log) still goes. A batch is marked as sent only after the collector accepts it, so a collector that is down is caught up on the next run.
+
+```bash
+dashd otel                                              # everything not yet sent, to http://localhost:4318
+dashd otel -otel-endpoint https://otlp.example.com -otel-headers-file ~/.config/dashd/otel.headers
+dashd otel -since 2026-12-01 -project /home/me/src/app  # the usual filter flags narrow what goes
+dashd otel -out -                                       # print the first batch's requests; nothing is sent
+dashd serve-and-scan -otel-every 1m                     # keep exporting while serving
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-otel-endpoint` | `http://localhost:4318` | The collector's base URL; `/v1/traces` and `/v1/metrics` are added (also `OTEL_EXPORTER_OTLP_ENDPOINT`) |
+| `-otel-headers-file` | none | Headers such as an API key, as `key=value,key=value` (also `OTEL_EXPORTER_OTLP_HEADERS`); there is no inline flag, to keep keys out of `ps` |
+| `-otel-service-name` | `dashd` | The resource's `service.name` (also `OTEL_SERVICE_NAME`) |
+| `-otel-signals` | `traces,metrics` | What to send |
+| `-otel-every` | `0` | For `serve` and `serve-and-scan`: export on this interval |
+| `-otel-reset` | off | Forget what was sent and send all matching history again |
+
+**Traces.** Each session is one trace (its id is a hash of the session id). Each call is a `chat {model}` client span that ends when the call completed and starts its model time earlier, and each tool call is an `execute_tool {tool}` span, marked as an error when the tool failed. Spans carry the [GenAI semantic conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/)' attributes (`gen_ai.request.model`, `gen_ai.provider.name`, `gen_ai.conversation.id`, `gen_ai.usage.input_tokens` counting the whole prompt, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_creation.input_tokens`, `gen_ai.tool.name`) and dashd's own (`dashd.cost.usd`, `dashd.priced`, `dashd.agent`, `dashd.project`, `dashd.machine`, `dashd.developer`, `dashd.subagent`, `dashd.usage.reasoning_tokens`). A span's id is stable, so one sent twice after a lost response is the same span.
+
+**Metrics.** Delta points covering the calls first sent since the export before: `gen_ai.client.token.usage` (the conventions' histogram of tokens per call, by model and input or output), and the sums `dashd.cost` (USD), `dashd.tokens` (by `dashd.token.type`: input, output, cache_read, cache_write, reasoning) and `dashd.calls`, each by model, agent, project, machine and developer. A point's interval is when it was exported, not when the calls were made; the spans carry the calls' own times.
+
+No prompt, response, tool argument or file content is sent, because dashd stores none. Calls with no timestamp are not exported. Only OTLP/HTTP with JSON is spoken (not gRPC or protobuf), which collectors and most backends accept. The ledger is per record, not per signal, so a call sent with `-otel-signals metrics` is not sent again later as a span unless you `-otel-reset`. `dashd prune` drops ledger rows along with the calls they stand for.
 
 ## Read-only API, SQL queries & MCP
 

@@ -222,6 +222,8 @@ func run(o options, command string, stdout io.Writer) error {
 		return runInsights(ctx, o, st, stdout)
 	case "optimize":
 		return runOptimize(ctx, o, st, stdout)
+	case "otel":
+		return runOTel(ctx, o, st, stdout, log)
 	case "digest":
 		return runDigest(ctx, o, st, stdout)
 	case "query":
@@ -423,6 +425,25 @@ func run(o options, command string, stdout io.Writer) error {
 			Tags:            srv.Tags,
 			Log:             log,
 		})
+	}
+
+	if o.otelEvery > 0 {
+		exp, err := newOTelExporter(o, st, log)
+		if err != nil {
+			return err
+		}
+		log.Info("exporting to OpenTelemetry", "endpoint", exp.Endpoint, "every", o.otelEvery)
+		var exportDone sync.WaitGroup
+		exportDone.Add(1)
+		go func() {
+			defer exportDone.Done()
+			exp.Loop(ctx, o.otelEvery)
+		}()
+		// Like the scanner below, stopped before the store closes.
+		defer func() {
+			cancel()
+			waitFor(&exportDone, log)
+		}()
 	}
 
 	if command == "serve-and-scan" {
