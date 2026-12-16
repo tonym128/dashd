@@ -318,6 +318,37 @@ import { dashboardData, currentFilterParams } from './dashboard.js';
     const tz = document.getElementById('tz-badge');
     if (tz && data.timezone) tz.textContent = data.timezone;
 
+    // Days are the server's, so a reader at another offset sees "today" start
+    // at the wrong hour and calls seem to go missing. Offsets are compared, not
+    // names: two zones with the same clock agree on every day.
+    function paintTimezoneWarning() {
+        const box = document.getElementById('tz-warning');
+        const text = document.getElementById('tz-warning-text');
+        if (!box || !text || typeof data.utcOffset !== 'number') return;
+        const at = data.generatedEpoch ? new Date(data.generatedEpoch * 1000) : new Date();
+        const local = -at.getTimezoneOffset();
+        if (local === data.utcOffset) return;
+        const clock = mins => String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
+        const offset = mins => 'UTC' + (mins < 0 ? '-' : '+') + clock(Math.abs(mins));
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        // Dismissed per pair of zones, so travelling or a server change warns again.
+        const key = data.timezone + '|' + data.utcOffset + '|' + zone + '|' + local;
+        if (store.get('dashd:tz-warning-dismissed', '') === key) return;
+        const starts = clock((((local - data.utcOffset) % 1440) + 1440) % 1440);
+        text.textContent = `Days on this dashboard start at ${starts} your time, so "Today" may not match yours. ` +
+            `The server uses ${data.timezone} (${offset(data.utcOffset)}); this browser is at ${zone ? zone + ' (' + offset(local) + ')' : offset(local)}. ` +
+            `To change it, start the server with ${zone ? 'DASHD_TZ=' + zone : 'DASHD_TZ set to your timezone'}, then reprice to move past calls to the right day.`;
+        box.hidden = false;
+        const dismiss = document.getElementById('tz-warning-dismiss');
+        if (dismiss) {
+            dismiss.addEventListener('click', () => {
+                box.hidden = true;
+                store.set('dashd:tz-warning-dismissed', key);
+            });
+        }
+    }
+    paintTimezoneWarning();
+
     // ------------------------------------------------------------ comparison
     function paintComparison() {
     const cmpEl = document.getElementById('comparison-content');

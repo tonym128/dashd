@@ -122,6 +122,11 @@
     </form>
   </div>
 
+  <div class="tz-warning" id="tz-warning" role="status" hidden>
+    <span id="tz-warning-text"></span>
+    <button type="button" class="insight-dismiss" id="tz-warning-dismiss" title="Dismiss" aria-label="Dismiss timezone warning">&times;</button>
+  </div>
+
   <main id="main-panel" role="tabpanel" aria-labelledby="tab-overview" tabindex="-1">
 
   {{if .Empty}}

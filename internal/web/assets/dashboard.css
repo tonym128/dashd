@@ -1834,6 +1834,13 @@ body.compact-tables #machines-table td:nth-child(n+5):nth-child(-n+7) {
 .saved-views { display: flex; gap: 6px; align-items: center; margin-left: auto; }
 .logout-form { display: inline; }
 .tz-badge { margin-left: 6px; font-weight: 400; }
+.tz-warning {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+    margin-bottom: 16px; padding: 10px 14px; font-size: 13px; line-height: 1.45;
+    background: var(--bg-secondary); border: 1px solid var(--border-color);
+    border-left: 3px solid var(--accent-yellow); border-radius: 8px; overflow-wrap: anywhere;
+}
+.tz-warning[hidden] { display: none; }
 
 /* Focus is always visible for keyboard users. */
 :focus-visible { outline: 2px solid var(--accent-blue); outline-offset: 2px; }
