@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The dashboard warns when the browser's UTC offset differs from the server's. Days are counted in the server's timezone, so a server left on UTC (the Docker Compose default) starts "Today" at the wrong hour and calls seem to be missing. The warning says when the server's day starts in your time and which `DASHD_TZ` to set. Dismissing it lasts until either timezone changes.
+
 ## [0.20.0] - 2026-12-12
 
 ### Added

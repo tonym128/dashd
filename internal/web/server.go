@@ -528,6 +528,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 		"lastActivity":    totals.LastTS,
 		"cacheSavingsUSD": savings,
 		"timezone":        tzName(now),
+		"utcOffset":       utcOffsetMinutes(now),
 		"authEnabled":     s.AuthEnabled,
 		"comparison":      comparison,
 	}
@@ -681,6 +682,13 @@ func topInsights(all []Insight) []Insight {
 		out = out[:3]
 	}
 	return out
+}
+
+// utcOffsetMinutes is how far the server's day is ahead of UTC, so the page can
+// tell a reader in another timezone that "today" is not their today.
+func utcOffsetMinutes(now time.Time) int {
+	_, secs := now.Local().Zone()
+	return secs / 60
 }
 
 func tzName(now time.Time) string {

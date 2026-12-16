@@ -157,7 +157,7 @@ Three details keep incremental scans accurate:
 
 Models without a known rate are recorded as **unpriced** rather than `$0.00` so unknown costs are never confused with free usage. Prices are kept as a history: a change applies from the day it is seen, and `dashd reprice` recomputes each call at the price in force when it was made. `dashd reprice -current-prices` applies today's prices to everything, and the System tab sets prices by hand.
 
-A central server prices every pushed call itself, with its own table, and buckets days in its own timezone (`-tz`), so totals do not depend on which laptop sent them.
+A central server prices every pushed call itself, with its own table, and buckets days in its own timezone (`-tz`), so totals do not depend on which laptop sent them. Docker Compose defaults to UTC: set `DASHD_TZ` (e.g. `Australia/Melbourne`) so "Today" starts at your midnight, then run `dashd reprice` to move past calls to the right day. The dashboard warns when your browser and the server disagree.
 
 ## Layout
 
