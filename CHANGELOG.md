@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-22
+
 ### Added
 
 - The dashboard's favicon and topbar brand icon now reflect detected plan-limit usage like the tray app: the gauge fills to the tightest active window (ignoring spent windows that reset more than a day away) and changes colour from green to amber at 80%, red at 100%, and grey when limits cannot be read. The icon updates live while the tab stays open; unauthenticated requests to a protected server still receive the static brand mark so usage is not disclosed on the sign-in page.
