@@ -1,9 +1,12 @@
 package web
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tonym128/dashd/internal/limits"
 )
 
 // app.js runs in the same harness as dashboard.js, loaded after it, so its
@@ -136,5 +139,87 @@ func TestBrowserTimezoneWarningDismisses(t *testing.T) {
 	}
 	if got.After != 0 || got.Reloaded != 0 {
 		t.Errorf("dismissed warning still shown: %d, after reload %d", got.After, got.Reloaded)
+	}
+}
+
+func TestAppJSUsageIcon(t *testing.T) {
+	for _, tc := range []struct {
+		level, color, title string
+		fill                float64
+	}{
+		{"ok", "#2FBF71", "Claude Pro 5-hour: 45%", 0.45},
+		{"warn", "#F5A524", "Claude Pro 5-hour: 85%", 0.85},
+		{"over", "#F0524A", "Claude Pro 5-hour: 100%", 1.0},
+		{"unknown", "#8A8F99", "dashd", 0.85},
+	} {
+		t.Run(tc.level, func(t *testing.T) {
+			payload := sentinelPayload()
+			payload["icon"] = map[string]any{
+				"level": tc.level, "hasPct": tc.level != "unknown",
+				"percent": tc.fill * 100, "fill": tc.fill, "color": tc.color, "title": tc.title,
+			}
+			var got struct {
+				SVG   string `json:"svg"`
+				Title string `json:"title"`
+			}
+			runDashboardJS(t, jsConfig{Ids: templateIDs(t), Data: payload, Activity: sentinelActivity(),
+				Sessions: sentinelSessions(), Extra: []string{"app.js"}}, `async function () {
+				return {
+					svg: document.getElementById('brand-icon').innerHTML,
+					title: document.getElementById('brand-link').title,
+				};
+			}`, &got)
+			if !strings.Contains(got.SVG, `stroke="`+tc.color+`"`) {
+				t.Errorf("brand icon SVG lacks %s: %s", tc.color, got.SVG)
+			}
+			if got.Title != tc.title {
+				t.Errorf("brand link title = %q, want %q", got.Title, tc.title)
+			}
+		})
+	}
+}
+
+func TestBrowserUsageIconUpdatesFaviconAndBrand(t *testing.T) {
+	srv, st := newTestServer(t)
+	now := srv.Generated()
+	srv.Limits = limits.Config{Accounts: []limits.Account{{
+		Name: "Claude Max", Agents: []string{"claude"}, Provider: "claude",
+		Windows: []limits.Window{
+			{Name: "5-hour", Kind: limits.KindBlock, Hours: 5, ProviderWindow: "five_hour"},
+		},
+	}}}
+	if err := st.SaveProviderReadings("box", []limits.Reading{
+		{Provider: "claude", Window: "five_hour", Utilization: 88, ResetsAt: now.Add(2 * time.Hour), ObservedAt: now},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Href   string  `json:"href"`
+		Stroke string  `json:"stroke"`
+		Title  string  `json:"title"`
+		Width  float64 `json:"width"`
+	}
+	probe(t, srv.Handler(), 1280, "/?range=all", `
+		const link = doc.querySelector('link[rel="icon"]');
+		const arc = doc.querySelector('#brand-icon svg path');
+		const icon = doc.getElementById('brand-icon');
+		return {
+			href: link ? link.getAttribute('href') : '',
+			stroke: arc ? arc.getAttribute('stroke') : '',
+			title: doc.getElementById('brand-link').title,
+			width: icon ? icon.getBoundingClientRect().width : 0,
+		};`, &got)
+	if !strings.HasPrefix(got.Href, "data:image/svg+xml,") {
+		t.Fatalf("favicon href not updated to data URI: %q", got.Href)
+	}
+	decoded, err := url.QueryUnescape(strings.TrimPrefix(got.Href, "data:image/svg+xml,"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(decoded, `stroke="#F5A524"`) || !strings.Contains(decoded, `aria-label="dashd"`) {
+		t.Errorf("favicon SVG unexpected: %s", decoded)
+	}
+	if got.Stroke != "#F5A524" || got.Width <= 0 || !strings.Contains(got.Title, "Claude Max 5-hour: 88%") {
+		t.Errorf("brand icon unexpected: %+v", got)
 	}
 }

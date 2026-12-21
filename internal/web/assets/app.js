@@ -52,6 +52,169 @@ import { dashboardData, currentFilterParams } from './dashboard.js';
     }
     window.dashdPost = dashdPost;
 
+    // ------------------------------------------------------------ usage icon
+    // Mirrors tray/icon.go and internal/web/icon.go: the gauge fills to the
+    // tightest active plan-limit window and takes its level colour (green,
+    // amber from 80%, red from 100%, grey when limits cannot be read).
+    const ICON_COLORS = {
+        unknown: '#8A8F99',
+        ok: '#2FBF71',
+        warn: '#F5A524',
+        over: '#F0524A',
+    };
+    const ICON_BRAND_FILL = 0.85;
+    const ICON_SPENT_MS = 24 * 3600 * 1000;
+    const brandIcon = document.getElementById('brand-icon');
+    const brandLink = document.getElementById('brand-link');
+    const faviconLink = document.querySelector && document.querySelector('link[rel="icon"]');
+
+    function formatIconReset(resetMs, nowMs) {
+        const d = resetMs - nowMs;
+        if (d <= 0) return 'now';
+        const mins = Math.round(d / 60000);
+        const days = Math.floor(mins / 1440);
+        const h = Math.floor((mins % 1440) / 60);
+        const m = mins % 60;
+        const dur = days > 0 ? `${days}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+        const dt = new Date(resetMs);
+        const hh = String(dt.getHours()).padStart(2, '0');
+        const mm = String(dt.getMinutes()).padStart(2, '0');
+        if (d >= 24 * 3600 * 1000) {
+            const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getDay()];
+            return `in ${dur} (${wd} ${hh}:${mm})`;
+        }
+        return `in ${dur} (${hh}:${mm})`;
+    }
+
+    function iconStateFromLimits(windows, nowMs) {
+        const list = [];
+        (windows || []).forEach((w, idx) => {
+            let pct = null;
+            let resetStr = w.reset || '';
+            if (w.provider && w.provider.utilization != null && Number.isFinite(Number(w.provider.utilization))) {
+                pct = Number(w.provider.utilization);
+                if (w.provider.resets_at) resetStr = w.provider.resets_at;
+            } else if (w.percent != null && Number.isFinite(Number(w.percent))) {
+                pct = Number(w.percent);
+            }
+            if (pct === null) return;
+            const parsed = resetStr ? Date.parse(resetStr) : NaN;
+            const resetMs = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+            list.push({
+                idx,
+                name: `${w.account || ''} ${w.window || ''}`.trim(),
+                pct,
+                resetMs,
+            });
+        });
+        list.sort((a, b) => (b.pct - a.pct) || (a.idx - b.idx));
+        for (const w of list) {
+            if (w.pct >= 100 && w.resetMs && (w.resetMs - nowMs) > ICON_SPENT_MS) continue;
+            const level = w.pct >= 100 ? 'over' : w.pct >= 80 ? 'warn' : 'ok';
+            let title = `${w.name}: ${Math.round(w.pct)}%`;
+            if (w.resetMs) title += `, resets ${formatIconReset(w.resetMs, nowMs)}`;
+            return {
+                level,
+                hasPct: true,
+                percent: w.pct,
+                fill: Math.max(0, Math.min(1, w.pct / 100)),
+                color: ICON_COLORS[level],
+                title,
+            };
+        }
+        return {
+            level: 'ok',
+            hasPct: false,
+            percent: 0,
+            fill: ICON_BRAND_FILL,
+            color: ICON_COLORS.ok,
+            title: 'dashd',
+        };
+    }
+
+    function buildIconSVG(st, tile) {
+        const fill = Math.max(0, Math.min(1, Number(st && st.fill)));
+        const safeFill = Number.isFinite(fill) ? fill : ICON_BRAND_FILL;
+        const level = st && ICON_COLORS[st.level] ? st.level : 'ok';
+        const color = ICON_COLORS[level];
+        const startRad = 135 * Math.PI / 180;
+        const sweep = 270 * safeFill;
+        const endRad = (135 + sweep) * Math.PI / 180;
+        const x1 = (27 + 15 * Math.cos(startRad)).toFixed(2);
+        const y1 = (38 + 15 * Math.sin(startRad)).toFixed(2);
+        const x2 = (27 + 15 * Math.cos(endRad)).toFixed(2);
+        const y2 = (38 + 15 * Math.sin(endRad)).toFixed(2);
+        const nx = (27 + 7.5 * Math.cos(endRad)).toFixed(2);
+        const ny = (38 + 7.5 * Math.sin(endRad)).toFixed(2);
+        let arc = '';
+        if (safeFill > 0) {
+            arc = sweep < 0.5
+                ? `<circle cx="${x1}" cy="${y1}" r="4" fill="${color}"/>`
+                : `<path d="M${x1} ${y1} A15 15 0 ${sweep > 180 ? 1 : 0} 1 ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round"/>`;
+        }
+        if (tile) {
+            return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="dashd">` +
+                `<rect width="64" height="64" rx="14" fill="#111318"/>` +
+                `<g transform="translate(6.4 6.4) scale(0.8)">` +
+                `<rect x="44" y="6" width="10" height="52" rx="5" fill="#ECEFF4"/>` +
+                `<circle cx="27" cy="38" r="15" fill="none" stroke="#ECEFF4" stroke-opacity="0.22" stroke-width="8"/>` +
+                arc +
+                `<line x1="27" y1="38" x2="${nx}" y2="${ny}" stroke="#ECEFF4" stroke-width="4" stroke-linecap="round"/>` +
+                `<circle cx="27" cy="38" r="3.5" fill="#ECEFF4"/>` +
+                `</g></svg>`;
+        }
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" aria-hidden="true">` +
+            `<rect x="44" y="6" width="10" height="52" rx="5" fill="currentColor"/>` +
+            `<circle cx="27" cy="38" r="15" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="8"/>` +
+            arc +
+            `<line x1="27" y1="38" x2="${nx}" y2="${ny}" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>` +
+            `<circle cx="27" cy="38" r="3.5" fill="currentColor"/>` +
+            `</svg>`;
+    }
+
+    function paintIcon(st) {
+        if (!st) return;
+        if (brandIcon) brandIcon.innerHTML = buildIconSVG(st, false);
+        if (brandLink) brandLink.title = st.title || 'dashd';
+        if (faviconLink) {
+            faviconLink.setAttribute('href', 'data:image/svg+xml,' + encodeURIComponent(buildIconSVG(st, true)));
+        }
+    }
+
+    let lastIconPoll = Date.now();
+    async function pollIconLimits() {
+        lastIconPoll = Date.now();
+        try {
+            const resp = await fetch('/api/limits', {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            if (!resp.ok) throw new Error('status ' + resp.status);
+            const payload = await resp.json();
+            paintIcon(iconStateFromLimits(payload.windows, Date.now()));
+        } catch (_) {
+            paintIcon({
+                level: 'unknown',
+                hasPct: false,
+                percent: 0,
+                fill: ICON_BRAND_FILL,
+                color: ICON_COLORS.unknown,
+                title: 'dashd',
+            });
+        }
+    }
+
+    if (dashboardData.icon) paintIcon(dashboardData.icon);
+    dashdRefreshers.push(() => { if (dashboardData.icon) paintIcon(dashboardData.icon); });
+    if (faviconLink && typeof fetch === 'function') {
+        setInterval(pollIconLimits, 60000);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && Date.now() - lastIconPoll >= 30000) {
+                pollIconLimits();
+            }
+        });
+    }
+
     // ------------------------------------------------------------ "Updated 2m ago"
     const meta = document.getElementById('generated-meta');
     function ago(seconds) {
