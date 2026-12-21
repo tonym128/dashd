@@ -1209,12 +1209,18 @@ footer {
     letter-spacing: -0.01em;
 }
 
-.brand-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--accent-green);
-    box-shadow: 0 0 0 3px rgba(63, 185, 80, 0.2);
+.brand-icon {
+    display: inline-flex;
+    align-items: center;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.brand-icon svg {
+    width: 20px;
+    height: 20px;
+    display: block;
 }
 
 .topbar-divider {

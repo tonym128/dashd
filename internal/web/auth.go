@@ -255,8 +255,20 @@ func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
-	case "/healthz", "/favicon.svg", "/favicon.ico":
-		// The icon is public too, so the sign-in page can show it.
+	case "/healthz":
+		a.next.ServeHTTP(w, r)
+		return
+	case "/favicon.svg", "/favicon.ico":
+		// The icon is public so the sign-in page can show it, without
+		// disclosing usage to an unauthenticated caller. A caller that already
+		// holds a read credential gets the live usage-coloured icon.
+		if a.required(r.Context(), "/") == RoleNone {
+			r = a.withAuthContext(r, identity{}, true)
+		} else if id, _ := a.authenticate(r); roleAllows(id.role, RoleRead, "/") {
+			r = a.withAuthContext(r, id, false)
+		} else {
+			r = r.WithContext(context.WithValue(r.Context(), authCtxKey{}, authInfo{role: RoleNone}))
+		}
 		a.next.ServeHTTP(w, r)
 		return
 	case "/login":
@@ -710,6 +722,15 @@ func ViewerFrom(ctx context.Context) Viewer {
 		return Viewer{Developer: dev, Admin: true}
 	}
 	return Viewer{Developer: dev, Admin: info.role >= RoleAdmin}
+}
+
+// canReadUsage reports whether r may see live dashboard usage (such as the
+// usage-coloured favicon). Unprotected servers and authenticated readers may;
+// an unauthenticated request to a protected server (such as the sign-in page)
+// may not.
+func canReadUsage(r *http.Request) bool {
+	info, ok := r.Context().Value(authCtxKey{}).(authInfo)
+	return !ok || info.open || info.role >= RoleRead
 }
 
 // adminAllowed reports whether r may run an admin action. With a token

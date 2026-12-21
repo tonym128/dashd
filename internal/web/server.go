@@ -194,10 +194,28 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 }
 
 // handleFavicon serves dashd's icon at the root, where a browser looks.
+// Authorized callers (and unprotected servers) receive the live usage-coloured
+// gauge icon matching the tray app; unauthenticated callers on a protected
+// server receive the static brand mark so usage is not disclosed on /login.
 func (s *Server) handleFavicon(w http.ResponseWriter, r *http.Request) {
-	r2 := r.Clone(r.Context())
-	r2.URL.Path = "/assets/favicon.svg"
-	s.handleAsset(w, r2)
+	if !canReadUsage(r) {
+		data, err := assets.ReadFile("assets/favicon.svg")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		serveFaviconBytes(w, r, data, false)
+		return
+	}
+	now := s.Generated()
+	statuses, err := s.limitStatuses(r.Context(), now)
+	st := iconStateUnknown()
+	if err != nil {
+		s.log.Error("favicon limits failed", "error", err)
+	} else {
+		st = iconStateFromLimits(statuses, now)
+	}
+	serveFaviconBytes(w, r, renderFaviconSVG(st), true)
 }
 
 func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
@@ -377,6 +395,10 @@ type pageData struct {
 	TopInsights       []Insight
 	GeneratedEpoch    int64
 	AuthEnabled       bool
+	// Icon and IconSVG drive the usage-coloured gauge icon in the topbar and
+	// browser tab, matching the tray app.
+	Icon    iconState
+	IconSVG template.HTML
 	// Empty is a fresh install: no calls at all and no filter hiding them.
 	Empty bool
 }
@@ -509,6 +531,12 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	savings := cacheSavings(models, s.Pricer)
 	machineViews := s.machineStatusViews(ctx, now)
 
+	limitStatuses, err := s.limitStatuses(ctx, now)
+	if err != nil {
+		return pageData{}, err
+	}
+	icon := iconStateFromLimits(limitStatuses, now)
+
 	// The headline figures sit at the top level rather than under a key: they are
 	// what the stat cards read, and there is one set of them per page.
 	provStats := model.RollupProviders(models, totals.Cost)
@@ -531,6 +559,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 		"utcOffset":       utcOffsetMinutes(now),
 		"authEnabled":     s.AuthEnabled,
 		"comparison":      comparison,
+		"icon":            icon,
 	}
 	for k, v := range totalsJSON(totals) {
 		payload[k] = v
@@ -562,10 +591,6 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 		return pageData{}, err
 	}
 	plans, err := planViews(ctx, s.store, now)
-	if err != nil {
-		return pageData{}, err
-	}
-	limitStatuses, err := s.limitStatuses(ctx, now)
 	if err != nil {
 		return pageData{}, err
 	}
@@ -650,6 +675,8 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 		Insights:        insights,
 		TopInsights:     topInsights(insights),
 		AuthEnabled:     s.AuthEnabled,
+		Icon:            icon,
+		IconSVG:         renderBrandMarkSVG(icon),
 		Empty:           totals.Calls == 0 && maxTS == 0,
 		// Shown whenever a local scan ran and a source needs attention, or when
 		// the database holds no calls at all (fresh install). A serve-only
