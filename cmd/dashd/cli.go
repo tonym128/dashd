@@ -130,7 +130,12 @@ type options struct {
 	format      string
 	out         string
 	webhookURL  string
-	// limitAlerts are the plan-limit percentages that alert via the webhook.
+	// Where else alerts and digests go; see notifiers.
+	ntfyURL, ntfyToken, ntfyTokenFile          string
+	smtpServer, smtpTLS                        string
+	smtpUsername, smtpPassword, smtpPasswdFile string
+	emailFrom, emailTo                         string
+	// limitAlerts are the plan-limit percentages that alert.
 	limitAlerts string
 	digestEvery time.Duration
 	// query
@@ -296,10 +301,26 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.out, "out", "", "for 'export'/'backup', the output file (export defaults to stdout); for 'otel', write the first batch's requests here instead of sending them")
 	fs.StringVar(&o.webhookURL, "webhook-url", "",
 		"POST budget alerts and digests to this URL (Slack/Discord-compatible JSON; also DASHD_WEBHOOK_URL)")
+	fs.StringVar(&o.ntfyURL, "ntfy-url", "",
+		"publish budget alerts and digests to this ntfy topic, such as https://ntfy.sh/my-topic (also DASHD_NTFY_URL)")
+	fs.StringVar(&o.ntfyTokenFile, "ntfy-token-file", "",
+		"with -ntfy-url, read the ntfy access token from this file (or DASHD_NTFY_TOKEN); omit for an open topic")
+	fs.StringVar(&o.emailTo, "email-to", "",
+		"email budget alerts and digests to these comma-separated addresses; needs -email-from and -smtp-server (also DASHD_EMAIL_TO)")
+	fs.StringVar(&o.emailFrom, "email-from", "",
+		"with -email-to, the sender's address (also DASHD_EMAIL_FROM)")
+	fs.StringVar(&o.smtpServer, "smtp-server", "",
+		"with -email-to, the mail server as host or host:port (also DASHD_SMTP_SERVER)")
+	fs.StringVar(&o.smtpTLS, "smtp-tls", "",
+		"with -smtp-server, starttls, tls (from the first byte) or none (no encryption, so no sign-in); default tls on port 465, otherwise starttls (also DASHD_SMTP_TLS)")
+	fs.StringVar(&o.smtpUsername, "smtp-username", "",
+		"with -smtp-server, the user name to sign in with (also DASHD_SMTP_USERNAME); omit for a server that needs none")
+	fs.StringVar(&o.smtpPasswdFile, "smtp-password-file", "",
+		"with -smtp-username, read the password from this file (or DASHD_SMTP_PASSWORD)")
 	fs.StringVar(&o.limitAlerts, "limit-alerts", "80,95,100",
-		"with -webhook-url and -limits-file, alert when a plan-limit window reaches these percentages (comma-separated), once each until it resets; off disables")
+		"with -limits-file and -webhook-url, -ntfy-url or -email-to, alert when a plan-limit window reaches these percentages (comma-separated), once each until it resets; off disables")
 	fs.DurationVar(&o.digestEvery, "digest-every", 0,
-		"with -webhook-url, send a usage digest on this interval (e.g. 168h for weekly); 0 disables")
+		"with -webhook-url, -ntfy-url or -email-to, send a usage digest on this interval (e.g. 168h for weekly); 0 disables")
 	fs.StringVar(&o.sqlQuery, "sql", "", "for 'query', a single read-only SQL query (SELECT, WITH, EXPLAIN)")
 	fs.BoolVar(&o.showSchema, "schema", false, "for 'query', print the SQLite schema instead of running SQL")
 	fs.IntVar(&o.queryLimit, "limit", 500, "for 'query', maximum rows to return (max 5000)")
@@ -455,7 +476,7 @@ Commands:
   prune           delete calls older than -before YYYY-MM-DD and vacuum the DB
   backup          write a consistent copy of the database to -out (safe while serving)
   export          write calls as CSV or JSON (-format, -out, filter flags)
-  digest          print a Markdown usage digest (or POST it to -webhook-url)
+  digest          print a Markdown usage digest (or send it to -webhook-url, -ntfy-url and -email-to)
   update-models   download the latest OpenRouter model pricing to -models
   self-update     download and install the latest dashd release binary
   doctor          check local agent logs, pricing, database, and remote server

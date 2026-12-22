@@ -30,7 +30,7 @@ The scanner and web server are cleanly split: a background scanner owns writes w
   - **[Admin](#admin-view--single-sign-on).**
   - **System:** sources, machines and maintenance.
 - **Plan limits** for Claude, Codex, Gemini and Antigravity subscriptions, with Anthropic's own utilization where available and [alerts](#alerts) at 80%, 95% and 100%.
-- **Everywhere you look:** a [status line](#status-line) for Claude Code, tmux and shell prompts, a [tray and menu bar app](#tray--menu-bar-app), a [read-only API, SQL and MCP server](#read-only-api-sql-queries--mcp), Prometheus `/metrics`, and webhook alerts and digests (Slack, Discord, ntfy).
+- **Everywhere you look:** a [status line](#status-line) for Claude Code, tmux and shell prompts, a [tray and menu bar app](#tray--menu-bar-app), a [read-only API, SQL and MCP server](#read-only-api-sql-queries--mcp), Prometheus `/metrics`, and alerts and digests by webhook (Slack, Discord), ntfy and email.
 - **Many machines, one server:** [push agents](#remote-server--multi-machine-push) for Linux, macOS and Windows, a [proxy](#proxy-for-ollama-llama-server--direct-apis) for local models and direct API calls with budget enforcement, per-developer attribution with private-by-default sharing, and sign-in with tokens or [OpenID Connect](#single-sign-on-openid-connect).
 
 ## Quick start
@@ -63,7 +63,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `prune` | Delete calls before `-before YYYY-MM-DD`; pruned history is not re-ingested |
 | `backup` | Write a consistent copy of the database to `-out` (safe while serving) |
 | `export` | Write calls as CSV or JSON (`-format`, `-out`, filter flags; supports `-remote`) |
-| `digest` | Print a Markdown usage digest, or POST it to `-webhook-url` (supports `-remote`) |
+| `digest` | Print a Markdown usage digest, or send it to `-webhook-url`, `-ntfy-url` and `-email-to` (supports `-remote`) |
 | `otel` | Send calls and tool calls not yet exported to an [OpenTelemetry](#opentelemetry-export) collector as traces and metrics (filter flags; `-out` prints instead of sending) |
 | `insights` | Print usage insights (`-json`, filter flags; supports `-remote`); `-analytics` prints [session analytics](#session-analytics) instead |
 | `optimize` | Print [cost-saving recommendations](#cost-saving-recommendations) with the savings each could bring, for the last 30 days unless filter flags say otherwise (`-json`; supports `-remote`) |
@@ -105,9 +105,11 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `-models-refresh` | `0` | Auto-update `models.json` on this interval (e.g. `24h`) and reprice |
 | `-backup-every`, `-backup-keep`, `-backup-dir` | off, `7`, beside the database | Rotating automatic backups |
 | `-git` | off | Read commit hashes, times and subjects in the projects agents worked in, for cost per commit; `push` sends them |
-| `-daily-budget`, `-monthly-budget` | none | Budget alerts in the UI and, with `-webhook-url`, by webhook |
+| `-daily-budget`, `-monthly-budget` | none | Budget alerts in the UI and by webhook, ntfy or email where set |
 | `-webhook-url`, `-digest-every` | none | Budget and plan-limit alerts and periodic digests to Slack/Discord-style webhooks |
-| `-limit-alerts` | `80,95,100` | With `-webhook-url` and `-limits-file`, the percentages at which a plan-limit window alerts; `off` disables |
+| `-ntfy-url`, `-ntfy-token-file` | none | The same to an ntfy topic; see [Alerts](#alerts) |
+| `-email-to`, `-email-from`, `-smtp-server`, `-smtp-tls`, `-smtp-username`, `-smtp-password-file` | none | The same by email; see [Alerts](#alerts) |
+| `-limit-alerts` | `80,95,100` | With `-limits-file` and any of the three channels, the percentages at which a plan-limit window alerts; `off` disables |
 | `-tags-file` | none | JSON `{ "tag": ["/project/prefix", ...] }` for cost-centre reporting |
 | `-limits-file` | none | Subscription accounts and their usage windows; see [Plan limits](#plan-limits) |
 | `-provider-usage` | off | For `push` and `serve-and-scan`, read Claude's and Antigravity's own limit utilization (Claude Code's local OAuth token; `agy usage`) |
@@ -375,7 +377,7 @@ Claude and Antigravity report their own readings (below). For Codex and Gemini C
 
 ### Alerts
 
-With `-webhook-url` set, the server posts an alert when a window reaches each of the `-limit-alerts` thresholds (80%, 95% and 100% by default):
+With a webhook, ntfy topic or email address set, the server sends an alert when a window reaches each of the `-limit-alerts` thresholds (80%, 95% and 100% by default):
 
 ```
 ⚠️ dashd: Claude Pro 5-hour window is at 95% by the provider's own reading, resets in 1h20m; at this pace it reaches the limit in 40m.
@@ -385,11 +387,34 @@ With `-webhook-url` set, the server posts an alert when a window reaches each of
 - A window re-arms only when it drops 10 points below the first threshold, as it does at a reset. The gap stops a rolling window that hovers near a threshold from alerting again and again.
 - Alerts use the provider's own reading wherever there is one.
 
-Any Slack-, Discord- or Mattermost-style webhook works. For [ntfy](https://ntfy.sh), use its template parameters, so the message comes from the JSON `text` field. Use `auth` for a token on a protected server: the base64url of `Bearer tk_…`, without padding.
+Budget alerts and digests go the same way. There are three channels, which you can use alone or together:
 
+| Channel | Set |
+|---|---|
+| Webhook (Slack, Discord, Mattermost) | `-webhook-url` |
+| [ntfy](https://ntfy.sh) | `-ntfy-url` with the topic's URL, and `-ntfy-token-file` if the topic needs an access token |
+| Email | `-email-to` (comma-separated), `-email-from`, `-smtp-server` and, if the server needs a sign-in, `-smtp-username` and `-smtp-password-file` |
+
+As environment variables, which keep secrets off the command line:
+
+```bash
+DASHD_WEBHOOK_URL=https://hooks.slack.com/services/...
+
+DASHD_NTFY_URL=https://ntfy.example.com/dashd-alerts
+DASHD_NTFY_TOKEN=tk_...
+
+DASHD_EMAIL_TO=you@example.com,team@example.com
+DASHD_EMAIL_FROM=dashd@example.com
+DASHD_SMTP_SERVER=smtp.example.com:587
+DASHD_SMTP_USERNAME=dashd@example.com
+DASHD_SMTP_PASSWORD=...
 ```
--webhook-url 'https://ntfy.example.com/dashd-alerts?tpl=yes&t=dashd&md=yes&m=%7B%7B.text%7D%7D'
-```
+
+- **Failures:** each channel keeps its own record of what it has sent. One that is down is retried every 5 minutes, and the others are not sent the message again.
+- **A new channel** is told about anything already over budget or past a threshold, and with `-digest-every` gets its first digest straight away.
+- **ntfy:** digests and forecasts have default priority, a crossed budget or threshold high, and a limit reached or a proxy budget that blocks urgent. If you used the webhook with ntfy's template parameters, it still works; to switch, move the bare topic URL to `-ntfy-url` and unset `-webhook-url`, or you will get both.
+- **Email:** messages are plain text. The connection is always encrypted: with TLS from the start on port 465, and with STARTTLS on any other port (587 if you give none). A server that offers no STARTTLS is refused. `-smtp-tls none` allows an unencrypted local relay, but never with a password.
+- **Try it:** `dashd digest` with the same settings sends a digest to every channel at once.
 
 The tray app also shows a desktop notification when any of its windows turns amber or red. Turn that off with `-notify=false`.
 
@@ -715,7 +740,7 @@ Budgets on the dashboard only alert. With `-budgets-file`, the proxy can also **
   - In local mode the ledger also re-reads stored spend every 30 seconds, so scanned agents count too.
   - With `-remote` it counts the proxy's own calls (priced locally for the purpose) and keeps them in `proxy-budgets.json` beside `-state-db`, so a restart does not reset a spent budget.
 - **Skipped requests:** they are still subject to budgets, so `X-Dashd-Skip` cannot get around a block. They are still not recorded, so nothing is counted twice.
-- **Events:** soft alerts, blocks and throttles are logged, appended to `budget-events.jsonl` (beside the database, or beside `-state-db` with `-remote`) and posted to `-webhook-url` if one is set.
+- **Events:** soft alerts, blocks and throttles are logged, appended to `budget-events.jsonl` (beside the database, or beside `-state-db` with `-remote`) and sent to the webhook, ntfy topic and email addresses that are set (see [Alerts](#alerts)).
 - **Overrides:** with `-admin-token`, an admin can lift a budget for a while. The override is logged as an event with its reason:
 
 ```bash

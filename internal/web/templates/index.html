@@ -565,7 +565,7 @@
         <td><button type="button" class="btn-ghost btn-danger" data-remove-budget="{{.Name}}" data-scope="{{.Scope}}">Remove</button></td>
       </tr>{{end}}</tbody>
     </table>
-    {{else}}<div class="empty-state"><strong>No budgets yet.</strong><span>Set one below. Going over, or being on track to, raises an insight and a webhook alert.</span></div>{{end}}
+    {{else}}<div class="empty-state"><strong>No budgets yet.</strong><span>Set one below. Going over, or being on track to, raises an insight and sends an alert if a webhook, ntfy or email is set up.</span></div>{{end}}
     </div>
     <form class="inline-form" id="budget-form">
       <label for="budget-scope">For a</label>

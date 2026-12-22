@@ -210,15 +210,29 @@ dashd token revoke -id tok_…</code></pre>
 
     <section id="alerts" aria-labelledby="alerts-h">
       <h2 id="alerts-h">Alerts and digests</h2>
-      <p>With <code>-webhook-url</code> (or <code>DASHD_WEBHOOK_URL</code>), the server posts:</p>
+      <p>With a webhook, an ntfy topic or an email address set, the server sends:</p>
       <ul>
         <li><strong>Plan-limit alerts</strong> when a window reaches each of <code>-limit-alerts</code> (80%, 95% and 100% by default). Each threshold alerts once, and a window re-arms when it falls 10 points below the first threshold, as it does at a reset.</li>
         <li><strong>Budget alerts</strong> for the monthly budgets set on the Planning view, and <code>-daily-budget</code> or <code>-monthly-budget</code>.</li>
         <li><strong>A usage digest</strong> every <code>-digest-every</code>, such as <code>168h</code> for weekly. <code>dashd digest</code> prints one on demand.</li>
       </ul>
-      <p>Any Slack-, Discord- or Mattermost-style webhook works. For <a href="https://ntfy.sh">ntfy</a>, use its template parameters so the message comes from the JSON <code>text</code> field. On a protected server, add <code>auth</code>: the base64url of <code>Bearer tk_…</code>, without padding.</p>
-      <pre><code>DASHD_WEBHOOK_URL='https://ntfy.example.com/dashd-alerts?tpl=yes&amp;t=dashd&amp;md=yes&amp;m=%7B%7B.text%7D%7D'</code></pre>
-      <p>Keep the URL in an environment file, not on the command line: it often carries a secret.</p>
+      <p>Use any mix of the three. Each keeps its own record of what it has sent, so one that is down is retried every 5 minutes without repeating the message on the others.</p>
+      <ul>
+        <li><strong>Webhook.</strong> Any Slack-, Discord- or Mattermost-style one.</li>
+        <li><strong><a href="https://ntfy.sh">ntfy</a>.</strong> Give the topic's URL, and an access token if it needs one. Priority and tags follow severity: a limit reached is urgent, a crossed threshold high, a digest default.</li>
+        <li><strong>Email.</strong> Plain text to one or more addresses. The connection uses TLS on port 465 and STARTTLS on any other, and a server without it is refused. <code>-smtp-tls none</code> allows an unencrypted local relay, but never with a password.</li>
+      </ul>
+      <pre><code>DASHD_WEBHOOK_URL=https://hooks.slack.com/services/...
+
+DASHD_NTFY_URL=https://ntfy.example.com/dashd-alerts
+DASHD_NTFY_TOKEN=tk_...
+
+DASHD_EMAIL_TO=you@example.com,team@example.com
+DASHD_EMAIL_FROM=dashd@example.com
+DASHD_SMTP_SERVER=smtp.example.com:587
+DASHD_SMTP_USERNAME=dashd@example.com
+DASHD_SMTP_PASSWORD=...</code></pre>
+      <p>Keep these in an environment file, not on the command line: a webhook URL often carries a secret. The token and password can also come from <code>-ntfy-token-file</code> and <code>-smtp-password-file</code>. To try your settings, run <code>dashd digest</code> with them: it sends a digest to every channel.</p>
     </section>
 
     <section id="top" aria-labelledby="top-h">

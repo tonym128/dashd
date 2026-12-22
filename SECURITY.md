@@ -262,6 +262,15 @@ the icon. They serve one static, embedded image.
   `ps` and out of version control. Alerts and digests contain spend, models
   and project names, so send them only to a channel you would show the
   dashboard to.
+- **ntfy and email** secrets come only from `-ntfy-token-file`,
+  `-smtp-password-file` or the environment; there is no flag that takes one.
+  The SMTP password is sent only over verified TLS: a server that does not
+  offer STARTTLS is refused, and `-smtp-tls none` with a password is an error.
+  An ntfy token over plain `http://` is allowed for private networks but
+  logged as a warning. Names from projects, budgets and accounts are cleaned
+  before they reach a mail or HTTP header. Errors leave out webhook and topic
+  URLs, tokens and passwords, so they do not reach the log. Anyone who knows
+  an open ntfy topic's name can read it, so protect the topic.
 - **`dashd-tray`** sends its read token only to the server it is configured
   for. Its config file stores the token file's path, never the token. Desktop
   notifications pass their text to `notify-send` and `osascript` as
