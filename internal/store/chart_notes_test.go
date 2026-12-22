@@ -107,6 +107,27 @@ func TestChartNoteEditDeleteAndLimit(t *testing.T) {
 	}
 }
 
+// Notes added in the same second list in the order they were added.
+func TestChartNotesKeepTheirOrder(t *testing.T) {
+	st := openNotes(t)
+	var want, got []string
+	for i := 0; i < 10; i++ {
+		n, err := st.SaveChartNote(ChartNote{Day: "2026-03-01", Text: "x"}, noteNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, n.ID)
+		time.Sleep(2 * time.Millisecond) // longer than a coarse clock's tick
+	}
+	notes, err := st.ChartNotes(context.Background())
+	for _, n := range notes {
+		got = append(got, n.ID)
+	}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("listed %v, added %v (%v)", got, want, err)
+	}
+}
+
 func TestChartNoteInFilter(t *testing.T) {
 	from := time.Date(2026, 3, 1, 0, 0, 0, 0, time.Local)
 	to := time.Date(2026, 3, 8, 0, 0, 0, 0, time.Local).Add(-time.Second)

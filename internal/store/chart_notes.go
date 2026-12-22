@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -182,11 +181,13 @@ func (s *Store) SaveChartNote(n ChartNote, now time.Time) (ChartNote, error) {
 			}
 			return err
 		}
-		id := make([]byte, 8)
-		if _, err := rand.Read(id); err != nil {
+		// The time leads the id, so notes added within one second still list in
+		// the order they were added.
+		tail := make([]byte, 4)
+		if _, err := rand.Read(tail); err != nil {
 			return err
 		}
-		n.ID, n.CreatedAt = "note_"+hex.EncodeToString(id), n.UpdatedAt
+		n.ID, n.CreatedAt = fmt.Sprintf("note_%016x%x", time.Now().UnixNano(), tail), n.UpdatedAt
 		// One statement counts and inserts, so two notes added at once cannot
 		// both take the last place.
 		res, err := tx.Exec(`INSERT INTO chart_note (id, day, text, scope, name, created_at, updated_at)
