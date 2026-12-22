@@ -79,6 +79,22 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `token` | `create`, `list` or `revoke` issued tokens (`-role ingest\|read\|admin`, `-developer`, `-machine`, `-label`); see [Team features](#team-features) |
 | `developer` | `list` developers, `share` / `unshare` one's usage with the team, or `assign` usage that names nobody to `-developer` |
 | `user` | `list`, `add`, `remove` or `signout` single sign-on users (`-email`, `-role`, `-developer`, `-disabled`); see [Single sign-on](#single-sign-on-openid-connect) |
+| `completion` | Print a completion script for `bash`, `zsh` or `fish`; see [Shell completion](#shell-completion) |
+
+### Shell completion
+
+`dashd completion bash|zsh|fish` prints a script that completes commands, flags, fixed values such as `-period` and `-role`, and file paths. The deb, rpm and Arch packages and the Homebrew cask install it. Otherwise, add it to your shell:
+
+```bash
+# bash: in ~/.bashrc
+source <(dashd completion bash)    # macOS's own bash 3.2: eval "$(dashd completion bash)"
+
+# zsh: in ~/.zshrc, after compinit
+source <(dashd completion zsh)
+
+# fish
+dashd completion fish > ~/.config/fish/completions/dashd.fish
+```
 
 ## Common flags
 
@@ -535,8 +551,15 @@ It needs no extra library: raw mode is a few system calls on Linux, macOS, the B
   - The menu lists today, the last 7 and 30 days and the month to date, each with its change against the period before. Below them, every limit window, tightest first, each with a 🟢, 🟡 or 🔴 dot and when it resets. Windows use the provider's own reading where there is one.
   - It also has **Open dashboard**, **Refresh now**, **Start at login** and **Quit**.
   - It shows a desktop notification when any window turns amber (80%) or red (100%), once per rise for each window; `-notify=false` turns this off. Linux uses `notify-send`, macOS `osascript` and Windows a PowerShell toast.
-- **Install:** download `dashd-tray_<version>_<os>_<arch>` from the release.
-  - On macOS, move **dashd tray.app** to Applications. It is ad-hoc signed, not notarized, so the first time, right-click it and choose Open.
+- **Install:** with Homebrew or Scoop, from the first release after v0.22.0:
+
+  ```bash
+  brew install --cask tonym128/tap/dashd-tray                               # macOS
+  scoop bucket add tonym128 https://github.com/tonym128/scoop-bucket; scoop install dashd-tray   # Windows
+  ```
+
+  Or download `dashd-tray_<version>_<os>_<arch>` from the release.
+  - On macOS, move **dashd tray.app** to Applications. It isn't notarized yet, so macOS blocks a downloaded copy the first time: open it once, then choose **Open Anyway** in System Settings → Privacy & Security (before macOS 15, right-click it and choose Open). The Homebrew cask takes care of this.
 - **Configure once, then start at login:**
 
   ```bash

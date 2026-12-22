@@ -1,12 +1,13 @@
 // app.js — page features layered on dashboard.js.
 //
-// dashboard.js owns the tables and charts; this file owns the controls around
+// dashboard.js and the modules it sets up own the tables and charts; this file owns the controls around
 // them: saved views, auto-refresh, the shortcuts dialog, the period comparison,
 // the tags table, export links and the admin actions. It is an ES module that
-// imports what it uses from dashboard.js and util.js, and adds no inline
+// imports what it uses from data.js, links.js and util.js, and adds no inline
 // handlers: the CSP forbids them.
 import { escapeHtml, formatMoney, dashdRefreshers } from './util.js';
-import { dashboardData, currentFilterParams } from './dashboard.js';
+import { dashboardData } from './data.js';
+import { currentFilterParams } from './links.js';
 
 (function () {
     'use strict';
