@@ -103,7 +103,7 @@ func fixture(t *testing.T, at time.Time) []model.SessionWrite {
 // schema, no user_version, none of the version 2 indexes — populated with the
 // fixture through the ordinary ingestion path, and leaves it closed.
 // addedColumns are the `call` columns migrations have added since v0.
-var addedColumns = []string{"cache_write_1h_tokens", "subagent", "tool_uses", "compacted", "developer"}
+var addedColumns = []string{"cache_write_1h_tokens", "subagent", "tool_uses", "compacted", "developer", "branch"}
 
 // addedNullableColumns are the ones that are NULL when unknown.
 var addedNullableColumns = []string{"response_seconds", "first_token_seconds"}

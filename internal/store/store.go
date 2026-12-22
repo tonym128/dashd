@@ -421,6 +421,7 @@ var migrations = []migration{
 	v17SSO,
 	v18OTelLedger,
 	v19Latency,
+	v21Branches,
 }
 
 // execScript turns a multi-statement script into a migration step.
@@ -776,8 +777,8 @@ func insertSessionRows(tx *sql.Tx, sess model.SessionWrite) error {
 		                  cache_write_tokens, cache_write_1h_tokens, reasoning_tokens,
 		                  total_tokens, llm_seconds, cost_usd, priced, ingested_at,
 		                  subagent, tool_uses, compacted, developer,
-		                  response_seconds, first_token_seconds)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		                  response_seconds, first_token_seconds, branch)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(session_uid, call_key) DO UPDATE SET
 			machine = CASE WHEN excluded.machine = '' THEN call.machine ELSE excluded.machine END,
 			model = excluded.model, ts = excluded.ts, day = excluded.day,
@@ -794,7 +795,8 @@ func insertSessionRows(tx *sql.Tx, sess model.SessionWrite) error {
 			-- A copy of the call without a measurement does not erase one.
 			first_token_seconds = CASE WHEN excluded.response_seconds IS NULL THEN call.first_token_seconds
 			                           ELSE excluded.first_token_seconds END,
-			response_seconds = COALESCE(excluded.response_seconds, call.response_seconds)`)
+			response_seconds = COALESCE(excluded.response_seconds, call.response_seconds),
+			branch = CASE WHEN excluded.branch = '' THEN call.branch ELSE excluded.branch END`)
 	if err != nil {
 		return err
 	}
@@ -842,7 +844,7 @@ func insertSessionRows(tx *sql.Tx, sess model.SessionWrite) error {
 			c.InputTokens, c.OutputTokens, c.CacheReadTokens, c.CacheWriteTokens,
 			c.CacheWrite1hTokens, c.ReasoningTokens, c.TotalTokens, c.LLMSeconds, c.CostUSD, boolInt(c.Priced), nowUnix,
 			c.Subagent, c.ToolUses, boolInt(c.Compacted), sess.Developer,
-			response, firstToken,
+			response, firstToken, c.Branch,
 		); err != nil {
 			return fmt.Errorf("insert call %s/%s: %w", c.SessionUID, c.CallKey, err)
 		}

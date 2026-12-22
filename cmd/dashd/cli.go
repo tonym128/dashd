@@ -312,7 +312,7 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.BoolVar(&o.currentPrices, "current-prices", false,
 		"for 'reprice', forget the recorded price history and apply today's prices to all of it")
 	fs.BoolVar(&o.git, "git", false,
-		"read recent commits (hash, time, subject) in the projects agents worked in, to show what each cost; 'push' sends them to the server")
+		"read recent commits (hash, times, subject, branch, pull request) in the projects agents worked in, and the branch each call was made on, to show what each cost; 'push' sends them to the server")
 	fs.DurationVar(&o.backupEvery, "backup-every", 0,
 		"write a rotating backup of the database on this interval (e.g. 24h); 0 disables")
 	fs.IntVar(&o.backupKeep, "backup-keep", 7, "how many automatic backups to keep")
@@ -322,7 +322,7 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.BoolVar(&o.resync, "resync", false, "for 'push', forget local cursors and resend all history")
 	fs.StringVar(&o.redactPaths, "redact-paths", "none",
 		"for 'push', how project and log paths are sent: none, home (strip $HOME), basename, or hash")
-	fs.BoolVar(&o.redactTitles, "redact-titles", false, "for 'push', do not send session titles")
+	fs.BoolVar(&o.redactTitles, "redact-titles", false, "for 'push', do not send session titles or commit subjects, and send branch names as hashes")
 	fs.DurationVar(&o.autoUpdate, "auto-update", 0,
 		"for 'push', check for a new release on this interval and restart into it (e.g. 24h); 0 disables")
 	fs.StringVar(&o.since, "since", "", "for insights/optimize/export/digest, only calls on or after YYYY-MM-DD")

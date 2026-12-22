@@ -175,6 +175,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/plan-advice", s.handlePlanAdviceAPI)
 	mux.HandleFunc("/api/line", s.handleLineAPI)
 	mux.HandleFunc("/api/analytics", s.handleAnalyticsAPI)
+	mux.HandleFunc("/api/commits", s.handleCommitsAPI)
 	mux.HandleFunc("/api/team", s.handleTeamAPI)
 	mux.HandleFunc("/api/leaderboard", s.handleLeaderboardAPI)
 	mux.HandleFunc("/api/me/sharing", s.handleSharingAPI)
@@ -391,10 +392,8 @@ type pageData struct {
 	Machines          []machineStatusView
 	Prices            priceView
 	Budgets           []budgetView
-	Commits           []commitView
 	RateLimits        []rateLimitView
 	RateLimitTotal    int
-	CommitTotal       int
 	Plans             []planView
 	Limits            []limitView
 	CatalogueModels   []string
@@ -615,10 +614,6 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	if err != nil {
 		return pageData{}, err
 	}
-	commits, err := s.store.CommitCosts(ctx, filter, 0)
-	if err != nil {
-		return pageData{}, err
-	}
 	limits, limitTotal, err := s.store.RateLimits(ctx, filter, 50)
 	if err != nil {
 		return pageData{}, err
@@ -682,8 +677,6 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 		SourcesSummary:  sourceSummary(sources),
 		Machines:        machineViews,
 		Prices:          prices,
-		Commits:         commitViews(topCommits(commits)),
-		CommitTotal:     len(commits),
 		RateLimits:      rateLimitViews(limits),
 		RateLimitTotal:  limitTotal,
 		Budgets:         budgets,

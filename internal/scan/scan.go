@@ -95,6 +95,9 @@ type Config struct {
 	Machine string
 	// Developer, when set, attributes every ingested session to this person.
 	Developer string
+	// Branches keeps the git branch each call was made on. Off, branch names
+	// are dropped before anything is stored or sent.
+	Branches bool
 
 	// OpenCodeDB, when set, adds OpenCode as a source. It is handled separately
 	// because every session lives in one shared database: the unit of work is a
@@ -464,6 +467,7 @@ func (s *Scanner) ingest(path string, prev model.ScanState, parser source.Parser
 	if s.cfg.Developer != "" && sess.Developer == "" {
 		sess.Developer = s.cfg.Developer
 	}
+	s.dropBranches(&sess)
 	incremental := next.Offset > prev.Offset && prev.Offset > 0 && same
 	if incremental {
 		err = s.cfg.Sink.AppendSession(sess)
@@ -484,6 +488,16 @@ func (s *Scanner) ingest(path string, prev model.ScanState, parser source.Parser
 		return 0, fmt.Errorf("save state %s: %w", path, err)
 	}
 	return len(sess.Calls), nil
+}
+
+// dropBranches clears the branch names a parser read unless they were asked for.
+func (s *Scanner) dropBranches(sess *model.SessionWrite) {
+	if s.cfg.Branches {
+		return
+	}
+	for i := range sess.Calls {
+		sess.Calls[i].Branch = ""
+	}
 }
 
 // commitState saves a cursor now, or — for a BatchSink — once the batch that
@@ -591,6 +605,7 @@ func (s *Scanner) scanOpenCode(ctx context.Context, states map[string]model.Scan
 		if s.cfg.Developer != "" && sess.Developer == "" {
 			sess.Developer = s.cfg.Developer
 		}
+		s.dropBranches(&sess)
 		commit := s.cfg.Sink.AppendSession
 		if prev[id].Offset == 0 {
 			commit = s.cfg.Sink.ReplaceSession
