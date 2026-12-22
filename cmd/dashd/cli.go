@@ -26,7 +26,7 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "otel", "top", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "restore", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "otel", "top", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
 
 // subcommands are the commands that take a second word: `dashd token create`.
 var subcommands = map[string][]string{
@@ -51,6 +51,11 @@ type options struct {
 	backupEvery   time.Duration
 	backupKeep    int
 	backupDir     string
+	// restoreFrom is the backup `dashd restore` was given; checkOnly and
+	// listBackups are its two modes that change nothing.
+	restoreFrom   string
+	checkOnly     bool
+	listBackups   bool
 	git           bool
 	currentPrices bool
 	before        string
@@ -279,6 +284,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"write a rotating backup of the database on this interval (e.g. 24h); 0 disables")
 	fs.IntVar(&o.backupKeep, "backup-keep", 7, "how many automatic backups to keep")
 	fs.StringVar(&o.backupDir, "backup-dir", "", "where automatic backups go (default: beside the database)")
+	fs.BoolVar(&o.checkOnly, "check", false, "for 'restore', validate the backup and compare it with the current database, changing nothing")
+	fs.BoolVar(&o.listBackups, "list", false, "for 'restore', list the backups in -backup-dir and beside the database")
 	fs.BoolVar(&o.resync, "resync", false, "for 'push', forget local cursors and resend all history")
 	fs.StringVar(&o.redactPaths, "redact-paths", "none",
 		"for 'push', how project and log paths are sent: none, home (strip $HOME), basename, or hash")
@@ -345,7 +352,7 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.lineSep, "separator", " · ", "for 'line' with -fields, what goes between segments")
 	fs.DurationVar(&o.lineTTL, "line-ttl", 15*time.Second,
 		"for 'line', how long a computed line is reused from the cache")
-	fs.BoolVar(&o.yes, "yes", false, "answer yes to a confirmation (line -install)")
+	fs.BoolVar(&o.yes, "yes", false, "answer yes to a confirmation (line -install, restore)")
 	fs.BoolVar(&o.showVer, "version", false, "print the version, commit and build date, then exit")
 	return fs
 }
@@ -404,6 +411,10 @@ func parseArgs(argv []string) (options, string, error) {
 			positional = append(positional[:1], positional[2:]...)
 		}
 	}
+	if len(positional) == 2 && positional[0] == "restore" {
+		o.restoreFrom = positional[1]
+		positional = positional[:1]
+	}
 	if len(positional) > 1 {
 		return o, "", fmt.Errorf("unexpected argument %q: dashd takes one command and any number of flags",
 			positional[1])
@@ -454,6 +465,7 @@ Commands:
   reprice         re-cost every stored call at the price in force when it was made
   prune           delete calls older than -before YYYY-MM-DD and vacuum the DB
   backup          write a consistent copy of the database to -out (safe while serving)
+  restore         check a backup and put it back in place of the database, saving the current one first: restore FILE (-check, -list, -yes)
   export          write calls as CSV or JSON (-format, -out, filter flags)
   digest          print a Markdown usage digest (or POST it to -webhook-url)
   update-models   download the latest OpenRouter model pricing to -models

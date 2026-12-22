@@ -62,6 +62,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `reprice` | Recompute every stored cost (and day bucket) at the price in force when each call was made |
 | `prune` | Delete calls before `-before YYYY-MM-DD`; pruned history is not re-ingested |
 | `backup` | Write a consistent copy of the database to `-out` (safe while serving) |
+| `restore FILE` | Check a backup and put it back in place of the database, saving the current one first (`-check`, `-list`, `-yes`); see [Restoring a backup](#restoring-a-backup) |
 | `export` | Write calls as CSV or JSON (`-format`, `-out`, filter flags; supports `-remote`) |
 | `digest` | Print a Markdown usage digest, or POST it to `-webhook-url` (supports `-remote`) |
 | `otel` | Send calls and tool calls not yet exported to an [OpenTelemetry](#opentelemetry-export) collector as traces and metrics (filter flags; `-out` prints instead of sending) |
@@ -307,7 +308,7 @@ docker pull ghcr.io/tonym128/dashd:latest
 docker compose up -d
 ```
 
-To pin or roll back to a specific release, set `image: ghcr.io/tonym128/dashd:vX.Y.Z` in `docker-compose.yml`. A release that changes the schema also backs the database up on its own first, to `dashboard.db.bak-v<old version>` beside it. An older build refuses to open a newer schema, so roll back by restoring the backup, not by pinning alone.
+To pin or roll back to a specific release, set `image: ghcr.io/tonym128/dashd:vX.Y.Z` in `docker-compose.yml`. A release that changes the schema also backs the database up on its own first, to `dashboard.db.bak-v<old version>` beside it. An older build refuses to open a newer schema, so roll back by [restoring the backup](#restoring-a-backup), not by pinning alone.
 
 Upgrade the server before the push agents when a release adds fields that agents send: an older server ignores what it doesn't know.
 
@@ -321,6 +322,28 @@ systemctl --user restart dashd-push.service   # Linux (systemd)
 ```
 
 `dashd-tray` checks for a new release daily and offers **Update to vX.Y.Z** in its menu; choosing it installs the release and restarts the app. With `-auto-update` (saved by `-save`) it installs new releases without asking. `dashd-tray -update` updates from the command line. The download is checked against the release's `dashd-tray_checksums.txt` first, and on macOS the whole app bundle is replaced. Its saved settings are kept.
+
+### Restoring a backup
+
+Stop everything that uses the database first: the server, and any scheduled `dashd scan`.
+
+```bash
+dashd restore -list                 # backups beside the database, and in -backup-dir if given
+dashd restore -check FILE           # validate one and compare it with the current database; changes nothing
+dashd restore FILE                  # the same, then ask and replace it (-yes skips the question)
+
+# Docker, with the compose file above
+docker compose stop dashd
+docker compose run --rm dashd restore -db /var/lib/dashd/dashboard.db /var/lib/dashd/pre-upgrade.bak
+docker compose up -d
+```
+
+The backup must be a dashd database, pass SQLite's integrity check and have a schema version this build supports. The current database is saved beside the restored one as `dashboard.db.before-restore-<time>.bak`, with anything still in its WAL; restore that file to undo. Nothing removes these copies for you. If any step fails, the current database stays in place.
+
+- **Usage since the backup.** The next scan reads what the logs gained since the backup, without counting anything twice. Push agents notice the change and resend their history. Calls whose logs are gone exist only in the saved copy.
+- **Everything else goes back too.** Issued tokens and sign-on users are as they were, so check `dashd token list` and `dashd user list` for access you have revoked since. Calls pruned since the backup return, and calls sent to OpenTelemetry since are sent again.
+- **Older schemas** are restored as they are. The next command that opens the database migrates it, so to go back to an older release, start that release next.
+- **In-use check.** `restore` refuses while any process on the same system has the database open, even an idle server. It relies on file locks, which don't reach across machines on most network filesystems, or between a Docker Desktop container and its host. A server started in the instant the file is swapped can exit with an error; start it again.
 
 ### Keeping pricing current & verifying health
 

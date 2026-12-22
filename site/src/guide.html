@@ -382,8 +382,10 @@ docker compose pull &amp;&amp; docker compose up -d     <span class="c"># a Dock
       <ul>
         <li>Upgrade the server before the push agents when a release adds fields that agents send. An older server ignores what it doesn't know.</li>
         <li>Push agents can update themselves with <code>-auto-update 24h</code>, or <code>install.sh --auto-update 24h</code>.</li>
-        <li>A release that changes the schema backs the database up first, to <code>dashboard.db.bak-v&lt;old version&gt;</code>. An older build refuses a newer schema, so to roll back, restore that backup.</li>
+        <li>A release that changes the schema backs the database up first, to <code>dashboard.db.bak-v&lt;old version&gt;</code>. An older build refuses a newer schema, so to roll back, restore that backup and start the older release.</li>
         <li><code>dashd backup -out file.db</code> writes a consistent copy while dashd is running. <code>-backup-every 24h</code> keeps rotating backups.</li>
+        <li>To restore, stop dashd and run <code>dashd restore file.db</code>. It checks the backup, shows it next to the current database, asks, and saves the current one beside it before replacing it. <code>dashd restore -list</code> shows the backups there are, and <code>-check</code> only validates one.</li>
+        <li>After a restore, the next scan reads what the logs gained since the backup, and push agents resend their history. Tokens and sign-on users also go back, so revoke again any you had revoked since.</li>
       </ul>
     </section>
 

@@ -30,6 +30,7 @@ import (
 	"github.com/tonym128/dashd/internal/scan"
 	"github.com/tonym128/dashd/internal/source"
 	"github.com/tonym128/dashd/internal/store"
+	"github.com/tonym128/dashd/internal/tui"
 	"github.com/tonym128/dashd/internal/web"
 )
 
@@ -153,6 +154,10 @@ func run(o options, command string, stdout io.Writer) error {
 		// Before the store is opened: a status line must not create a
 		// database, and runs too often to pay for more than it reads.
 		return runLine(ctx, o, stdout)
+	case "restore":
+		// Also before: opening the database would migrate it, and hold open
+		// the file about to be replaced.
+		return runRestore(ctx, o, os.Stdin, tui.IsTerminal(os.Stdin), stdout)
 	}
 
 	// Read-only commands with -remote talk to the central server over HTTP and
