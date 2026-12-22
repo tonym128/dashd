@@ -156,7 +156,7 @@ func browserServer(t *testing.T) http.Handler {
 
 func TestBrowserTabsShowOnlyTheirOwnSections(t *testing.T) {
 	h := browserServer(t)
-	for _, view := range []string{"overview", "insights", "sessions", "breakdown", "planning", "system"} {
+	for _, view := range []string{"overview", "insights", "sessions", "breakdown", "compare", "planning", "system"} {
 		var stray []string
 		probe(t, h, 1440, "/?view="+view, `
 			return [...doc.querySelectorAll('[data-view-section]')]
@@ -337,7 +337,8 @@ func TestBrowserEveryColumnSorts(t *testing.T) {
 	}
 	probe(t, h, 1440, "/?view=all&range=all", `
 		const out = {};
-		out.Dead = [...doc.querySelectorAll('table thead th')].filter(th => {
+		// #compare-table's rows are different figures, so it has no column to sort by.
+		out.Dead = [...doc.querySelectorAll('table:not(#compare-table) thead th')].filter(th => {
 		  const s = th.textContent.trim();
 		  return s && s !== 'Actions' && !th.querySelector('button.sort-btn');
 		}).map(th => th.closest('table').id + ': ' + th.textContent.trim());

@@ -2003,3 +2003,32 @@ progress.budget-over::-moz-progress-bar { background: var(--accent-red); }
 
 /* The provider's note wraps rather than widening the table past its card. */
 #limits-table .source-detail { white-space: normal; }
+
+/* Compare */
+.compare-picker { flex: 1 1 260px; max-width: 460px; }
+/* In the flow, because the card clips anything that overhangs it. */
+.compare-picker .multi-picker-menu { position: static; margin-top: 4px; box-shadow: none; }
+.compare-option { flex: 1; overflow-wrap: anywhere; }
+#compare-note { padding-bottom: 12px; }
+#compare-table th, #compare-table td { vertical-align: top; min-width: 140px; }
+#compare-table thead th { white-space: normal; text-transform: none; }
+#compare-table tbody th[scope="row"] { min-width: 110px; background: var(--bg-secondary); color: var(--text-primary); font-size: 13px; font-weight: 500; text-transform: none; white-space: normal; }
+#compare-table tbody tr:hover, #compare-table .compare-group th { background: var(--bg-tertiary); }
+.compare-name { color: var(--text-primary); font-size: 13px; overflow-wrap: anywhere; }
+.compare-path { display: block; font-weight: 400; font-size: 11px; overflow-wrap: anywhere; }
+.compare-delta { color: var(--text-secondary); font-size: 12px; }
+.compare-top { list-style: none; display: grid; gap: 4px; }
+.compare-top li { display: flex; justify-content: space-between; gap: 8px; }
+.compare-top-name { white-space: normal; overflow-wrap: anywhere; }
+.compare-top-cost { font-variant-numeric: tabular-nums; }
+.compare-day { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.compare-bar { flex: 1; min-width: 30px; height: 8px; border-radius: 4px; background: var(--bg-tertiary); overflow: hidden; }
+.compare-bar span { display: block; height: 100%; background: var(--accent-blue); }
+/* Two columns fit a phone; more scroll beside the figures' names. */
+@media (max-width: 700px) {
+    #compare-table th, #compare-table td { min-width: 122px; padding: 8px 6px; }
+    #compare-table thead th:first-child, #compare-table tbody th[scope="row"] { min-width: 76px; }
+    #compare-table .compare-group th { position: static; }
+    .compare-top li { display: block; }
+    .compare-top-cost { display: block; }
+}

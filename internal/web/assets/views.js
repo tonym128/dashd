@@ -1,10 +1,11 @@
 // The view tabs and the Breakdown view's sub-tabs.
 
+import { loadCompare } from './compare.js';
 import { loadLeaderboard } from './leaderboard.js';
 import { loadTeam } from './team.js';
 
 // View tabs (overview, sessions, breakdown, system, all)
-const validViews = new Set(['overview', 'insights', 'sessions', 'breakdown', 'leaderboard', 'planning', 'team', 'system', 'admin', 'all']);
+const validViews = new Set(['overview', 'insights', 'sessions', 'breakdown', 'leaderboard', 'compare', 'planning', 'team', 'system', 'admin', 'all']);
 export function setActiveView(view) {
     const viewTabsEl = document.getElementById('view-tabs');
     if (!validViews.has(view)) view = 'overview';
@@ -33,6 +34,7 @@ export function setActiveView(view) {
     if (view === 'team' || view === 'all') loadTeam();
     if ((view === 'admin' || view === 'all') && typeof window.dashdLoadAdmin === 'function') window.dashdLoadAdmin();
     if (view === 'leaderboard' || view === 'all') loadLeaderboard();
+    if (view === 'compare' || view === 'all') loadCompare();
     try { localStorage.setItem('dashd:view', view); } catch (_) {}
     if (typeof history !== 'undefined' && history.replaceState) {
         history.replaceState(null, '', '#' + view);
