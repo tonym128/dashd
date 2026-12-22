@@ -120,6 +120,20 @@ docker compose up -d</code></pre>
 dashd status       <span class="c"># last push, last error, cursors and limit windows</span></code></pre>
       <p>Each call records its machine (<code>-machine</code>, the hostname by default). The System tab shows each machine's last push, version and errors. To send less, <code>-redact-paths home|basename|hash</code> changes how project paths are sent and <code>-redact-titles</code> leaves out session titles.</p>
 
+      <h3 id="config-file">A config file</h3>
+      <p>Settings can live in a JSON file instead of a long command line, so a service runs just <code>dashd push</code>. Keys are flag names without the dash, and settings under a command's name apply only to that command:</p>
+      <pre><code>{
+  "tz": "Australia/Melbourne",
+  "limits-file": "~/.config/dashd/limits.json",
+  "serve-and-scan": { "backup-every": "24h", "backup-keep": 14 },
+  "push": {
+    "remote": "https://dashd.example.com",
+    "ingest-token-file": "~/.config/dashd/ingest.token",
+    "interval": "1m"
+  }
+}</code></pre>
+      <p>dashd reads <code>~/.config/dashd/config.json</code> on Linux if it exists (<code>~/Library/Application Support/dashd</code> on macOS, <code>%AppData%\dashd</code> on Windows), or the file you name with <code>-config</code> or <code>DASHD_CONFIG</code>. The command line wins, then environment variables, then the file. <code>dashd config</code> prints the settings in effect and where each came from, with secrets hidden; <code>dashd config push</code> does so for <code>push</code>. One-off flags such as <code>-yes</code>, and <code>-insecure-no-auth</code>, work only on the command line. Keep tokens in their own files with the <code>-file</code> settings.</p>
+
       <h3 id="team">A team</h3>
       <p>Several people can push to one server. Usage is attributed to each person, checkouts of the same repository are combined by git remote, and each developer decides whether others see their figures.</p>
       <p><strong>Issue a token per person.</strong> Each is shown once; dashd keeps only its hash.</p>
