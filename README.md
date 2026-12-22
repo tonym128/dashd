@@ -25,7 +25,7 @@ The scanner and web server are cleanly split: a background scanner owns writes w
   - **Sessions,** each with its own page.
   - **Breakdowns:** by model, provider, project, tool, subagent and machine, plus efficiency.
   - **[Leaderboard](#leaderboard).**
-  - **Planning:** budgets, [plan limits](#plan-limits) and what-if pricing.
+  - **Planning:** budgets, [plan limits](#plan-limits), a [plan advisor](#plan-advisor) and what-if pricing.
   - **[Team](#team-features).**
   - **[Admin](#admin-view--single-sign-on).**
   - **System:** sources, machines and maintenance.
@@ -67,6 +67,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `otel` | Send calls and tool calls not yet exported to an [OpenTelemetry](#opentelemetry-export) collector as traces and metrics (filter flags; `-out` prints instead of sending) |
 | `insights` | Print usage insights (`-json`, filter flags; supports `-remote`); `-analytics` prints [session analytics](#session-analytics) instead |
 | `optimize` | Print [cost-saving recommendations](#cost-saving-recommendations) with the savings each could bring, for the last 30 days unless filter flags say otherwise (`-json`; supports `-remote`) |
+| `plans` | Compare what the last whole months would have cost per token with your subscription and the provider's others (`-months`, `-json`; supports `-remote`); see [Plan advisor](#plan-advisor) |
 | `top` | Full-screen terminal view of spend: periods, models, projects, agents, sessions, tools, machines and plan limits (local DB or `-remote`); see [Terminal view](#terminal-view) |
 | `query` | Run a read-only SQL query (`-sql`) or inspect `-schema` (local DB or `-remote`) |
 | `mcp` | Run a read-only Model Context Protocol (MCP) server over stdio (local DB or `-remote`) |
@@ -110,6 +111,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `-limit-alerts` | `80,95,100` | With `-webhook-url` and `-limits-file`, the percentages at which a plan-limit window alerts; `off` disables |
 | `-tags-file` | none | JSON `{ "tag": ["/project/prefix", ...] }` for cost-centre reporting |
 | `-limits-file` | none | Subscription accounts and their usage windows; see [Plan limits](#plan-limits) |
+| `-plans-file` | none | Changes to the built-in table of subscription prices; see [Plan advisor](#plan-advisor) |
 | `-provider-usage` | off | For `push` and `serve-and-scan`, read Claude's and Antigravity's own limit utilization (Claude Code's local OAuth token; `agy usage`) |
 | `-developer` | none | Who scanned, pushed or proxied usage belongs to (an issued ingest token's developer overrides it) |
 | `-default-developer` | none | For a server: who usage belongs to when nothing names a developer, and who its own tokens sign in as (also `DASHD_DEFAULT_DEVELOPER`); see [Team features](#team-features) |
@@ -393,6 +395,38 @@ Any Slack-, Discord- or Mattermost-style webhook works. For [ntfy](https://ntfy.
 
 The tray app also shows a desktop notification when any of its windows turns amber or red. Turn that off with `-notify=false`.
 
+### Plan advisor
+
+The Planning view, `GET /api/plan-advice` and `dashd plans` compare what your last whole calendar months would have cost per token with the fee of your subscription and of the same provider's other plans, and say which would have been cheapest.
+
+```bash
+dashd plans                                        # the last 3 whole months
+dashd plans -months 6 -limits-file limits.json
+dashd plans -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token
+```
+
+- **Every figure is an estimate.** Pay-per-token is your recorded calls at list prices. Use of a provider's web or phone apps isn't recorded, though it counts against a plan.
+- **Prices come from a dated table.** Each fee was read from the provider's own pricing page, and the page and date are shown beside it. They are US dollars, billed monthly, before tax. The table covers Claude, ChatGPT (Codex), Google AI (Antigravity) and GitHub Copilot plans for one person.
+- **Whether you would have fitted in a plan is mostly unknown, and dashd says so.** Providers rarely publish allowances in tokens. dashd makes the claim only from your own evidence: a limit in your `-limits-file`, or the provider's reading of your account, scaled by a multiple the provider publishes. Today only Claude publishes multiples that cover the coding agent. An answer near the limit is reported as too close to call.
+- **Cheaper plans it can't vouch for are listed apart** and never named as the cheapest.
+- Months still running, or in which your history starts, are shown but not compared. Calls to unpriced models are counted, and weaken the verdict. With several people's usage or a project, model or machine filter in view there is no verdict, because a fee covers one person's whole usage.
+
+To tell it which plan you have, add it under Subscription value on the Planning view, or set `plan` on the account in the limits file (`"plan": "Claude Max"`). Your own fee is used where you gave one. Accounts that list separate `machines` are compared separately.
+
+`-plans-file` changes the table, for local prices or a plan it lacks. An entry with a known `id` changes only the fields it gives:
+
+```json
+{
+  "plans": [
+    {"id": "claude-max", "monthly_usd": 110},
+    {"id": "copilot-max", "remove": true},
+    {"id": "acme-one", "provider": "Acme", "name": "Acme One", "monthly_usd": 15, "agents": ["opencode"], "source": "https://acme.example/pricing", "checked": "2026-12-01"}
+  ]
+}
+```
+
+The built-in entries are in [`internal/plans/plans.json`](internal/plans/plans.json).
+
 ### The provider's own reading (optional)
 
 With `-provider-usage`, `dashd push` and `dashd serve-and-scan` read Claude's own utilization every 5 minutes from Anthropic's usage endpoint, using the OAuth token Claude Code keeps: in `~/.claude/.credentials.json` (or under `CLAUDE_CONFIG_DIR`) on Linux and Windows, and in the Keychain on macOS. The provider's figure is the one it enforces, so the Planning view shows it beside the derived one and uses it for warnings.
@@ -608,6 +642,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/digest?days=7` | Usage digest (`format=markdown` for raw Markdown, JSON by default) |
 | `GET /api/stats` | Database totals, machines and per-source scan status |
 | `GET /api/limits` | Plan-limit windows: usage, share of the limit, reset, burn rate, projected limit time, provider reading |
+| `GET /api/plan-advice?months=3` | [Plan advisor](#plan-advisor): the last whole months per token, on your subscription and on the provider's other plans, with what is known about each |
 | `GET /api/line?session=<id>` | The status-line summary: today's, the week's and the month's spend, tokens, speed and top model, a session's cost, the tightest limit window. `fields`, `sep`, `format` and `output=text` render the line |
 | `GET /api/leaderboard?by=&metric=&limit=` | Ranks `model`, `agent`, `project`, `repo`, `machine` or `developer` by `cost`, `tokens`, `output`, `calls` or `tps`, with each entry's rank in the previous period; takes the usual filters |
 | `GET /api/analytics?session=<id>` | Session analytics: main agent vs subagents, tool follow-up costs, efficiency; with `session`, its context pressure and subagent sessions |

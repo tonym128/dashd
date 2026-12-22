@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/tonym128/dashd/internal/plans"
 )
 
 // defaultCommand runs when no command is named. Preserved deliberately: `dashd`
@@ -26,7 +28,7 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "otel", "top", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "plans", "otel", "top", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
 
 // subcommands are the commands that take a second word: `dashd token create`.
 var subcommands = map[string][]string{
@@ -148,6 +150,10 @@ type options struct {
 	// limitsFile configures plan-limit windows; providerUsage turns on the
 	// provider usage reader (see internal/limits).
 	limitsFile string
+	// plansFile changes the table of subscription prices; planMonths is how
+	// many whole months 'plans' compares.
+	plansFile  string
+	planMonths int
 
 	// The `line` command: lineTemplate is a preset or Go template,
 	// lineSession the agent's session id, lineInstall a status line to
@@ -291,7 +297,7 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.agent, "agent", "", "for insights/optimize/export/digest/top, comma-separated agents")
 	fs.StringVar(&o.modelFilter, "model", "", "for insights/optimize/export/digest/top, comma-separated models")
 	fs.StringVar(&o.onlyMachine, "only-machine", "", "for insights/optimize/export/digest/top, comma-separated machines")
-	fs.BoolVar(&o.jsonOut, "json", false, "for insights/optimize/status, print JSON")
+	fs.BoolVar(&o.jsonOut, "json", false, "for insights/optimize/plans/status, print JSON")
 	fs.StringVar(&o.format, "format", "csv", "for 'export', csv or json")
 	fs.StringVar(&o.out, "out", "", "for 'export'/'backup', the output file (export defaults to stdout); for 'otel', write the first batch's requests here instead of sending them")
 	fs.StringVar(&o.webhookURL, "webhook-url", "",
@@ -314,6 +320,10 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"JSON file mapping a tag (client, team, cost centre) to a list of project path prefixes")
 	fs.StringVar(&o.limitsFile, "limits-file", "",
 		"JSON file of subscription accounts and their usage windows (5-hour block, weekly) for plan-limit tracking")
+	fs.StringVar(&o.plansFile, "plans-file", "",
+		"JSON file that changes, adds to or removes from the built-in table of subscription prices used by 'plans' and the Planning view")
+	fs.IntVar(&o.planMonths, "months", plans.DefaultMonths,
+		"for 'plans', how many whole calendar months to compare (1 to 12)")
 	fs.BoolVar(&o.providerUsage, "provider-usage", false,
 		"for 'push' and 'serve-and-scan', read limit utilization from Claude's usage endpoint with Claude Code's local OAuth token (its credentials file, or the Keychain on macOS), and from 'agy usage' when Antigravity's CLI is installed; only percentages are stored or pushed")
 	fs.StringVar(&o.period, "period", "7d",
@@ -461,6 +471,7 @@ Commands:
   doctor          check local agent logs, pricing, database, and remote server
   insights        print plain-English usage and cost insights (local DB or -remote)
   optimize        print cost-saving recommendations with their savings, last 30 days by default (local DB or -remote)
+  plans           compare what the last whole months would have cost per token with your subscription and the provider's others (-months, -limits-file; local DB or -remote)
   top             full-screen terminal view of spend: periods, models, projects, agents, sessions, tools, machines, limits (local DB or -remote)
   otel            send calls and tool calls not yet exported to an OpenTelemetry collector over OTLP/HTTP, as traces and metrics (filter flags; -out writes the first batch instead of sending)
   stats           print totals from the database (local DB or -remote)

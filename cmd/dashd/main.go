@@ -27,6 +27,7 @@ import (
 	"github.com/tonym128/dashd/internal/gitlog"
 	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/model"
+	"github.com/tonym128/dashd/internal/plans"
 	"github.com/tonym128/dashd/internal/scan"
 	"github.com/tonym128/dashd/internal/source"
 	"github.com/tonym128/dashd/internal/store"
@@ -165,6 +166,8 @@ func run(o options, command string, stdout io.Writer) error {
 			return runRemoteInsights(ctx, o, stdout)
 		case "optimize":
 			return runRemoteOptimize(ctx, o, stdout)
+		case "plans":
+			return runPlans(ctx, o, nil, stdout)
 		case "top":
 			return runTop(ctx, o, nil, stdout, log)
 		case "digest":
@@ -224,6 +227,8 @@ func run(o options, command string, stdout io.Writer) error {
 		return runInsights(ctx, o, st, stdout)
 	case "optimize":
 		return runOptimize(ctx, o, st, stdout)
+	case "plans":
+		return runPlans(ctx, o, st, stdout)
 	case "top":
 		return runTop(ctx, o, st, stdout, log)
 	case "otel":
@@ -389,6 +394,9 @@ func run(o options, command string, stdout io.Writer) error {
 		return err
 	}
 	if srv.Limits, err = limits.Load(o.limitsFile); err != nil {
+		return err
+	}
+	if srv.PlanCatalogue, err = plans.Load(o.plansFile); err != nil {
 		return err
 	}
 	srv.IngestEnabled = ingestEnabled(o, command)
