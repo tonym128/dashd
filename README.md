@@ -874,6 +874,20 @@ dashd proxy \
 - **Per-request attribution:** optional headers `X-Dashd-Project`, `X-Dashd-Session`, and `X-Dashd-Agent` tag calls and are stripped before forwarding upstream.
 - **Server outages:** with `-remote`, calls the server can't take are kept on disk in `proxy-outbox/`, in the directory of `-db`, and sent oldest first when it's back, so they survive a proxy restart. This is the push agent's outbox in a separate directory. In a container, put that directory on a volume (for example `-db /var/lib/dashd/dashboard.db` with `/var/lib/dashd` mounted) so the queue also survives the container being recreated.
 
+### Response time and time to first token
+
+The proxy times each call it records, and the Models table shows the median and 95th percentile per model. Agent logs carry no such timing, so the **Measured** column says how many of a model's calls the figures cover, and a model with none shows a dash.
+
+- **Response:** from the moment the proxy starts forwarding the request until the last byte of the response arrives. It includes connecting and sending the request body.
+- **First token:** from the same moment until the first generated content has arrived: text, reasoning or a tool call, not the events that only open the stream. Only streamed responses have one.
+- **Not measured:** calls that failed or were cut off, were cancelled, were retried (by the proxy's connection, or by an SDK that sends `X-Stainless-Retry-Count`), or were delayed by a budget. Their timing is left empty, never zero.
+- **Percentiles:** by nearest rank, so each is the time of a real call. With fewer than 20 measured calls, the 95th percentile is the slowest one.
+- **Not the same as tokens/s:** that figure divides output tokens by the model time a log or engine reports (for Ollama and `llama-server`, their own timings), and covers scanned agents too.
+
+The proxy forwards each piece as it arrives and looks into it only once the response is over, so measuring does not delay a stream. `GET /api/summary` and the models export carry the figures per model (`response_calls`, `response_p50`, `response_p95` and the same for `first_token_`, in seconds); the calls export and the `call` table have `response_seconds` and `first_token_seconds`, empty when not measured.
+
+**Upgrading:** upgrade the server first, then the proxies. An older proxy keeps working with a newer server, and so do calls it had queued in its outbox; they have no latency. A newer proxy also works with an older server, but that server drops the latency of the calls it receives, and it can't be recovered later.
+
 ### Budget enforcement
 
 Budgets on the dashboard only alert. With `-budgets-file`, the proxy can also **stop or slow** requests once a budget is spent. This applies only to traffic routed through `dashd proxy`. Agents that call their vendor directly still count toward a budget, but can only be alerted on.

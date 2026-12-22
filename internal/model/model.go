@@ -81,6 +81,16 @@ type Call struct {
 	// and throughput figures. Zero when the log has no usable timing.
 	LLMSeconds float64
 
+	// ResponseSeconds and FirstTokenSeconds are wall-clock latency that only
+	// `dashd proxy` can measure: from the moment it starts forwarding the
+	// request until the last byte of the response, and until the first
+	// generated content of a streamed one. Unlike LLMSeconds they never come
+	// from a log or from the engine's own timings. nil means not measured,
+	// which is every call read from a log, and must never be shown as zero.
+	// FirstTokenSeconds is set only alongside ResponseSeconds.
+	ResponseSeconds   *float64 `json:",omitempty"`
+	FirstTokenSeconds *float64 `json:",omitempty"`
+
 	// CostUSD is priced at scan time. `dashd reprice` recomputes it from the
 	// token columns after a pricing refresh, so old calls are not stuck at
 	// whatever the rates were when they were first seen.
