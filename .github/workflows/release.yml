@@ -275,10 +275,89 @@ jobs:
           go-version-file: tray/go.mod
           cache: true
           cache-dependency-path: tray/go.sum
+      # With the Developer ID certificate and App Store Connect key configured
+      # the macOS app is notarized; without them it is ad-hoc signed. The
+      # certificate goes in a throwaway keychain.
+      - name: macOS signing certificate
+        env:
+          P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          case "${P12:+1}${P12_PASSWORD:+1}${NOTARY_KEY:+1}${NOTARY_KEY_ID:+1}${NOTARY_ISSUER_ID:+1}" in
+            "") echo "::notice::no signing secrets: the macOS tray app is ad-hoc signed"; exit 0 ;;
+            11111) ;;
+            *) echo "::error::some MACOS_* signing secrets are missing; set all five or none"; exit 1 ;;
+          esac
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -hex 24)
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary_key.p8"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity=$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
+          if [ -z "$identity" ]; then
+            echo "::error::MACOS_CERTIFICATE_P12 has no valid Developer ID Application identity"
+            exit 1
+          fi
+          {
+            echo "MACOS_SIGN_IDENTITY=$identity"
+            echo "MACOS_NOTARY_KEY_FILE=$RUNNER_TEMP/notary_key.p8"
+            echo "MACOS_NOTARY_KEY_ID=$NOTARY_KEY_ID"
+            echo "MACOS_NOTARY_ISSUER_ID=$NOTARY_ISSUER_ID"
+            echo "NOTARIZED=1"
+          } >> "$GITHUB_ENV"
       - name: Build
         run: packaging/tray/build.sh "${GITHUB_REF_NAME#v}"
+      # Rendered on a dry run too, so a broken manifest shows before a tag.
+      - name: Homebrew cask and Scoop manifest
+        run: |
+          set -euo pipefail
+          packaging/tray/manifests.sh "${GITHUB_REF_NAME#v}" dist/tray/dashd-tray_checksums.txt "$RUNNER_TEMP/manifests"
+          ruby -c "$RUNNER_TEMP/manifests/dashd-tray.rb"
+          jq empty "$RUNNER_TEMP/manifests/dashd-tray.json"
+          cat "$RUNNER_TEMP/manifests/"*
       - name: Upload to the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$GITHUB_REF_NAME" dist/tray/* --clobber
+      # Last, so the manifests never point at files that aren't there yet.
+      # Each is pushed with the deploy key of its one repository, and skipped
+      # when that key isn't configured.
+      - name: Publish to Homebrew and Scoop
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          SCOOP_BUCKET_DEPLOY_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          # GitHub's published host key: https://api.github.com/meta
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/known_hosts"
+          publish() { # repository key manifest path-in-repository
+            local repo=$1 key=$2 manifest=$3 dest=$4
+            if [ -z "$key" ]; then echo "::notice::no deploy key for $repo; skipped"; return; fi
+            printf '%s\n' "$key" > "$RUNNER_TEMP/tray_deploy_key"
+            export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tray_deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+            git clone --depth 1 "git@github.com:tonym128/$repo.git" "$RUNNER_TEMP/$repo"
+            install -m 0644 "$RUNNER_TEMP/manifests/$manifest" "$RUNNER_TEMP/$repo/$dest"
+            git -C "$RUNNER_TEMP/$repo" add "$dest"
+            if git -C "$RUNNER_TEMP/$repo" diff --cached --quiet; then echo "$repo is up to date"; return; fi
+            git -C "$RUNNER_TEMP/$repo" -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Update dashd-tray to $GITHUB_REF_NAME"
+            git -C "$RUNNER_TEMP/$repo" push
+          }
+          publish homebrew-tap "$HOMEBREW_TAP_DEPLOY_KEY" dashd-tray.rb Casks/dashd-tray.rb
+          publish scoop-bucket "$SCOOP_BUCKET_DEPLOY_KEY" dashd-tray.json dashd-tray.json
