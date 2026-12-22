@@ -28,6 +28,8 @@ import (
 
 	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/model"
+	"github.com/tonym128/dashd/internal/plans"
+	"github.com/tonym128/dashd/internal/scan"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -86,6 +88,9 @@ type Server struct {
 	// Limits are the subscription windows shown on the Planning view, served
 	// at /api/limits and by the get_limits MCP tool.
 	Limits limits.Config
+	// PlanCatalogue is the table of subscriptions and prices behind
+	// /api/plan-advice.
+	PlanCatalogue plans.Catalogue
 	// Pricer, when set, prices every ingested call on the server, ignoring
 	// whatever cost the client computed.
 	Pricer PriceFunc
@@ -133,7 +138,7 @@ func New(st *store.Store, log *slog.Logger) (*Server, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{store: st, log: log, tmpl: tmpl, Generated: time.Now,
+	return &Server{store: st, log: log, tmpl: tmpl, Generated: time.Now, PlanCatalogue: plans.Default(),
 		HealthCacheTTL: healthCacheTTL, IngestEnabled: true, startedAt: time.Now(),
 		ingestLimiter: rateLimiter{rate: 20, burst: 100}}, nil
 }
@@ -167,6 +172,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/digest", s.handleDigestAPI)
 	mux.HandleFunc("/api/stats", s.handleStatsAPI)
 	mux.HandleFunc("/api/limits", s.handleLimitsAPI)
+	mux.HandleFunc("/api/plan-advice", s.handlePlanAdviceAPI)
 	mux.HandleFunc("/api/line", s.handleLineAPI)
 	mux.HandleFunc("/api/analytics", s.handleAnalyticsAPI)
 	mux.HandleFunc("/api/team", s.handleTeamAPI)
@@ -436,6 +442,9 @@ type scanStatusView struct {
 	FilesChanged int
 	CallsAdded   int
 	Error        string
+	// Skipped is set for an unverified agent whose logs were found and not
+	// read.
+	Skipped bool
 }
 
 func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query url.Values) (pageData, error) {
@@ -766,6 +775,10 @@ func (s *Server) scanViews(ctx context.Context) ([]scanStatusView, error) {
 	if err != nil {
 		return nil, err
 	}
+	skipped, err := scan.SkippedUnverified(s.store)
+	if err != nil {
+		return nil, err
+	}
 	now := s.Generated()
 	out := make([]scanStatusView, 0, len(statuses))
 	for _, st := range statuses {
@@ -775,6 +788,7 @@ func (s *Server) scanViews(ctx context.Context) ([]scanStatusView, error) {
 			FilesChanged: st.FilesChanged,
 			CallsAdded:   st.CallsIngested,
 			Error:        st.Error,
+			Skipped:      slices.Contains(skipped, st.Agent),
 		}
 		if !st.LastScanAt.IsZero() {
 			views.LastScan = st.LastScanAt.Format("15:04:05")

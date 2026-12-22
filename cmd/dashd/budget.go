@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/budget"
+	"github.com/tonym128/dashd/internal/notify"
 	"github.com/tonym128/dashd/internal/store"
 	"github.com/tonym128/dashd/internal/web"
 )
@@ -40,10 +42,14 @@ func newBudgetEngine(ctx context.Context, o options, st *store.Store, cfg budget
 	if st == nil {
 		dir = filepath.Dir(o.stateDB)
 	}
+	channels, err := notifiers(o, log)
+	if err != nil {
+		return nil, err
+	}
 	opts := budget.Options{
 		Config: cfg,
 		Tags:   tags.Match,
-		Events: budgetEventSink(filepath.Join(dir, "budget-events.jsonl"), o.webhookURL, log),
+		Events: budgetEventSink(filepath.Join(dir, "budget-events.jsonl"), channels, log),
 	}
 	if st != nil {
 		opts.Baseline = web.BudgetBaseline(st)
@@ -116,10 +122,10 @@ func budgetReloader(path string, cfg budget.Config, e *budget.Engine, log *slog.
 	}
 }
 
-// budgetEventSink logs an event, appends it to the events file and posts it
-// to the webhook, if one is set. The webhook is sent in the background so a
-// slow chat service never holds up a proxied request.
-func budgetEventSink(path, webhook string, log *slog.Logger) func(budget.Event) {
+// budgetEventSink logs an event, appends it to the events file and sends it
+// to each configured channel. That happens in the background, so a slow chat
+// service or mail server never holds up a proxied request or another channel.
+func budgetEventSink(path string, channels []notify.Notifier, log *slog.Logger) func(budget.Event) {
 	var mu sync.Mutex
 	return func(ev budget.Event) {
 		log.Warn("budget event", "budget", ev.Budget, "kind", ev.Kind, "spent_usd", ev.SpentUSD,
@@ -134,16 +140,36 @@ func budgetEventSink(path, webhook string, log *slog.Logger) func(budget.Event) 
 			}
 			mu.Unlock()
 		}
-		if webhook != "" {
+		msg := budgetMessage(ev)
+		for _, n := range channels {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 				defer cancel()
-				if err := web.PostWebhook(ctx, nil, webhook, "dashd: "+ev.Message); err != nil {
-					log.Warn("budget webhook failed", "error", err)
+				if err := n.Send(ctx, msg); err != nil {
+					log.Warn("budget alert failed", "channel", n.Name(), "error", err)
 				}
 			}()
 		}
 	}
+}
+
+// budgetMessage words a budget event for the channels.
+func budgetMessage(ev budget.Event) notify.Message {
+	m := notify.Message{Title: fmt.Sprintf("dashd: budget %q", ev.Budget), Text: "dashd: " + ev.Message, Severity: notify.Warning}
+	switch ev.Kind {
+	case budget.EventSoft:
+		m.Title += fmt.Sprintf(" is at %.0f%%", ev.Percent)
+	case budget.EventHard:
+		m.Title += " is over its limit"
+	case budget.EventBlocked:
+		m.Title += " is blocking requests"
+		m.Severity = notify.Critical
+	case budget.EventThrottled:
+		m.Title += " is slowing requests"
+	default:
+		m.Severity = notify.Info
+	}
+	return m
 }
 
 // scopeText describes what a budget covers.

@@ -109,7 +109,7 @@ func completionFlags(fs *flag.FlagSet) []completionFlag {
 			c.onByDefault = f.DefValue == "true"
 		case f.Name == "home" || strings.HasSuffix(f.Name, "-dir"):
 			c.kind = valueDir
-		case strings.HasSuffix(f.Name, "-file"), strings.HasSuffix(f.Name, "-db"), pathUsage.MatchString(f.Usage):
+		case f.Name == "config", strings.HasSuffix(f.Name, "-file"), strings.HasSuffix(f.Name, "-db"), pathUsage.MatchString(f.Usage):
 			c.kind = valueFile
 		default:
 			c.kind = valueText

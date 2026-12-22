@@ -63,7 +63,8 @@ const (
 	SoftMonth = "month"
 )
 
-// softMarks are the notifier's "already alerted" marks for each period.
+// softMarks are the notifier's "already alerted" marks for each period. Its
+// other channels keep them as notify@<channel>.<rest of the mark>.
 var softMarks = map[string][]string{
 	SoftDay:   {"notify.daily_budget"},
 	SoftMonth: {"notify.monthly_budget", "notify.monthly_forecast"},
@@ -107,7 +108,9 @@ func (s *Store) SetSoftBudget(period string, was, limit float64) (bool, error) {
 		}
 		changed = true
 		for _, mark := range marks {
-			if _, err := tx.Exec(`DELETE FROM meta WHERE key = ?`, mark); err != nil {
+			if _, err := tx.Exec(`DELETE FROM meta WHERE key = ?1
+				OR (substr(key, 1, 7) = 'notify@' AND substr(key, -length(?2)) = ?2)`,
+				mark, strings.TrimPrefix(mark, "notify")); err != nil {
 				return err
 			}
 		}
@@ -243,6 +246,41 @@ func (s *Store) SpendSince(ctx context.Context, starts []time.Time) ([]SpendRow,
 			return nil, err
 		}
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// MonthUse is one month's usage by one agent, machine and developer.
+type MonthUse struct {
+	// Month is YYYY-MM in the timezone days are bucketed in; empty for calls
+	// with no timestamp.
+	Month                     string
+	Agent, Machine, Developer string
+	Calls, Unpriced           int
+	Cost                      float64
+	FirstTS                   int64
+}
+
+// MonthUses returns usage by month over all history, whatever dates the
+// filter names: the caller needs to know where history starts.
+func (s *Store) MonthUses(ctx context.Context, f Filter) ([]MonthUse, error) {
+	f.DateFrom, f.DateTo = nil, nil
+	where, args := f.where("", "ts")
+	rows, err := s.q.QueryContext(ctx, `
+		SELECT CASE WHEN ts > 0 THEN substr(day,1,7) ELSE '' END, agent, machine, developer, COUNT(*),
+		       COALESCE(SUM(CASE WHEN priced = 0 THEN 1 ELSE 0 END),0), COALESCE(SUM(cost_usd),0), COALESCE(MIN(NULLIF(ts,0)),0)
+		FROM call`+where+` GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("month uses: %w", err)
+	}
+	defer rows.Close()
+	var out []MonthUse
+	for rows.Next() {
+		var m MonthUse
+		if err := rows.Scan(&m.Month, &m.Agent, &m.Machine, &m.Developer, &m.Calls, &m.Unpriced, &m.Cost, &m.FirstTS); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
 	}
 	return out, rows.Err()
 }

@@ -3,6 +3,7 @@
 import { loadBudgets } from './budgets.js';
 import { loadLeaderboard } from './leaderboard.js';
 import { loadTeam } from './team.js';
+import { loadPlanAdvice } from './planadvice.js';
 
 // View tabs (overview, sessions, breakdown, system, all)
 const validViews = new Set(['overview', 'insights', 'sessions', 'breakdown', 'leaderboard', 'planning', 'team', 'system', 'admin', 'all']);
@@ -33,6 +34,7 @@ export function setActiveView(view) {
     }
     if (view === 'team' || view === 'all') loadTeam();
     if ((view === 'admin' || view === 'all') && typeof window.dashdLoadAdmin === 'function') window.dashdLoadAdmin();
+    if (view === 'planning' || view === 'all') loadPlanAdvice();
     if (view === 'admin' || view === 'all') loadBudgets();
     if (view === 'leaderboard' || view === 'all') loadLeaderboard();
     try { localStorage.setItem('dashd:view', view); } catch (_) {}
