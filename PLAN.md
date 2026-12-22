@@ -65,7 +65,7 @@ configurable status line, the leaderboard, and the logo. See
   Connect API key, `.p8`), `MACOS_NOTARY_KEY_ID` and `MACOS_NOTARY_ISSUER_ID`.
   They need a paid Apple Developer Program membership. Until then the app is
   ad-hoc signed and a downloaded copy is blocked on first launch. Afterwards,
-  drop that note from the README and the guide.
+  drop that note from docs/status-line.md and the guide.
 - **Windows toast** has been compiled but not yet seen on a real desktop.
 
 ### UI / UX

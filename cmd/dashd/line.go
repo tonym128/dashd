@@ -240,7 +240,7 @@ func saveLineCache(cache map[string]lineCacheEntry, now time.Time) {
 // settings, after showing the change and asking.
 func runLineInstall(o options, in io.Reader, out io.Writer) error {
 	if o.lineInstall != "claude-code" {
-		return fmt.Errorf("-install %q: only claude-code is supported; for tmux and shell prompts see the README", o.lineInstall)
+		return fmt.Errorf("-install %q: only claude-code is supported; for tmux and shell prompts see docs/status-line.md", o.lineInstall)
 	}
 	if o.readToken != "" && o.readTokenFile == "" {
 		return errors.New("pass the read token with -read-token-file, so the token itself is not written into Claude Code's settings")
