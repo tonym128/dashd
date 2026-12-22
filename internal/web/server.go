@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -31,7 +32,7 @@ import (
 	"github.com/tonym128/dashd/internal/store"
 )
 
-//go:embed assets/dashboard.css assets/dashboard.js assets/app.js assets/session.js assets/tables.js assets/admin.js assets/util.js assets/favicon.svg
+//go:embed assets/*.css assets/*.js assets/*.svg
 var assets embed.FS
 
 //go:embed templates/*.html
@@ -221,21 +222,18 @@ func (s *Server) handleFavicon(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/assets/")
-	switch name {
-	case "dashboard.css":
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	case "dashboard.js", "app.js", "session.js", "tables.js", "admin.js", "util.js":
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	case "favicon.svg":
-		w.Header().Set("Content-Type", "image/svg+xml")
-	default:
-		http.NotFound(w, r)
-		return
-	}
 	data, err := assets.ReadFile("assets/" + name)
 	if err != nil {
 		http.NotFound(w, r)
 		return
+	}
+	switch path.Ext(name) {
+	case ".css":
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	case ".js":
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	case ".svg":
+		w.Header().Set("Content-Type", "image/svg+xml")
 	}
 	// A stale stylesheet is a confusing bug report, so the browser revalidates
 	// every time and an unchanged asset costs an empty 304.

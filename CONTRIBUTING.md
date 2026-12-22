@@ -44,6 +44,10 @@ network fixture needs provisioning to run the suite.
 | `site/` | the website: pages in `site/src`, `site/build.py`, and `site/demo` for screenshot data |
 | `skills/dashd/` | the agent skill |
 
+The dashboard's script is `internal/web/assets/dashboard.js`, which only sets up
+the parts of the page in order; each view or control is its own module beside it.
+Every `assets/*.js` is embedded and served, so a new one needs no Go change.
+
 A schema change is a new `migrate_vN.go` in `internal/store/`, registered in
 `store.go`. dashd backs the database up before running it.
 

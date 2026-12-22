@@ -55,7 +55,15 @@ func probe(t *testing.T, h http.Handler, width int, path, body string, out any) 
 <script>
 const f = document.getElementById('f');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// When the host's addresses change (a lease renewed, a container started),
+// Chrome aborts every request in flight, loopback included, and a page that lost
+// a module that way runs none of them. That is not the page's doing, so load it
+// again. An aborted request has status 0; a missing file is a 404 and still fails.
+const aborted = () => f.contentWindow.performance.getEntriesByType('resource')
+  .some(e => e.name.includes('/assets/') && e.responseStatus === 0);
+let reloads = 0;
 f.onload = async () => {
+  if (aborted() && reloads++ < 5) { f.contentWindow.location.reload(); return; }
   f.onload = null;
   let v;
   try { await sleep(400); v = await (async (win, sleep) => { const doc = win.document; %s })(f.contentWindow, sleep); }

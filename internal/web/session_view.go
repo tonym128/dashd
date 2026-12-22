@@ -26,7 +26,7 @@ func shQuote(v string) string {
 	return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
 }
 
-// resumeCommand mirrors buildResumeCmd in dashboard.js: every argument is
+// resumeCommand mirrors buildResumeCmd in resume.js: every argument is
 // single-quoted for sh, because the page offers the result as a command.
 func resumeCommand(s store.SessionRow) string {
 	cwd := shQuote(s.Project)

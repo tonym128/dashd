@@ -64,6 +64,16 @@ func runCLI(argv []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
+	if command == "completion" {
+		// Before run: a script to source must not depend on token files or
+		// the database.
+		if err := writeCompletion(stdout, o.sub); err != nil {
+			fmt.Fprintln(stderr, "dashd:", err)
+			return 1
+		}
+		return 0
+	}
+
 	if err := run(o, command, stdout); err != nil {
 		if command == "line" && o.lineInstall == "" {
 			// A status line never puts an error where the prompt goes, even
