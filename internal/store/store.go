@@ -271,7 +271,7 @@ CREATE TABLE IF NOT EXISTS scan_status (
 	calls_ingested INTEGER NOT NULL DEFAULT 0,
 	error          TEXT NOT NULL DEFAULT ''
 ) WITHOUT ROWID;
-`
+` + chartNoteTable
 
 // v2RollupIndexes are the covering indexes for the dashboard's rollups.
 //
