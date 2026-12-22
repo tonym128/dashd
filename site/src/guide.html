@@ -418,6 +418,7 @@ dashd proxy -upstream http://127.0.0.1:11434 -listen 127.0.0.1:8754 -free \
         <li>It passes streams through untouched: server-sent events, NDJSON and JSON for OpenAI-compatible APIs, Ollama, llama-server and Anthropic.</li>
         <li>Requests from agents dashd already scans (by User-Agent, <code>-skip-agents</code>) or carrying <code>X-Dashd-Skip: 1</code> are forwarded without recording, so nothing is counted twice.</li>
         <li><code>X-Dashd-Project</code>, <code>X-Dashd-Session</code> and <code>X-Dashd-Agent</code> attribute a request. They're removed before it goes upstream.</li>
+        <li>It times each call: how long until the first token of a streamed response, and until the last byte. The Models table shows the median and 95th percentile per model, and on how many calls they were measured. Agent logs have no such timing. Upgrade the server before the proxies, or the older server drops these figures.</li>
       </ul>
       <p><strong>Budgets.</strong> With <code>-budgets-file</code>, the proxy can stop or slow requests once a budget is spent:</p>
       <pre><code>{"budgets": [
