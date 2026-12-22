@@ -28,13 +28,14 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "plans", "otel", "top", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "plans", "otel", "top", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user", "completion"}
 
 // subcommands are the commands that take a second word: `dashd token create`.
 var subcommands = map[string][]string{
-	"token":     {"create", "list", "revoke"},
-	"developer": {"list", "share", "unshare", "assign"},
-	"user":      {"list", "add", "remove", "signout"},
+	"token":      {"create", "list", "revoke"},
+	"developer":  {"list", "share", "unshare", "assign"},
+	"user":       {"list", "add", "remove", "signout"},
+	"completion": {"bash", "zsh", "fish"},
 }
 
 // options is the parsed command line.
@@ -482,6 +483,7 @@ Commands:
   token           issue, list or revoke tokens: token create -role ingest -developer alice
   developer       list developers, share / unshare one's usage, or assign usage that names nobody: developer assign -developer alice
   user            single sign-on users: user add -email alice@example.com -role admin; list, remove, signout
+  completion      print a shell completion script: completion bash, zsh or fish
 
 Flags:
 `)
