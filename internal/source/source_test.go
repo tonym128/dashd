@@ -922,7 +922,7 @@ func geminiFixture(t *testing.T, home, project, wantRoot string) string {
 // t.Setenv, which is exactly what hides the problem — and CI runs
 // windows-latest, so this is a real gate rather than a theoretical one.
 //
-// The fix is in internal/source/jsonl_agents.go, which this branch does not own:
+// The fix is in internal/source/gemini_parser.go, which this branch does not own:
 // swap os.Getenv("HOME") for os.UserHomeDir() and handle the error, as
 // internal/web/sources.go:179 and cmd/dashd/cli.go:50 already do. The expectation
 // below is stated for the fixed behaviour, so this test goes green when that
@@ -998,7 +998,7 @@ func TestGeminiProjectDoesNotDependOnTheHomeEnvironmentVariable(t *testing.T) {
 // finds nothing there. On Linux both name the same fixture and the test passes
 // today; on Windows the current code reads the decoy and fails.
 //
-// The fix is in internal/source/jsonl_agents.go, which this branch does not own:
+// The fix is in internal/source/gemini_parser.go, which this branch does not own:
 // replace os.Getenv("HOME") with os.UserHomeDir() and handle the error, as
 // internal/web/sources.go:179 and cmd/dashd/cli.go:50 already do.
 func TestGeminiProjectFollowsGoResolvedHomeDirectory(t *testing.T) {
