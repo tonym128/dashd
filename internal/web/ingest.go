@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/model"
@@ -22,6 +23,8 @@ const (
 	maxIngestBytes    = 32 << 20 // 32 MiB
 	maxIngestSessions = 500
 	maxIngestCommits  = 5000
+	maxBranchName     = 255
+	maxPRNumber       = 1e9
 	maxIngestReadings = 50
 )
 
@@ -152,6 +155,15 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		if len(c.Subject) > 400 {
 			c.Subject = strings.ToValidUTF8(c.Subject[:400], "")
 		}
+		c.Branch = cleanBranch(c.Branch)
+		if c.Authored <= 0 || c.Authored > c.TS {
+			c.Authored = c.TS
+		}
+		if c.PR < 0 || c.PR > maxPRNumber {
+			c.PR = 0
+		}
+		// Like usage, a commit is the request's developer's.
+		c.Developer = developer
 	}
 
 	if len(req.ProviderUsage) > maxIngestReadings {
@@ -261,6 +273,21 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, resp)
 }
 
+// cleanBranch bounds a pushed branch name and drops what git would not allow
+// in one.
+func cleanBranch(b string) string {
+	b = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == utf8.RuneError {
+			return -1
+		}
+		return r
+	}, b)
+	if len(b) > maxBranchName {
+		b = strings.ToValidUTF8(b[:maxBranchName], "")
+	}
+	return b
+}
+
 // normaliseIngested rewrites a pushed session for storage: its uid (possibly
 // namespaced, see store.ResolveIngestUID), and every call's cost and day.
 func (s *Server) normaliseIngested(sess *model.SessionWrite, uid string) {
@@ -268,6 +295,7 @@ func (s *Server) normaliseIngested(sess *model.SessionWrite, uid string) {
 	for i := range sess.Calls {
 		c := &sess.Calls[i]
 		c.SessionUID = uid
+		c.Branch = cleanBranch(c.Branch)
 		if c.Machine == "" || c.Machine != sess.Machine {
 			c.Machine = sess.Machine
 		}

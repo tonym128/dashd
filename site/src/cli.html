@@ -64,7 +64,16 @@
             <tr><td><code>DASHD_ADMIN_TOKEN</code></td><td><a href="#flag-admin-token"><code>-admin-token</code></a></td></tr>
             <tr><td><code>DASHD_REMOTE</code></td><td><a href="#flag-remote"><code>-remote</code></a></td></tr>
             <tr><td><code>DASHD_WEBHOOK_URL</code></td><td><a href="#flag-webhook-url"><code>-webhook-url</code></a></td></tr>
+            <tr><td><code>DASHD_NTFY_URL</code></td><td><a href="#flag-ntfy-url"><code>-ntfy-url</code></a></td></tr>
+            <tr><td><code>DASHD_NTFY_TOKEN</code></td><td><a href="#flag-ntfy-token-file"><code>-ntfy-token-file</code></a></td></tr>
+            <tr><td><code>DASHD_EMAIL_TO</code></td><td><a href="#flag-email-to"><code>-email-to</code></a></td></tr>
+            <tr><td><code>DASHD_EMAIL_FROM</code></td><td><a href="#flag-email-from"><code>-email-from</code></a></td></tr>
+            <tr><td><code>DASHD_SMTP_SERVER</code></td><td><a href="#flag-smtp-server"><code>-smtp-server</code></a></td></tr>
+            <tr><td><code>DASHD_SMTP_TLS</code></td><td><a href="#flag-smtp-tls"><code>-smtp-tls</code></a></td></tr>
+            <tr><td><code>DASHD_SMTP_USERNAME</code></td><td><a href="#flag-smtp-username"><code>-smtp-username</code></a></td></tr>
+            <tr><td><code>DASHD_SMTP_PASSWORD</code></td><td><a href="#flag-smtp-password-file"><code>-smtp-password-file</code></a></td></tr>
             <tr><td><code>DASHD_OIDC_CLIENT_SECRET</code></td><td><a href="#flag-oidc-client-secret-file"><code>-oidc-client-secret-file</code></a></td></tr>
+            <tr><td><code>DASHD_UNVERIFIED_AGENTS</code></td><td><a href="#flag-unverified-agents"><code>-unverified-agents</code></a></td></tr>
             <tr><td><code>DASHD_TZ</code></td><td><a href="#flag-tz"><code>-tz</code></a></td></tr>
           </tbody>
         </table>
@@ -94,6 +103,7 @@ dashd-tray                                 # runs with the saved settings</code>
           <thead><tr><th scope="col">File</th><th scope="col">Flag</th><th scope="col">What it holds</th></tr></thead>
           <tbody>
             <tr><td>Limits file</td><td><a href="#flag-limits-file"><code>-limits-file</code></a></td><td>Subscription accounts and their usage windows. See <a href="guide.html#limits">Plan limits</a>.</td></tr>
+            <tr><td>Plans file</td><td><a href="#flag-plans-file"><code>-plans-file</code></a></td><td>Changes to the table of subscription prices. See <a href="guide.html#plan-advisor">Plan advisor</a>.</td></tr>
             <tr><td>Budgets file</td><td><a href="#flag-budgets-file"><code>-budgets-file</code></a></td><td>Budgets the proxy enforces. See <a href="guide.html#proxy">the proxy</a>.</td></tr>
             <tr><td>Tags file</td><td><a href="#flag-tags-file"><code>-tags-file</code></a></td><td>A tag (client, team, cost centre) and the project path prefixes it covers.</td></tr>
             <tr><td>Machine tokens file</td><td><a href="#flag-machine-tokens-file"><code>-machine-tokens-file</code></a></td><td>Lines of <code>machine token</code>: each token may push only as its machine.</td></tr>

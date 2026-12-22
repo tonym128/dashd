@@ -833,7 +833,7 @@ func TestSourceStateIsUsableAsACSSClass(t *testing.T) {
 		}
 	}
 	css := readAsset(t, assets, "assets/dashboard.css")
-	for _, state := range []string{"found", "empty", "error", "not-scanned"} {
+	for _, state := range []string{"found", "empty", "error", "skipped", "not-scanned"} {
 		if !strings.Contains(css, ".source-state.source-"+state) {
 			t.Errorf("no style for source state %q", state)
 		}
