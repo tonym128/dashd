@@ -79,6 +79,22 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `token` | `create`, `list` or `revoke` issued tokens (`-role ingest\|read\|admin`, `-developer`, `-machine`, `-label`); see [Team features](#team-features) |
 | `developer` | `list` developers, `share` / `unshare` one's usage with the team, or `assign` usage that names nobody to `-developer` |
 | `user` | `list`, `add`, `remove` or `signout` single sign-on users (`-email`, `-role`, `-developer`, `-disabled`); see [Single sign-on](#single-sign-on-openid-connect) |
+| `completion` | Print a completion script for `bash`, `zsh` or `fish`; see [Shell completion](#shell-completion) |
+
+### Shell completion
+
+`dashd completion bash|zsh|fish` prints a script that completes commands, flags, fixed values such as `-period` and `-role`, and file paths. The deb, rpm and Arch packages and the Homebrew cask install it. Otherwise, add it to your shell:
+
+```bash
+# bash: in ~/.bashrc
+source <(dashd completion bash)    # macOS's own bash 3.2: eval "$(dashd completion bash)"
+
+# zsh: in ~/.zshrc, after compinit
+source <(dashd completion zsh)
+
+# fish
+dashd completion fish > ~/.config/fish/completions/dashd.fish
+```
 
 ## Common flags
 
