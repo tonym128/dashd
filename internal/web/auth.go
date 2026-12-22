@@ -241,6 +241,9 @@ func (a *authHandler) unprotected(ctx context.Context) bool {
 }
 
 func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == eventsPath {
+		r = a.withStreamCheck(r)
+	}
 	// /healthz stays open on purpose. A healthcheck is a process supervisor
 	// asking whether the thing is up; making it carry a secret means the token
 	// ends up in the container healthcheck command, in the compose file and in

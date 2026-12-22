@@ -255,7 +255,6 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 	}
 	s.ingestCalls.Add(int64(callsTotal))
 	s.ingestRequests.Add(1)
-	s.bumpGeneration()
 	if req.Machine != "" {
 		if err := s.store.RecordMachineHeartbeat(store.Heartbeat{
 			Machine: req.Machine, SessionsPushed: len(items), CallsPushed: callsTotal,
@@ -263,6 +262,13 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		}); err != nil {
 			s.log.Warn("record machine heartbeat failed", "machine", req.Machine, "error", err)
 		}
+	}
+	// An idle machine still sends heartbeats, its commit list and provider
+	// readings on a schedule. Those must not refresh every open page.
+	if s.readingsChanged(req.Machine, req.ProviderUsage) || len(items) > 0 || len(orphaned) > 0 {
+		s.bumpGeneration()
+	} else {
+		s.dropCachedPayloads()
 	}
 
 	resp := model.IngestResponse{OK: true, Ingested: len(items), ServerVersion: s.Version}

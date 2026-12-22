@@ -182,6 +182,7 @@ dashd token revoke -id tok_…</code></pre>
           <tr><td>Admin</td><td>Tokens, sign-in users and developer sharing. Shown to admins.</td></tr>
         </tbody>
       </table></div>
+      <p><strong>Live updates.</strong> An open dashboard redraws itself in place when new data is stored, and waits while you're typing, selecting or have a menu open. Choose a timed reload or turn it off in the list at the top. Behind a reverse proxy that buffers responses, it checks once a minute instead.</p>
       <p><strong>Pricing.</strong> Rates come from OpenRouter's catalogue in <code>models.json</code> (<code>dashd update-models</code>, or <code>-models-refresh 24h</code>), with a built-in fallback. Prices are kept as a history, so a change applies from the day it's seen, and <code>dashd reprice</code> re-costs each call at the price in force when it was made. A model with no known rate is marked unpriced rather than shown as free.</p>
       <h3 id="phone">On your phone</h3>
       <p><code>/limits</code> is a small page with today's spend and every <a href="#limits">plan-limit window</a>, tightest first, with its percentage and reset time. It uses the dashboard's sign-in and refreshes every minute while it's on screen.</p>
