@@ -201,7 +201,7 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 			Category:    "Data Health",
 			Severity:    unpricedSeverity,
 			Headline:    fmt.Sprintf("%s unpriced calls are excluded from cost totals", groupInt64(int64(totals.UnpricedCalls))),
-			Detail:      "These calls count tokens but show $0.00 until a rate is known." + top + " Run `dashd update-models` and `dashd reprice`.",
+			Detail:      "These calls count tokens but add nothing to the cost until a rate is known." + top + " Run `dashd update-models` and `dashd reprice`.",
 			ActionLabel: "Show unpriced calls",
 			ActionURL:   withQuery(in.Query, map[string]string{"unpriced": "1"}),
 		})
