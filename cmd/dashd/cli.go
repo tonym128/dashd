@@ -51,10 +51,10 @@ type options struct {
 	backupEvery   time.Duration
 	backupKeep    int
 	backupDir     string
-	// restoreFrom is the backup `dashd restore` was given; checkOnly and
+	// restoreFrom is the backup `dashd restore` was given; validateOnly and
 	// listBackups are its two modes that change nothing.
 	restoreFrom   string
-	checkOnly     bool
+	validateOnly  bool
 	listBackups   bool
 	git           bool
 	currentPrices bool
@@ -284,7 +284,7 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"write a rotating backup of the database on this interval (e.g. 24h); 0 disables")
 	fs.IntVar(&o.backupKeep, "backup-keep", 7, "how many automatic backups to keep")
 	fs.StringVar(&o.backupDir, "backup-dir", "", "where automatic backups go (default: beside the database)")
-	fs.BoolVar(&o.checkOnly, "check", false, "for 'restore', validate the backup and compare it with the current database, changing nothing")
+	fs.BoolVar(&o.validateOnly, "validate", false, "for 'restore', validate the backup and compare it with the current database, changing nothing")
 	fs.BoolVar(&o.listBackups, "list", false, "for 'restore', list the backups in -backup-dir and beside the database")
 	fs.BoolVar(&o.resync, "resync", false, "for 'push', forget local cursors and resend all history")
 	fs.StringVar(&o.redactPaths, "redact-paths", "none",
@@ -465,7 +465,7 @@ Commands:
   reprice         re-cost every stored call at the price in force when it was made
   prune           delete calls older than -before YYYY-MM-DD and vacuum the DB
   backup          write a consistent copy of the database to -out (safe while serving)
-  restore         check a backup and put it back in place of the database, saving the current one first: restore FILE (-check, -list, -yes)
+  restore         check a backup and put it back in place of the database, saving the current one first: restore FILE (-validate, -list, -yes)
   export          write calls as CSV or JSON (-format, -out, filter flags)
   digest          print a Markdown usage digest (or POST it to -webhook-url)
   update-models   download the latest OpenRouter model pricing to -models

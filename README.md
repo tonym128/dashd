@@ -62,7 +62,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `reprice` | Recompute every stored cost (and day bucket) at the price in force when each call was made |
 | `prune` | Delete calls before `-before YYYY-MM-DD`; pruned history is not re-ingested |
 | `backup` | Write a consistent copy of the database to `-out` (safe while serving) |
-| `restore FILE` | Check a backup and put it back in place of the database, saving the current one first (`-check`, `-list`, `-yes`); see [Restoring a backup](#restoring-a-backup) |
+| `restore FILE` | Check a backup and put it back in place of the database, saving the current one first (`-validate`, `-list`, `-yes`); see [Restoring a backup](#restoring-a-backup) |
 | `export` | Write calls as CSV or JSON (`-format`, `-out`, filter flags; supports `-remote`) |
 | `digest` | Print a Markdown usage digest, or POST it to `-webhook-url` (supports `-remote`) |
 | `otel` | Send calls and tool calls not yet exported to an [OpenTelemetry](#opentelemetry-export) collector as traces and metrics (filter flags; `-out` prints instead of sending) |
@@ -329,7 +329,7 @@ Stop everything that uses the database first: the server, and any scheduled `das
 
 ```bash
 dashd restore -list                 # backups beside the database, and in -backup-dir if given
-dashd restore -check FILE           # validate one and compare it with the current database; changes nothing
+dashd restore -validate FILE        # validate one and compare it with the current database; changes nothing
 dashd restore FILE                  # the same, then ask and replace it (-yes skips the question)
 
 # Docker, with the compose file above

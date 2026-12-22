@@ -59,11 +59,11 @@ func TestRestoreAsksFirst(t *testing.T) {
 			t.Errorf("answer %q: %v\n%s", answer, err, out)
 		}
 	}
-	o.checkOnly = true
+	o.validateOnly = true
 	if out, err := run(ctx, "", false); err != nil || !strings.Contains(out, "passes the integrity check") {
-		t.Errorf("-check: %v\n%s", err, out)
+		t.Errorf("-validate: %v\n%s", err, out)
 	}
-	o.checkOnly = false
+	o.validateOnly = false
 	if n := dbCalls(t, db); n != 1 {
 		t.Fatalf("%d calls before anything was confirmed, want 1", n)
 	}
@@ -109,8 +109,8 @@ func TestRestoreCLI(t *testing.T) {
 	if out, code := cli(t, "restore", bak, "-db", db, "-yes"); code == 0 || !strings.Contains(out, "is in use") {
 		t.Errorf("with the database open: %d %s", code, out)
 	}
-	if out, code := cli(t, "restore", "-check", bak, "-db", db); code != 0 {
-		t.Errorf("-check with the database open: %d %s", code, out)
+	if out, code := cli(t, "restore", "-validate", bak, "-db", db); code != 0 {
+		t.Errorf("-validate with the database open: %d %s", code, out)
 	}
 	st.Close()
 

@@ -64,7 +64,7 @@ func runRestore(ctx context.Context, o options, in io.Reader, inTTY bool, out io
 		fmt.Fprintf(out, "The current database cannot be read: %v\n", curErr)
 	}
 	fmt.Fprintln(out, "The backup is a dashd database and passes the integrity check.")
-	if o.checkOnly {
+	if o.validateOnly {
 		return nil
 	}
 

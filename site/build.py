@@ -90,7 +90,7 @@ EXAMPLES = {
     "reprice": "dashd reprice                             # price each call as of the day it was made",
     "prune": "dashd prune -before 2026-01-01",
     "backup": "dashd backup -out ~/dashd-backup.db",
-    "restore": "dashd restore -list\ndashd restore -check ~/dashd-backup.db        # validate only\ndashd restore ~/dashd-backup.db",
+    "restore": "dashd restore -list\ndashd restore -validate ~/dashd-backup.db        # validate only\ndashd restore ~/dashd-backup.db",
     "export": "dashd export -format json -since 2026-12-01 -out december.json",
     "digest": "dashd digest -since 2026-12-01",
     "update-models": "dashd update-models",
