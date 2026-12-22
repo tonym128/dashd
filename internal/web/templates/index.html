@@ -6,6 +6,7 @@
 <title>{{if .FilterState.Active}}Filtered · {{end}}dashd · agent costs</title>
 <link rel="stylesheet" href="/assets/dashboard.css">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+{{template "app-links"}}
 </head>
 <body>
 <div class="topbar">
@@ -24,6 +25,7 @@
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-sessions" tabindex="-1" data-view-tab="sessions">Sessions</button>
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-breakdown" tabindex="-1" data-view-tab="breakdown">Breakdowns</button>
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-leaderboard" tabindex="-1" data-view-tab="leaderboard">Leaderboard</button>
+        <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-compare" tabindex="-1" data-view-tab="compare">Compare</button>
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-planning" tabindex="-1" data-view-tab="planning">Planning</button>
         {{if .Team}}<button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-team" tabindex="-1" data-view-tab="team">Team</button>{{end}}
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-system" tabindex="-1" data-view-tab="system">System</button>
@@ -248,6 +250,7 @@
     <div class="section-header">
       <span>Compared with the previous period</span>
       <span class="badge" id="comparison-badge"></span>
+      <button type="button" class="btn btn-secondary" data-compare-by="machine">Compare machines</button>
     </div>
     <div class="comparison" id="comparison-content"></div>
   </div>
@@ -348,6 +351,27 @@
     </div>
   </div>
 
+  <div class="section" data-view-section="overview" id="heatmap-section">
+    <div class="section-header">
+      <span id="heatmap-title">Usage by Hour &amp; Weekday</span>
+      <span class="badge" id="heatmap-range"></span>
+    </div>
+    <div class="heat-controls">
+      <div class="heat-buttons" role="group" aria-label="Heatmap measure">
+        <button type="button" class="btn btn-secondary" data-heat-metric="cost" aria-pressed="true">Cost</button>
+        <button type="button" class="btn btn-secondary" data-heat-metric="calls" aria-pressed="false">Calls</button>
+        <button type="button" class="btn btn-secondary" data-heat-metric="tokens" aria-pressed="false">Tokens</button>
+      </div>
+      <div class="heat-buttons" role="group" aria-label="Heatmap figures">
+        <button type="button" class="btn btn-secondary" data-heat-per="total" aria-pressed="true">Total</button>
+        <button type="button" class="btn btn-secondary" data-heat-per="average" title="Per occurrence of the weekday in the range" aria-pressed="false">Average</button>
+      </div>
+    </div>
+    <p class="heat-detail" id="heatmap-detail"></p>
+    <div class="heat-grid" id="heatmap-grid"></div>
+    <p class="heat-detail" id="heatmap-note"></p>
+  </div>
+
   <div class="section" data-view-section="sessions">
     <div class="section-header">
       <span>All Sessions</span>
@@ -425,6 +449,7 @@
       <span>Models</span>
       <a id="export-models-csv" class="btn btn-secondary" data-export="models" href="/api/export?kind=models">Export CSV</a>
     </div>
+    <p class="section-note">First token and Response show the median, then the 95th percentile, of calls timed by <code>dashd proxy</code>: from forwarding the request to the first generated content of a streamed response, and to the last byte. Measured says how many calls that is; agent logs do not record it. Tokens/s is separate: output tokens over the model time each log or engine reports.</p>
     <table id="models-table">
       <thead>
         <tr>
@@ -441,6 +466,9 @@
           <th class="numeric" data-sort="per_call">$/call <span class="sort-icon">▼</span></th>
           <th class="numeric" data-sort="per_1k_output">$/1K out <span class="sort-icon">▼</span></th>
           <th class="numeric" data-sort="pct">Share <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="first_token_p50">First token <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="response_p50">Response <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="response_calls">Measured <span class="sort-icon">▼</span></th>
         </tr>
       </thead>
       <tbody id="models-tbody"></tbody>
@@ -492,7 +520,7 @@
   </div>
 
   <div class="section" data-view-section="breakdown" data-breakdown-panel="projects">
-    <div class="section-header"><span>Projects</span><a class="btn btn-secondary" data-export="projects" href="/api/export?kind=projects">Export CSV</a></div>
+    <div class="section-header"><span>Projects</span><button type="button" class="btn btn-secondary" data-compare-by="project">Compare side by side</button><a class="btn btn-secondary" data-export="projects" href="/api/export?kind=projects">Export CSV</a></div>
     <table id="projects-table">
       <thead>
         <tr>
@@ -513,7 +541,7 @@
   </div>
 
   <div class="section" data-view-section="breakdown" data-breakdown-panel="machines">
-    <div class="section-header"><span>Machines</span><a class="btn btn-secondary" data-export="machines" href="/api/export?kind=machines">Export CSV</a></div>
+    <div class="section-header"><span>Machines</span><button type="button" class="btn btn-secondary" data-compare-by="machine">Compare side by side</button><a class="btn btn-secondary" data-export="machines" href="/api/export?kind=machines">Export CSV</a></div>
     <table id="machines-table">
       <thead>
         <tr>
@@ -566,7 +594,7 @@
         <td><button type="button" class="btn-ghost btn-danger" data-remove-budget="{{.Name}}" data-scope="{{.Scope}}">Remove</button></td>
       </tr>{{end}}</tbody>
     </table>
-    {{else}}<div class="empty-state"><strong>No budgets yet.</strong><span>Set one below. Going over, or being on track to, raises an insight and a webhook alert.</span></div>{{end}}
+    {{else}}<div class="empty-state"><strong>No budgets yet.</strong><span>Set one below. Going over, or being on track to, raises an insight and sends an alert if a webhook, ntfy or email is set up.</span></div>{{end}}
     </div>
     <form class="inline-form" id="budget-form">
       <label for="budget-scope">For a</label>
@@ -581,7 +609,7 @@
   </div>
 
   <div class="section" data-view-section="planning">
-    <div class="section-header"><span>Plan limits</span><span class="badge">usage windows</span></div>
+    <div class="section-header"><span>Plan limits</span><span class="badge">usage windows</span><a class="btn btn-secondary btn-small" href="/limits" title="Limits and today's spend on one small page, for a phone">Phone view</a></div>
     <div data-swap="limits">
     {{if .Limits}}
     <p class="section-note">Each window combines every machine's calls for the account. Where the provider's own reading is available it is shown too, and it is the figure the provider enforces.</p>
@@ -626,6 +654,16 @@
     </form>
   </div>
 
+  <div class="section" data-view-section="planning" id="plan-advice-section">
+    <div class="section-header"><span>Plan advisor</span><span class="badge">estimate</span></div>
+    <p class="section-note">What your last whole months would have cost per token, on your subscription and on the provider's other plans. It ignores the page's date filter, because fees are monthly.</p>
+    <form class="inline-form" id="plan-advice-form">
+      <label for="plan-advice-months">Compare the last</label>
+      <select id="plan-advice-months"><option value="1">1 month</option><option value="3" selected>3 months</option><option value="6">6 months</option><option value="12">12 months</option></select>
+    </form>
+    <div id="plan-advice-body" aria-live="polite"></div>
+  </div>
+
   <div class="section" data-view-section="leaderboard" id="leaderboard-section">
     <div class="section-header"><span>Leaderboard</span><span class="badge" id="leaderboard-period"></span></div>
     <div class="inline-form leaderboard-controls">
@@ -654,9 +692,31 @@
     </table>
   </div>
 
+  <div class="section" data-view-section="compare" id="compare-section">
+    <div class="section-header"><span>Compare</span><span class="badge" id="compare-period"></span></div>
+    <div class="inline-form">
+      <label for="compare-by">Compare</label>
+      <select id="compare-by">
+        <option value="machine">Machines</option>
+        <option value="project">Projects</option>
+        {{if .Team}}<option value="developer">Developers</option>{{end}}
+      </select>
+      <details class="multi-picker compare-picker" id="compare-picker">
+        <summary id="compare-summary">Choose</summary>
+        <div class="multi-picker-menu">
+          <label class="visually-hidden" for="compare-search">Search</label>
+          <input type="search" id="compare-search" class="multi-picker-search" placeholder="Search...">
+          <div class="multi-picker-list" id="compare-options" role="group" aria-labelledby="compare-summary"></div>
+        </div>
+      </details>
+    </div>
+    <p class="section-note" id="compare-note" role="status"></p>
+    <table id="compare-table" data-sortable="none" hidden></table>
+  </div>
+
   {{if .Team}}
   <div class="section" data-view-section="team" id="team-section">
-    <div class="section-header"><span>Developers</span><span class="badge" id="team-badge"></span></div>
+    <div class="section-header"><span>Developers</span><span class="badge" id="team-badge"></span><button type="button" class="btn btn-secondary" data-compare-by="developer">Compare side by side</button></div>
     <p class="section-note" id="team-note">Each developer's name and figures are private until they choose to share them; private usage still counts toward every total below.</p>
     <div class="inline-form" id="team-sharing" hidden>
       <label><input type="checkbox" id="team-share-toggle"> Share my usage with the team</label>
@@ -687,18 +747,31 @@
     <div class="section-note" id="whatif-result" role="status"></div>
   </div>
 
-  <div class="section" data-view-section="planning">
-    <div class="section-header"><span>Cost per commit</span><span class="badge">spend in the project since the commit before</span></div>
-    <div data-swap="commits">
-    {{if .Commits}}
-    {{if gt .CommitTotal (len .Commits)}}<p class="section-note">Showing {{len .Commits}} of {{.CommitTotal}}: the most expensive and the newest.</p>{{end}}
+  <div class="section" data-view-section="planning" id="commits-section">
+    <div class="section-header"><span>Cost by commit, branch and pull request</span><span class="badge">estimate</span></div>
+    <div class="inline-form">
+      <label for="commits-by">Show</label>
+      <select id="commits-by">
+        <option value="commit">Commits</option>
+        <option value="branch">Branches</option>
+        <option value="pr">Pull requests</option>
+      </select>
+      <label for="commits-sort">ranked by</label>
+      <select id="commits-sort">
+        <option value="cost">Cost</option>
+        <option value="recent">Newest</option>
+        <option value="tokens">Tokens</option>
+        <option value="calls">Calls</option>
+      </select>
+    </div>
+    <p class="section-note">No log says which commit a call led to. A call is charged to the next commit on the branch its log names (Claude Code records it), or where no branch is known, to the project's next commit within 3 days. What matches nothing is shown as unattributed, so the total is the same as everywhere else.</p>
+    <p class="section-note" id="commits-note" role="status"></p>
     <div class="activity-table-wrap">
     <table id="commits-table">
-      <thead><tr><th>Commit</th><th>When</th><th>Project</th><th class="numeric">Calls</th><th class="numeric">Cost</th></tr></thead>
-      <tbody>{{range .Commits}}<tr><td class="project-name" data-sort-value="{{.Subject}}"><code>{{.Hash}}</code> {{.Subject}}</td><td>{{.When}}</td><td title="{{.Project}}">{{.ProjectName}}</td><td class="numeric">{{.Calls}}</td><td class="numeric">{{.Cost}}</td></tr>{{end}}</tbody>
+      <thead><tr><th><span id="commits-name-head">Commit</span></th><th>When</th><th>Repository</th><th class="numeric">Calls</th><th class="numeric">Cost</th><th class="numeric">Share</th><th class="numeric"><span title="How much of the cost was matched by a branch the log recorded, rather than by project and time alone">By branch</span></th></tr></thead>
+      <tbody id="commits-tbody"></tbody>
+      <tfoot id="commits-tfoot"></tfoot>
     </table>
-    </div>
-    {{else}}<div class="empty-state"><strong>No commits in this view.</strong><span>Run <code>dashd push</code> or <code>serve-and-scan</code> with <code>-git</code> to match commits with sessions. It is off by default because it sends commit subjects.</span></div>{{end}}
     </div>
   </div>
 
@@ -833,6 +906,83 @@
       <tbody id="admin-developers-tbody"></tbody>
     </table>
   </div>
+
+  <div class="section" data-view-section="admin" id="soft-budgets-section">
+    <div class="section-header"><span>Overall budgets</span><span class="badge">alert only</span></div>
+    <p class="section-note">Limits on everything this server records. Going over raises an insight and, with <code>-webhook-url</code>, a webhook alert; nothing is stopped. Budgets for one project, model, machine or program are on the <a href="?view=planning" data-open-view="planning">Planning view</a>.</p>
+    <p class="form-error" id="soft-budgets-error" role="alert" hidden></p>
+    <div class="admin-grid">
+      <form class="admin-card" id="soft-day-form" data-soft-form="day">
+        <h3>Daily</h3>
+        <div id="soft-day-use"></div>
+        <label for="soft-day-limit">Daily limit in USD</label>
+        <input type="number" id="soft-day-limit" min="0.01" step="any" required aria-describedby="soft-day-flag">
+        <p id="soft-day-flag" hidden></p>
+        <div class="form-buttons"><button type="submit" class="btn btn-primary" id="soft-day-save">Save</button><button type="button" class="btn-ghost btn-danger" id="soft-day-remove" data-soft-remove="day" hidden>Remove<span class="visually-hidden"> the daily budget</span></button></div>
+      </form>
+      <form class="admin-card" id="soft-month-form" data-soft-form="month">
+        <h3>Monthly</h3>
+        <div id="soft-month-use"></div>
+        <label for="soft-month-limit">Monthly limit in USD</label>
+        <input type="number" id="soft-month-limit" min="0.01" step="any" required aria-describedby="soft-month-flag">
+        <p id="soft-month-flag" hidden></p>
+        <div class="form-buttons"><button type="submit" class="btn btn-primary" id="soft-month-save">Save</button><button type="button" class="btn-ghost btn-danger" id="soft-month-remove" data-soft-remove="month" hidden>Remove<span class="visually-hidden"> the monthly budget</span></button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="section" data-view-section="admin" id="proxy-budgets-section">
+    <div class="section-header"><span>Proxy budgets</span><span class="badge">alert, throttle or block</span></div>
+    <p class="section-note" id="proxy-budgets-note">Loading…</p>
+    <p class="form-error" id="proxy-budgets-error" role="alert" hidden></p>
+    <div id="proxy-budgets-editor" hidden>
+      <div class="table-scroll">
+      <table id="proxy-budgets-table">
+        <thead><tr><th>Budget</th><th>Covers</th><th class="numeric">Spent</th><th class="numeric">Limit</th><th>Used</th><th>When over</th><th>Resets</th><th></th></tr></thead>
+        <tbody id="proxy-budgets-tbody"></tbody>
+      </table>
+      </div>
+      <form class="budget-form" id="proxy-budget-form" aria-labelledby="proxy-budget-title">
+        <h3 id="proxy-budget-title" tabindex="-1">Add a budget</h3>
+        <div class="budget-fields">
+          <div><label for="proxy-budget-name">Name</label>
+            <input id="proxy-budget-name" maxlength="100" required></div>
+          <div><label for="proxy-budget-limit">Limit in USD</label>
+            <input type="number" id="proxy-budget-limit" min="0.01" step="any" required></div>
+          <div><label for="proxy-budget-period">Per</label>
+            <select id="proxy-budget-period"><option value="day">day</option><option value="week">week (from Monday)</option><option value="month">month</option></select></div>
+          <div><label for="proxy-budget-scope">Covers</label>
+            <select id="proxy-budget-scope"><option value="all">all spend</option><option value="agent">a program</option><option value="model">a model</option><option value="machine">a machine</option><option value="project">a project</option><option value="tag">a tag</option><option value="developer">a developer</option></select></div>
+          <div id="proxy-budget-match-field" hidden><label for="proxy-budget-match" id="proxy-budget-match-label">Which</label>
+            <input id="proxy-budget-match" list="proxy-budget-matches" aria-describedby="proxy-budget-match-hint">
+            <datalist id="proxy-budget-matches"></datalist>
+            <p class="field-hint" id="proxy-budget-match-hint"></p></div>
+          <div><label for="proxy-budget-action">When over</label>
+            <select id="proxy-budget-action"><option value="alert">only alert</option><option value="throttle">throttle requests</option><option value="block">block requests</option></select></div>
+          <div><label for="proxy-budget-soft">Warn at %</label>
+            <input type="number" id="proxy-budget-soft" min="0" step="any" placeholder="80" aria-describedby="proxy-budget-soft-hint">
+            <p class="field-hint" id="proxy-budget-soft-hint">Empty for 80; 0 for no warning.</p></div>
+          <div><label for="proxy-budget-hard">Act at %</label>
+            <input type="number" id="proxy-budget-hard" min="0.01" step="any" placeholder="100" aria-describedby="proxy-budget-hard-hint">
+            <p class="field-hint" id="proxy-budget-hard-hint">Empty for 100.</p></div>
+        </div>
+        <fieldset id="proxy-budget-throttle" hidden>
+          <legend>Throttle: set one or both</legend>
+          <div class="budget-fields">
+            <div><label for="proxy-budget-delay">Wait before each request, in seconds</label>
+              <input type="number" id="proxy-budget-delay" min="0" max="60" step="any"></div>
+            <div><label for="proxy-budget-rate">Most requests a minute</label>
+              <input type="number" id="proxy-budget-rate" min="0" step="1"></div>
+          </div>
+        </fieldset>
+        <p class="form-error" id="proxy-budget-error" role="alert" hidden></p>
+        <div class="form-buttons">
+          <button type="submit" class="btn btn-primary" id="proxy-budget-submit">Add budget</button>
+          <button type="button" class="btn btn-secondary" id="proxy-budget-cancel" hidden>Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
   {{end}}
 
   <div class="section" data-view-section="system admin" id="admin-section">
@@ -881,7 +1031,7 @@
           <td class="numeric">{{.FilesSeen}}</td>
           <td class="numeric">{{.FilesChanged}}</td>
           <td class="numeric">{{.CallsAdded}}</td>
-          <td>{{if .Error}}<span class="scan-error">{{.Error}}</span>{{else}}ok{{end}}</td>
+          <td>{{if .Error}}<span class="scan-error">{{.Error}}</span>{{else if .Skipped}}not scanned (unverified){{else}}ok{{end}}</td>
         </tr>
         {{else}}
         <tr><td colspan="6" class="empty-cell">The scanner has not run yet{{if .Machines}}; this server receives pushes instead{{end}}.</td></tr>
@@ -975,6 +1125,7 @@
 <title>{{.Title}}</title>
 <link rel="stylesheet" href="/assets/dashboard.css">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+{{template "app-links"}}
 </head>
 <body>
 <div class="container">
@@ -998,6 +1149,7 @@
 <title>{{if .Session.Title}}{{.Session.Title}}{{else}}Session{{end}} · dashd</title>
 <link rel="stylesheet" href="/assets/dashboard.css">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+{{template "app-links"}}
 </head>
 <body>
 <div class="container">

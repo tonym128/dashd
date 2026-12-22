@@ -357,6 +357,8 @@ import { currentFilterParams } from './links.js';
             if (q.get('date_from') || q.get('date_to')) q.delete('range');
             const here = new URLSearchParams(location.search);
             ['aw', 'am', 'as'].forEach(k => { if (here.get(k)) q.set(k, here.get(k)); });
+            // What the Compare view compares is not a filter; it survives one.
+            ['compare', 'with'].forEach(k => here.getAll(k).forEach(v => q.append(k, v)));
             navigate('/?' + (q.toString() || 'range=all'), true);
         });
     }

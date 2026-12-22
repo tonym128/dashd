@@ -35,13 +35,14 @@ import (
 // equally permit the payload this policy exists to stop.
 //
 // `default-src 'none'` rather than `'self'` because nothing is loaded from
-// anywhere else — no fonts, no CDN, no analytics. The four directives that need
-// naming are the four the page actually uses.
+// anywhere else — no fonts, no CDN, no analytics. The five directives that need
+// naming are the five the page actually uses.
 const cspFormat = "default-src 'none'; " +
 	"script-src 'self' 'nonce-%s'; " +
 	"style-src 'self'; " +
 	"img-src 'self' data:; " +
 	"connect-src 'self'; " +
+	"manifest-src 'self'; " +
 	"base-uri 'none'; " +
 	"form-action 'self'; " +
 	"frame-ancestors 'none'; " +

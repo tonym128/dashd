@@ -99,7 +99,50 @@ func New(opts Options) *Engine {
 }
 
 // Enabled reports whether any budget is configured.
-func (e *Engine) Enabled() bool { return e != nil && len(e.opts.Config.Budgets) > 0 }
+func (e *Engine) Enabled() bool {
+	if e == nil {
+		return false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.opts.Config.Budgets) > 0
+}
+
+// SetConfig replaces the budgets while the engine runs. A budget that still
+// counts the same spend keeps what it has counted. One that is new, or whose
+// period, scope or match changed, starts from zero: with a baseline, call
+// Refresh next to count what is stored.
+func (e *Engine) SetConfig(cfg Config) {
+	e.mu.Lock()
+	was := map[string]Budget{}
+	for _, b := range e.opts.Config.Budgets {
+		was[b.Name] = b
+	}
+	kept := map[string]bool{"*": true}
+	for _, b := range cfg.Budgets {
+		old, ok := was[b.Name]
+		l := e.ledgers[b.Name]
+		if !ok || l == nil || old.Period != b.Period || old.Scope != b.Scope || old.Match != b.Match {
+			delete(e.ledgers, b.Name)
+		} else if old.LimitUSD != b.LimitUSD || old.Soft() != b.Soft() || old.Hard() != b.Hard() || old.Action != b.Action {
+			// The thresholds moved, so crossing them is news again.
+			l.soft, l.hard = false, false
+		}
+		kept[b.Name] = ok
+	}
+	// An override does not outlive its budget: a later one of the same name
+	// must not start out lifted.
+	for name := range e.overrides {
+		if !kept[name] {
+			delete(e.overrides, name)
+		}
+	}
+	e.opts.Config = cfg
+	e.mu.Unlock()
+	if e.opts.Baseline == nil {
+		e.saveState()
+	}
+}
 
 // ledgerFor returns a budget's ledger for the current period, starting a new
 // one when the period has rolled over. Callers hold mu.
@@ -326,6 +369,8 @@ func (e *Engine) Override(name string, d time.Duration, by, reason string) (Even
 }
 
 func (e *Engine) has(name string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	for _, b := range e.opts.Config.Budgets {
 		if b.Name == name {
 			return true

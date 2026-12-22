@@ -60,6 +60,9 @@ func runDoctor(ctx context.Context, o options, out io.Writer) error {
 	for _, src := range scan.DefaultDBSources(o.home) {
 		printSourceLine(out, src.Agent, src.Paths)
 	}
+	if err := printSkipped(o, out); err != nil {
+		return err
+	}
 
 	if o.remote != "" {
 		base := strings.TrimRight(o.remote, "/")
@@ -93,6 +96,66 @@ func runDoctor(ctx context.Context, o options, out io.Writer) error {
 		_ = p
 	}
 	return nil
+}
+
+// printSkipped names the unverified agents whose logs are here but would not
+// be scanned, for the dashboard's database and the push agent's, whichever
+// have been scanned into. With neither, it is what a first scan would skip.
+func printSkipped(o options, out io.Writer) error {
+	opted, err := scan.ParseAgentSet(o.unverified)
+	if err != nil {
+		return err
+	}
+	paths := []string{o.db}
+	if o.stateDB != o.db {
+		paths = append(paths, o.stateDB)
+	}
+	report := func(path string, skipped []string) {
+		if len(skipped) == 0 {
+			return
+		}
+		fmt.Fprintf(out, "  not scanned into %s: %s\n", path, strings.Join(skipped, ", "))
+		fmt.Fprintf(out, "    unverified parsers; to include them, run dashd with %s\n", scan.EnableUnverified(skipped...))
+	}
+	anyScanned := false
+	var first []string
+	for i, path := range paths {
+		if _, err := os.Stat(path); err != nil {
+			continue
+		}
+		scanned, skipped, err := wouldSkip(o.home, opted, path)
+		if err != nil {
+			fmt.Fprintf(out, "  could not check for skipped agents in %s: %v\n", path, err)
+			continue
+		}
+		if i == 0 {
+			first = skipped
+		}
+		if scanned {
+			anyScanned = true
+			report(path, skipped)
+		}
+	}
+	if !anyScanned {
+		report(o.db, first)
+	}
+	return nil
+}
+
+// wouldSkip is what a scan into the database at path would skip, and whether
+// one has ever run.
+func wouldSkip(home string, opted scan.AgentSet, path string) (scanned bool, skipped []string, err error) {
+	st, err := store.Open(path)
+	if err != nil {
+		return false, nil, err
+	}
+	defer st.Close()
+	statuses, err := st.ScanStatuses()
+	if err != nil {
+		return false, nil, err
+	}
+	skipped, err = scan.WouldSkip(home, opted, st)
+	return len(statuses) > 0, skipped, err
 }
 
 // printSourceLine reports the first of an agent's locations that exists, or

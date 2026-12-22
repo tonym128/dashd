@@ -22,6 +22,21 @@ type ModelStat struct {
 	Unpriced         int
 }
 
+// Latency summarises the calls of one model whose latency was measured, which
+// is only those that went through `dashd proxy`. The counts say how many that
+// is: a percentile means nothing without them. A percentile is meaningful only
+// when its count is above zero.
+type Latency struct {
+	ResponseCalls int
+	ResponseP50   float64
+	ResponseP95   float64
+	// First-token figures cover streamed calls only, so their count can be
+	// lower than ResponseCalls.
+	FirstTokenCalls int
+	FirstTokenP50   float64
+	FirstTokenP95   float64
+}
+
 // ProviderStat is the aggregated metrics for a single model provider.
 type ProviderStat struct {
 	Name             string   `json:"name"`
