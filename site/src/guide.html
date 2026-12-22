@@ -16,7 +16,7 @@
         <ol><li><a href="#standalone">On your machine</a></li><li><a href="#server">Server and push agents</a></li><li><a href="#team">A team</a></li><li><a href="#sso">Single sign-on</a></li></ol></li>
       <li><a href="#dashboard">The dashboard</a></li>
       <li><a href="#limits">Plan limits</a>
-        <ol><li><a href="#limits-file">The limits file</a></li><li><a href="#provider">Provider readings</a></li><li><a href="#wait">Waiting for room</a></li></ol></li>
+        <ol><li><a href="#limits-file">The limits file</a></li><li><a href="#provider">Provider readings</a></li><li><a href="#wait">Waiting for room</a></li><li><a href="#plan-advisor">Plan advisor</a></li></ol></li>
       <li><a href="#alerts">Alerts and digests</a></li>
       <li><a href="#line">Status line</a></li>
       <li><a href="#top">Terminal view</a></li>
@@ -248,6 +248,15 @@ $ dashd wait -remote https://dashd.example.com -read-token-file ~/.config/dashd/
         </tbody>
       </table></div>
       <p><strong>Unknown is never room.</strong> A provider reading, or the scan or push behind dashd's estimate, that is older than <code>-max-age</code> (15 minutes) keeps it waiting, and so does a server it can't reach. While the provider's window is running, an old reading isn't replaced by the estimate.</p>
+
+      <h3 id="plan-advisor">Plan advisor</h3>
+      <p>The Planning view, <code>dashd plans</code> and <code>GET /api/plan-advice</code> compare what your last whole months would have cost per token with your subscription and the same provider's other plans.</p>
+      <ul>
+        <li><strong>Fees</strong> come from a built-in table. Each was read from the provider's own pricing page, and the page and date are shown beside it. Change or add to it with <code>-plans-file</code>.</li>
+        <li><strong>Whether your usage would have fitted</strong> is claimed only from your own evidence: a limit in your limits file, or the provider's reading, scaled by a multiple the provider publishes. Otherwise it says unknown, and that plan is never called the cheapest.</li>
+        <li><strong>Every figure is an estimate.</strong> Pay-per-token is your recorded calls at list prices. Months that aren't complete are shown but not compared.</li>
+      </ul>
+      <p>Add the plan you have under Subscription value on the Planning view, or as <code>plan</code> in the limits file.</p>
     </section>
 
     <section id="alerts" aria-labelledby="alerts-h">
@@ -357,6 +366,7 @@ curl -fsSL https://raw.githubusercontent.com/tonym128/dashd/main/skills/dashd/SK
           <tr><td><code>GET /api/insights</code></td><td>Ordered findings.</td></tr>
           <tr><td><code>GET /api/optimize</code></td><td>Cost-saving recommendations, the last 30 days unless dates or <code>range</code> are given.</td></tr>
           <tr><td><code>GET /api/limits</code></td><td>Plan-limit windows.</td></tr>
+          <tr><td><code>GET /api/plan-advice</code></td><td>The plan advisor's comparison; <code>months</code> sets how many whole months.</td></tr>
           <tr><td><code>GET /api/line</code></td><td>The status line's figures; <code>fields</code>, <code>sep</code>, <code>format</code> and <code>output=text</code> render it.</td></tr>
           <tr><td><code>GET /api/leaderboard</code></td><td>A ranking (<code>by</code>, <code>metric</code>, <code>limit</code>).</td></tr>
           <tr><td><code>GET /api/analytics</code></td><td>Session analytics; with <code>session</code>, one session's context pressure.</td></tr>

@@ -625,6 +625,16 @@
     </form>
   </div>
 
+  <div class="section" data-view-section="planning" id="plan-advice-section">
+    <div class="section-header"><span>Plan advisor</span><span class="badge">estimate</span></div>
+    <p class="section-note">What your last whole months would have cost per token, on your subscription and on the provider's other plans. It ignores the page's date filter, because fees are monthly.</p>
+    <form class="inline-form" id="plan-advice-form">
+      <label for="plan-advice-months">Compare the last</label>
+      <select id="plan-advice-months"><option value="1">1 month</option><option value="3" selected>3 months</option><option value="6">6 months</option><option value="12">12 months</option></select>
+    </form>
+    <div id="plan-advice-body" aria-live="polite"></div>
+  </div>
+
   <div class="section" data-view-section="leaderboard" id="leaderboard-section">
     <div class="section-header"><span>Leaderboard</span><span class="badge" id="leaderboard-period"></span></div>
     <div class="inline-form leaderboard-controls">
