@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -116,6 +117,13 @@ func run(o options, command string, stdout io.Writer) error {
 	}
 	if o.defaultDeveloper == "" {
 		o.defaultDeveloper = os.Getenv("DASHD_DEFAULT_DEVELOPER")
+	}
+	if o.unverified == "" {
+		o.unverified = os.Getenv("DASHD_UNVERIFIED_AGENTS")
+	}
+	unverified, err := scan.ParseAgentSet(o.unverified)
+	if err != nil {
+		return err
 	}
 	if o.defaultDeveloper != "" && !store.ValidDeveloper(o.defaultDeveloper) {
 		return fmt.Errorf("-default-developer %q: use letters, digits, . _ @ - (max 64)", o.defaultDeveloper)
@@ -357,6 +365,7 @@ func run(o options, command string, stdout io.Writer) error {
 		OpenCodeDB: openCodeDB,
 		KiloDB:     scan.KiloDBPath(o.home),
 		DBSources:  scan.DefaultDBSources(o.home),
+		Unverified: unverified,
 	})
 
 	switch command {
@@ -814,6 +823,7 @@ func printStats(st *store.Store, out io.Writer) error {
 		return err
 	}
 	statuses, _ := st.ScanStatuses()
+	skipped, _ := scan.SkippedUnverified(st)
 	fmt.Fprintf(out, "calls      %d\n", totals.Calls)
 	fmt.Fprintf(out, "sessions   %d\n", totals.Sessions)
 	fmt.Fprintf(out, "projects   %d\n", totals.Projects)
@@ -848,6 +858,8 @@ func printStats(st *store.Store, out io.Writer) error {
 		state := "ok"
 		if s.Error != "" {
 			state = s.Error
+		} else if slices.Contains(skipped, s.Agent) {
+			state = "not scanned (unverified); add " + scan.EnableUnverified(s.Agent)
 		}
 		fmt.Fprintf(out, "%-9s %6d files  %6d changed  %6d calls  %s\n",
 			s.Agent, s.FilesSeen, s.FilesChanged, s.CallsIngested, state)

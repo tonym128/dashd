@@ -104,6 +104,10 @@ dashd scan                    <span class="c"># or one pass, for cron, then</spa
 dashd serve                   <span class="c"># serve from the same database</span></code></pre>
       <p>The database is <code>~/.local/share/dashd/dashboard.db</code> on Linux (<code>-db</code> to change it). Nothing is sent anywhere, and the dashboard needs no sign-in on loopback. Agents' logs are found under your home folder (<code>-home</code>).</p>
 
+      <h3 id="unverified">Unverified agents</h3>
+      <p>Cursor, GitHub Copilot CLI, Factory Droid, Kiro CLI, Goose, Roo Code, Kilo Code, OpenClaw, Hermes Agent, Grok Build, Kimi Code, Qwen Code, DeepSeek Harness, Cline and ZCode have parsers that haven't been checked against a real install, so they are read only when you ask. Check one with <code>dashd doctor -probe &lt;agent&gt;</code>, then add <code>-unverified-agents cursor,goose</code>, or <code>all</code>, to <code>serve-and-scan</code>, <code>scan</code> or <code>push</code> (or set <code>DASHD_UNVERIFIED_AGENTS</code>).</p>
+      <p>Logs that are found but skipped are named in dashd's log, <code>dashd doctor</code>, <code>dashd status</code> and the dashboard's Sources panel. An agent whose sessions a database or push agent has already read stays on without the flag.</p>
+
       <h3 id="server">Server and push agents</h3>
       <p>Run one server and a push agent on each machine. The agent reads new log lines, sends the calls, and remembers where it stopped. When the server can't be reached it keeps the batches on disk and sends them when it's back, so a laptop that was offline catches up, even if its agents' logs were rotated away meanwhile. The server prices every call itself and buckets days in its own time zone (<code>-tz</code>), so totals don't depend on which machine sent them.</p>
       <p><strong>1. The server.</strong> With the repository's Compose file, which needs two tokens:</p>
@@ -420,7 +424,7 @@ docker compose pull &amp;&amp; docker compose up -d     <span class="c"># a Dock
       <div class="table-scroll"><table>
         <thead><tr><th scope="col">If</th><th scope="col">Try</th></tr></thead>
         <tbody>
-          <tr><td>An agent's usage is missing</td><td><code>dashd doctor</code> lists the logs it found. <code>dashd doctor -probe &lt;agent&gt;</code> parses one agent's logs without storing anything.</td></tr>
+          <tr><td>An agent's usage is missing</td><td><code>dashd doctor</code> lists the logs it found, and any <a href="#unverified">unverified agents</a> it isn't scanning. <code>dashd doctor -probe &lt;agent&gt;</code> parses one agent's logs without storing anything.</td></tr>
           <tr><td>A machine stopped pushing</td><td><code>dashd status</code> on that machine shows its last push and last error. The server's System tab shows when each machine was last seen.</td></tr>
           <tr><td>Costs look wrong after a price change</td><td><code>dashd update-models</code>, then <code>dashd reprice</code>.</td></tr>
           <tr><td>A model shows as unpriced</td><td>Refresh <code>models.json</code>, or set its price on the System tab.</td></tr>
