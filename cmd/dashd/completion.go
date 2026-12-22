@@ -68,6 +68,7 @@ func flagChoices() map[string]completionFlag {
 
 	return map[string]completionFlag{
 		"agent":        list(agents...),
+		"config":       {kind: valueFile},
 		"fields":       list(line.FieldNames()...),
 		"format":       oneOf("csv", "json"),
 		"install":      oneOf("claude-code"),
