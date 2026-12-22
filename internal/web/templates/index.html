@@ -24,6 +24,7 @@
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-sessions" tabindex="-1" data-view-tab="sessions">Sessions</button>
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-breakdown" tabindex="-1" data-view-tab="breakdown">Breakdowns</button>
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-leaderboard" tabindex="-1" data-view-tab="leaderboard">Leaderboard</button>
+        <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-compare" tabindex="-1" data-view-tab="compare">Compare</button>
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-planning" tabindex="-1" data-view-tab="planning">Planning</button>
         {{if .Team}}<button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-team" tabindex="-1" data-view-tab="team">Team</button>{{end}}
         <button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-system" tabindex="-1" data-view-tab="system">System</button>
@@ -247,6 +248,7 @@
     <div class="section-header">
       <span>Compared with the previous period</span>
       <span class="badge" id="comparison-badge"></span>
+      <button type="button" class="btn btn-secondary" data-compare-by="machine">Compare machines</button>
     </div>
     <div class="comparison" id="comparison-content"></div>
   </div>
@@ -495,7 +497,7 @@
   </div>
 
   <div class="section" data-view-section="breakdown" data-breakdown-panel="projects">
-    <div class="section-header"><span>Projects</span><a class="btn btn-secondary" data-export="projects" href="/api/export?kind=projects">Export CSV</a></div>
+    <div class="section-header"><span>Projects</span><button type="button" class="btn btn-secondary" data-compare-by="project">Compare side by side</button><a class="btn btn-secondary" data-export="projects" href="/api/export?kind=projects">Export CSV</a></div>
     <table id="projects-table">
       <thead>
         <tr>
@@ -516,7 +518,7 @@
   </div>
 
   <div class="section" data-view-section="breakdown" data-breakdown-panel="machines">
-    <div class="section-header"><span>Machines</span><a class="btn btn-secondary" data-export="machines" href="/api/export?kind=machines">Export CSV</a></div>
+    <div class="section-header"><span>Machines</span><button type="button" class="btn btn-secondary" data-compare-by="machine">Compare side by side</button><a class="btn btn-secondary" data-export="machines" href="/api/export?kind=machines">Export CSV</a></div>
     <table id="machines-table">
       <thead>
         <tr>
@@ -667,9 +669,31 @@
     </table>
   </div>
 
+  <div class="section" data-view-section="compare" id="compare-section">
+    <div class="section-header"><span>Compare</span><span class="badge" id="compare-period"></span></div>
+    <div class="inline-form">
+      <label for="compare-by">Compare</label>
+      <select id="compare-by">
+        <option value="machine">Machines</option>
+        <option value="project">Projects</option>
+        {{if .Team}}<option value="developer">Developers</option>{{end}}
+      </select>
+      <details class="multi-picker compare-picker" id="compare-picker">
+        <summary id="compare-summary">Choose</summary>
+        <div class="multi-picker-menu">
+          <label class="visually-hidden" for="compare-search">Search</label>
+          <input type="search" id="compare-search" class="multi-picker-search" placeholder="Search...">
+          <div class="multi-picker-list" id="compare-options" role="group" aria-labelledby="compare-summary"></div>
+        </div>
+      </details>
+    </div>
+    <p class="section-note" id="compare-note" role="status"></p>
+    <table id="compare-table" data-sortable="none" hidden></table>
+  </div>
+
   {{if .Team}}
   <div class="section" data-view-section="team" id="team-section">
-    <div class="section-header"><span>Developers</span><span class="badge" id="team-badge"></span></div>
+    <div class="section-header"><span>Developers</span><span class="badge" id="team-badge"></span><button type="button" class="btn btn-secondary" data-compare-by="developer">Compare side by side</button></div>
     <p class="section-note" id="team-note">Each developer's name and figures are private until they choose to share them; private usage still counts toward every total below.</p>
     <div class="inline-form" id="team-sharing" hidden>
       <label><input type="checkbox" id="team-share-toggle"> Share my usage with the team</label>

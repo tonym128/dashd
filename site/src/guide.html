@@ -175,6 +175,7 @@ dashd token revoke -id tok_…</code></pre>
           <tr><td>Sessions</td><td>Every session, searchable and sortable. Each has a page with its calls, context pressure (with compactions marked) and the subagents it started.</td></tr>
           <tr><td>Breakdowns</td><td>Models, providers, projects, tools, subagents, machines and tags, plus efficiency: cache hit rate, cache savings, cost per thousand output tokens and per call.</td></tr>
           <tr><td>Leaderboard</td><td>Models, agents, projects, repositories, machines or developers ranked by cost, tokens, output, calls or speed, with movement since the previous period.</td></tr>
+          <tr><td>Compare</td><td>Up to six machines, projects or developers side by side: spend, calls, tokens, cache hit rate, cost per call, top models, projects and agents, and daily spend. The address carries the choice, so it can be shared.</td></tr>
           <tr><td>Planning</td><td>Budgets, <a href="#limits">plan-limit windows</a>, what a flat-fee plan bought you, what your calls would have cost on another model, and, with <code>-git</code>, an estimate of what each commit, branch and pull request cost.</td></tr>
           <tr><td>Team</td><td>Developers and repositories, as you're allowed to see them. Shown on servers with developers.</td></tr>
           <tr><td>System</td><td>Scan status per agent, each machine's health, prices, and maintenance: reprice, prune, rename a machine.</td></tr>
@@ -384,6 +385,7 @@ curl -fsSL https://raw.githubusercontent.com/tonym128/dashd/main/skills/dashd/SK
           <tr><td><code>GET /api/line</code></td><td>The status line's figures; <code>fields</code>, <code>sep</code>, <code>format</code> and <code>output=text</code> render it.</td></tr>
           <tr><td><code>GET /api/leaderboard</code></td><td>A ranking (<code>by</code>, <code>metric</code>, <code>limit</code>).</td></tr>
           <tr><td><code>GET /api/commits</code></td><td>Estimated spend by commit, branch or pull request (<code>by</code>, <code>sort</code>, <code>limit</code>), with what is unattributed.</td></tr>
+          <tr><td><code>GET /api/compare</code></td><td>Machines, projects or developers side by side (<code>by</code>, <code>with</code> repeated).</td></tr>
           <tr><td><code>GET /api/analytics</code></td><td>Session analytics; with <code>session</code>, one session's context pressure.</td></tr>
           <tr><td><code>GET /api/sessions</code></td><td>Sessions, paged (<code>limit</code>, <code>offset</code>, <code>sort</code>, <code>q</code>).</td></tr>
           <tr><td><code>GET /api/digest</code></td><td>A digest, as JSON or <code>format=markdown</code>.</td></tr>
