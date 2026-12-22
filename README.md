@@ -212,6 +212,15 @@ Three details keep incremental scans accurate:
 * **Rewrites are detected** via leading-byte fingerprints so a replaced log is re-parsed rather than treated as an append.
 * **Idle passes make no writes** so unchanged sessions are never overwritten.
 
+### Live updates
+
+An open dashboard refreshes itself when new data is stored: after a scan that found something, a push, a changed provider reading, a price refresh or an admin change. It redraws in place, at most every 15 seconds, and waits while you type, select text, have a menu open or move the pointer. The **Live updates** list at the top also offers a timed reload or off, which only marks the Refresh button; a choice you made before is kept.
+
+- `GET /api/events` is a server-sent event stream carrying a version number and no usage. It needs the same access as the page, checked again before every message (at least every 25 seconds), so a revoked token or expired session ends it.
+- Only visible tabs hold a connection, at most 3 for each browser and 256 in total. Without a stream, the page asks `/healthz` for changes once a minute.
+- Through a reverse proxy it works as is with nginx's defaults. A proxy that buffers responses or closes them after less than 25 seconds of silence leaves the page on the one-minute check.
+- Data written by another process, such as `dashd scan` from cron beside `dashd serve`, is not announced; it appears with the next change or reload.
+
 ### Pricing
 
 [`models.json`](models.json) (refreshed with `dashd update-models`, or automatically with `-models-refresh 24h`) is the source of truth for model rates, backed by an embedded fallback table ([`internal/source/manual_pricing.json`](internal/source/manual_pricing.json)) and provider overrides ([`internal/source/pricing_overrides.json`](internal/source/pricing_overrides.json)).
@@ -851,6 +860,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/whatif?target=<model>` | The filtered calls re-costed as if another model had answered them |
 | `GET /api/team` | Developers and repositories, as this viewer may see them |
 | `GET /api/me` | Who the request is signed in as (token, single sign-on or open) |
+| `GET /api/events` | [Live updates](#live-updates): a server-sent event stream of the data's version, no usage |
 | `GET /metrics` | Prometheus text format: stored totals as gauges, scan and ingest status |
 | `GET /healthz` | Unauthenticated liveness probe: counts and timestamps only |
 | `GET /api/export?kind=calls&format=json` | Streaming CSV/JSON export (`kind=calls\|sessions\|projects\|models\|machines\|daily\|tools\|tags`) |

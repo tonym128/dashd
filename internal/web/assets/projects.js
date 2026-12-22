@@ -90,8 +90,12 @@ export function toggleProjectRow(rowId, trigger) {
 export function setupProjects() {
     setupSorting('projects-table', projectSort, renderProjects);
     dashdRefreshers.push(() => {
+        const open = new Set(Array.from(document.querySelectorAll('#projects-tbody tr.expanded .project-name')).map(td => td.title));
         refillArray(projects, dashboardData.projects);
         renderProjects();
+        document.querySelectorAll('#projects-tbody [data-toggle-project]').forEach(row => {
+            if (open.has(row.cells[0].title)) toggleProjectRow(row.dataset.toggleProject, row);
+        });
     });
     renderProjects();
     updateSortIcons('projects-table', projectSort);

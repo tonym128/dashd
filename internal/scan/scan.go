@@ -139,6 +139,12 @@ type Scanner struct {
 
 	// skipLogged is the skipped unverified agents already logged.
 	skipLogged map[string]bool
+
+	// OnStored, when set before the first pass, is called after a pass that
+	// wrote session data. An idle pass does not call it. It must not block.
+	OnStored func()
+	// stored is whether the current pass wrote session data, guarded by mu.
+	stored bool
 }
 
 // New builds a Scanner.
@@ -161,6 +167,8 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 	defer s.mu.Unlock()
 	s.setRunning(true)
 	defer s.setRunning(false)
+
+	s.stored = false
 
 	start := s.cfg.Now()
 	s.log.Debug("scan starting",
@@ -262,6 +270,7 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 	if vanished, err := s.markVanished(states); err != nil {
 		s.log.Warn("could not flag vanished sources", "error", err)
 	} else if vanished > 0 {
+		s.stored = true
 		s.log.Info("source logs no longer present; history kept, transcripts withdrawn",
 			"files", vanished)
 	}
@@ -278,6 +287,9 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 	s.statusMu.Lock()
 	s.lastDuration = lastRun.Sub(start)
 	s.statusMu.Unlock()
+	if s.stored && s.OnStored != nil {
+		s.OnStored()
+	}
 	// Quiet when idle. On a short interval a log line per pass buries anything
 	// that matters, and "nothing changed" is the expected case rather than an
 	// event worth reporting.
@@ -503,6 +515,7 @@ func (s *Scanner) dropBranches(sess *model.SessionWrite) {
 // commitState saves a cursor now, or — for a BatchSink — once the batch that
 // carries its data has been flushed.
 func (s *Scanner) commitState(st model.ScanState, uid string) error {
+	s.stored = true
 	b, ok := s.cfg.Sink.(BatchSink)
 	if !ok {
 		if err := s.cfg.Store.SaveScanState(st); err != nil {

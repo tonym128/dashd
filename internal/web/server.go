@@ -117,16 +117,27 @@ type Server struct {
 	ingestRequests atomic.Int64
 	generation     atomic.Int64
 	cache          payloadCache
+	// feed tells open pages that stored data changed; see events.go.
+	feed       *changeFeed
+	readingsMu sync.Mutex
+	readings   map[string]float64
 }
 
 // PriceFunc prices one call from its token counts. out includes reasoning.
 type PriceFunc func(model string, in, out, cacheRead, cacheWrite, cacheWrite1h, ts int64) (float64, bool)
 
-// bumpGeneration invalidates cached page payloads after a write.
-func (s *Server) bumpGeneration() { s.generation.Add(1) }
+// dropCachedPayloads makes the next page load read the store.
+func (s *Server) dropCachedPayloads() { s.generation.Add(1) }
 
-// BumpGeneration invalidates cached page payloads after a write made outside
-// the server, such as a provider usage reading.
+// bumpGeneration invalidates cached page payloads after a write and tells open
+// pages about it.
+func (s *Server) bumpGeneration() {
+	s.dropCachedPayloads()
+	s.feed.publish()
+}
+
+// BumpGeneration does the same for a write made outside the server, such as a
+// scan pass.
 func (s *Server) BumpGeneration() { s.bumpGeneration() }
 
 // New builds a Server.
@@ -140,7 +151,7 @@ func New(st *store.Store, log *slog.Logger) (*Server, error) {
 	}
 	return &Server{store: st, log: log, tmpl: tmpl, Generated: time.Now, PlanCatalogue: plans.Default(),
 		HealthCacheTTL: healthCacheTTL, IngestEnabled: true, startedAt: time.Now(),
-		ingestLimiter: rateLimiter{rate: 20, burst: 100}}, nil
+		ingestLimiter: rateLimiter{rate: 20, burst: 100}, feed: newChangeFeed()}, nil
 }
 
 // Handler returns the HTTP handler for the dashboard.
@@ -159,6 +170,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/activity", s.handleActivity)
 	mux.HandleFunc("/api/heatmap", s.handleHeatmapAPI)
 	mux.HandleFunc("/api/ingest", s.handleIngest)
+	mux.HandleFunc(eventsPath, s.handleEvents)
 	mux.HandleFunc("/api/models", s.handleModels)
 	mux.HandleFunc("/api/reprice", s.handleReprice)
 	mux.HandleFunc("/api/admin/price", s.handleAdminPrice)
@@ -476,6 +488,10 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	var comparison map[string]any
 	var yesterdayByNow *store.Totals
 
+	// Read before the data: a change that lands in between is then announced
+	// as newer than this payload, never missed.
+	dataVersion := s.feed.version()
+
 	// A ?tag= filter expands into the projects the tag covers.
 	s.applyTagFilter(ctx, &filter, query)
 
@@ -565,6 +581,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	provStats := model.RollupProviders(models, totals.Cost)
 	payload := map[string]any{
 		"generatedEpoch":  now.Unix(),
+		"dataVersion":     dataVersion,
 		"dailyStats":      dailyJSON(daily),
 		"models":          modelsJSON(models, latencies, totals.Cost),
 		"providers":       providersJSON(provStats),

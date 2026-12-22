@@ -44,7 +44,9 @@ export function formatMoney(value, digits = 2) {
 }
 
 // Filtering swaps the data under a live page: app.js replaces the contents of
-// dashboardData and then calls every refresher registered here.
+// dashboardData and then calls every refresher registered here. The argument is
+// true for a refresh under the same filter that the reader did not ask for, which
+// must leave their place (the page of a table, an answer) as it was.
 export const dashdRefreshers = [];
 
 // ── Inline styles without style="" ──────────────────────────────────────
