@@ -2077,3 +2077,57 @@ body.phone-page { max-width: 480px; margin: 0 auto; padding: 12px 16px 24px; }
 .phone-limit-pct { flex-shrink: 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .phone-limit progress { display: block; width: 100%; margin: 4px 0 6px; }
 .phone-foot { margin-top: 16px; font-size: 13px; }
+
+/* Usage by hour and weekday. One hue, stepped separately for each theme so the
+   busiest cells stand furthest from the page; the ink of each step is chosen
+   with it (heatmap_test.go holds every pair to 4.5:1). */
+:root {
+    --heat-1: #14305a; --heat-ink-1: #e6edf3;
+    --heat-2: #17498c; --heat-ink-2: #ffffff;
+    --heat-3: #1b64be; --heat-ink-3: #ffffff;
+    --heat-4: #6aabf1; --heat-ink-4: #0d1117;
+    --heat-5: #cce3fd; --heat-ink-5: #0d1117;
+}
+:root[data-theme="light"] {
+    --heat-1: #dcebfd; --heat-ink-1: #1f2328;
+    --heat-2: #a9cef8; --heat-ink-2: #1f2328;
+    --heat-3: #6aabf1; --heat-ink-3: #0d1117;
+    --heat-4: #1b64be; --heat-ink-4: #ffffff;
+    --heat-5: #0b2f63; --heat-ink-5: #ffffff;
+}
+.heat-controls { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 16px 16px 0; }
+.heat-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.heat-buttons [aria-pressed="true"] { border-color: var(--accent-blue); color: var(--text-primary); background: var(--bg-tertiary); }
+/* Two lines are kept free, so a longer description does not move the grid. */
+.heat-detail { padding: 10px 16px 0; min-height: calc(3em + 10px); font-size: 13px; color: var(--text-secondary); }
+#heatmap-note { min-height: 0; padding-bottom: 16px; }
+.heat-grid { padding: 8px 16px 0; overflow-x: auto; }
+.heat-table { table-layout: fixed; border-collapse: separate; border-spacing: 2px; }
+.heat-table tr:hover { background: none; }
+.heat-table th, .heat-table td {
+    padding: 0 1px; height: 30px; border: 0; border-radius: 3px; text-align: center;
+    font: 11px var(--font-sans); font-variant-numeric: tabular-nums; overflow: hidden;
+}
+.heat-table th { background: none; font-weight: 600; text-transform: none; }
+.heat-table td { background: var(--bg-tertiary); color: var(--text-secondary); cursor: default; }
+.heat-table td:focus-visible { outline-offset: 0; }
+.heat-table td.heat-na { background: none; border: 1px dashed var(--border-color); }
+.heat-table td.heat-sum { background: none; color: var(--text-primary); }
+.heat-table td.heat-1, .heat-key.heat-1 { background: var(--heat-1); color: var(--heat-ink-1); }
+.heat-table td.heat-2, .heat-key.heat-2 { background: var(--heat-2); color: var(--heat-ink-2); }
+.heat-table td.heat-3, .heat-key.heat-3 { background: var(--heat-3); color: var(--heat-ink-3); }
+.heat-table td.heat-4, .heat-key.heat-4 { background: var(--heat-4); color: var(--heat-ink-4); }
+.heat-table td.heat-5, .heat-key.heat-5 { background: var(--heat-5); color: var(--heat-ink-5); }
+/* A phone gives each cell about 30px: the space goes to the figures. */
+@media (max-width: 480px) {
+    .heat-grid { padding: 8px 3px 0; }
+    .heat-table th:first-child { width: 22px; }
+    .heat-table { border-spacing: 1px; }
+    .heat-table th, .heat-table td { padding: 0; font-size: 10px; }
+}
+/* The narrowest phones leave a cell too small for 10px figures in a wide font. */
+@media (max-width: 359px) {
+    .heat-table th, .heat-table td { font-size: 9px; }
+}
+.heat-legend { display: flex; flex-wrap: wrap; gap: 2px; padding-top: 10px; }
+.heat-key { padding: 2px 8px; border-radius: 3px; font-size: 11px; font-variant-numeric: tabular-nums; }
