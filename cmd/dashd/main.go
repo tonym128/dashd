@@ -379,6 +379,7 @@ func run(o options, command string, stdout io.Writer) error {
 		Sources:    sources,
 		Machine:    o.machine,
 		Developer:  o.developer,
+		Branches:   o.git,
 		OpenCodeDB: openCodeDB,
 		KiloDB:     scan.KiloDBPath(o.home),
 		DBSources:  scan.DefaultDBSources(o.home),
@@ -513,7 +514,7 @@ func run(o options, command string, stdout io.Writer) error {
 			scanner.Run(ctx, o.interval)
 		}()
 		if o.git {
-			go runGitCollector(ctx, st, o.machine, log)
+			go runGitCollector(ctx, st, o.machine, o.developer, log)
 		}
 		if o.providerUsage {
 			go runProviderUsage(ctx, providerReader(o), func(rs []limits.Reading) error {
@@ -663,10 +664,14 @@ func splitList(s string) []string {
 }
 
 // runGitCollector records local commits for serve-and-scan.
-func runGitCollector(ctx context.Context, st *store.Store, machine string, log *slog.Logger) {
+func runGitCollector(ctx context.Context, st *store.Store, machine, developer string, log *slog.Logger) {
 	for {
 		if _, _, projects, _, _, err := st.Facets(ctx); err == nil {
-			if err := st.SaveCommits(machine, gitlog.Collect(ctx, projects, time.Now().Add(-gitWindow))); err != nil {
+			commits := gitlog.Collect(ctx, projects, time.Now().Add(-gitWindow))
+			for i := range commits {
+				commits[i].Developer = developer
+			}
+			if err := st.SaveCommits(machine, commits); err != nil {
 				log.Warn("could not record commits", "error", err)
 			}
 			if err := st.SaveProjectRepos(machine, gitlog.Repos(ctx, projects)); err != nil {
