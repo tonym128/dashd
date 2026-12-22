@@ -80,6 +80,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `update-models` | Download the latest OpenRouter model pricing to `-models` |
 | `self-update` | Install the latest release (checksum-verified, never downgrades) |
 | `doctor` | Check agent logs, pricing, the database and the remote server; `-probe <agent>` dry-runs one agent's parser |
+| `config` | Print the settings in effect and where each came from, secrets hidden (`config push` for another command's); see [Config file](#config-file) |
 | `stats` | Print a summary of the database and the last scan of each source (supports `-remote`) |
 | `line` | Print one status line for Claude Code, tmux or a prompt: spend, tokens, speed, top model, plan limit (`-fields`, `-template`; supports `-remote`); see [Status line](#status-line) |
 | `wait` | Block until plan-limit windows are at or below `-until-limit` percent, then exit 0, for scripts and batch jobs (local DB or `-remote`); see [Waiting for room](#waiting-for-room) |
@@ -109,6 +110,7 @@ dashd completion fish > ~/.config/fish/completions/dashd.fish
 
 | Flag | Default | Meaning |
 |---|---|---|
+| `-config` | `dashd/config.json` in the user config directory, if it exists | Read settings from this file (also `DASHD_CONFIG`); see [Config file](#config-file) |
 | `-db` | `~/.local/share/dashd/dashboard.db` | Database path |
 | `-addr` | `127.0.0.1:8753` | Listen address; a non-loopback address requires a token |
 | `-auth-token-file` / `-auth-token` | none | Dashboard token (also `DASHD_AUTH_TOKEN`); browsers sign in at `/login` |
@@ -140,6 +142,36 @@ dashd completion fish > ~/.config/fish/completions/dashd.fish
 | `-oidc-issuer`, `-oidc-client-id`, `-oidc-client-secret-file`, `-public-url` | none | Sign-in with OpenID Connect; see [Single sign-on](#single-sign-on-openid-connect) |
 | `-otel-every` | `0` | For `serve` and `serve-and-scan`, export new calls to an OpenTelemetry collector on this interval; see [OpenTelemetry export](#opentelemetry-export) |
 | `-budgets-file` | none | For `proxy`, budgets to alert on, throttle or block; see [Budget enforcement](#budget-enforcement) |
+
+### Config file
+
+Any of these settings can live in a JSON file instead of a long command line. The keys are the flag names without the dash. Put settings for a single command under that command's name; they win over the shared ones:
+
+```json
+{
+  "tz": "Australia/Melbourne",
+  "models-refresh": "24h",
+  "limits-file": "~/.config/dashd/limits.json",
+  "serve-and-scan": {
+    "addr": "127.0.0.1:8753",
+    "backup-every": "24h",
+    "backup-keep": 14
+  },
+  "push": {
+    "remote": "https://dashd.example.com",
+    "ingest-token-file": "~/.config/dashd/ingest.token",
+    "interval": "1m"
+  }
+}
+```
+
+A service then runs just `dashd push`. dashd reads `-config <path>`, else `DASHD_CONFIG`, else the default file if there is one: `~/.config/dashd/config.json` on Linux, `~/Library/Application Support/dashd/config.json` on macOS, `%AppData%\dashd\config.json` on Windows. A file you name must exist. `-config ""` reads none.
+
+- **Order.** The command line wins, then environment variables, then the file, then the defaults. `dashd config` shows the result and where each value came from; `dashd config push` does so for `push`.
+- **Types.** Durations are strings (`"30s"`), numbers and `true`/`false` are plain JSON, and lists are the same comma-separated strings the flags take. A leading `~/` is your home directory. An unknown key or a wrong type stops dashd with an error that names the key.
+- **Commands.** `serve` and `serve-and-scan` are separate commands with separate settings. A shared `db` does not apply to `push` and `status`, which keep their own `state-db`.
+- **Command line only.** Flags that ask for a single run to do something (`-yes`, `-once`, `-resync`, `-sql`, `-since`, `-out`, everything specific to `prune`, `token` and `user`) and `-insecure-no-auth` are refused in the file. A shared `developer` is not used by `token`, `developer` or `user`.
+- **Secrets.** Prefer the `-file` settings, which keep each token in its own file. dashd warns if a config file that holds a token can be read by other users.
 
 ## How it works
 

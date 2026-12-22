@@ -26,7 +26,7 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "restore", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "otel", "top", "stats", "query", "mcp", "proxy", "line", "wait", "token", "developer", "user", "completion"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "restore", "export", "digest", "update-models", "self-update", "doctor", "config", "insights", "optimize", "otel", "top", "stats", "query", "mcp", "proxy", "line", "wait", "token", "developer", "user", "completion"}
 
 // subcommands are the commands that take a second word: `dashd token create`.
 var subcommands = map[string][]string{
@@ -38,6 +38,11 @@ var subcommands = map[string][]string{
 
 // options is the parsed command line.
 type options struct {
+	// config is the config file, and given the flags on the command line,
+	// which it must not override. See config.go.
+	config string
+	given  map[string]bool
+
 	db            string
 	addr          string
 	interval      time.Duration
@@ -47,14 +52,14 @@ type options struct {
 	opencode      string
 	// unverified opts in to agents whose parsers are unverified: all, or a
 	// comma-separated list.
-	unverified    string
-	probe         string
-	machine       string
-	remote        string
-	once          bool
-	backupEvery   time.Duration
-	backupKeep    int
-	backupDir     string
+	unverified  string
+	probe       string
+	machine     string
+	remote      string
+	once        bool
+	backupEvery time.Duration
+	backupKeep  int
+	backupDir   string
 	// restoreFrom is the backup `dashd restore` was given; validateOnly and
 	// listBackups are its two modes that change nothing.
 	restoreFrom   string
@@ -207,6 +212,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	home, _ := os.UserHomeDir()
 	fs := flag.NewFlagSet("dashd", flag.ContinueOnError)
 	fs.SetOutput(out)
+	fs.StringVar(&o.config, "config", "",
+		"read settings from this JSON file, whose keys are flag names (also DASHD_CONFIG; default: dashd/config.json in the user config directory, if it exists; an empty value reads none); see 'config'")
 	fs.StringVar(&o.db, "db", filepath.Join(home, ".local/share/dashd/dashboard.db"),
 		"path to the SQLite database")
 	fs.StringVar(&o.addr, "addr", "127.0.0.1:8753",
@@ -420,7 +427,9 @@ func parseArgs(argv []string) (options, string, error) {
 		rest = rest[1:]
 	}
 
+	o.given = map[string]bool{}
 	fs.Visit(func(f *flag.Flag) {
+		o.given[f.Name] = true
 		switch f.Name {
 		case "machine":
 			o.machineSet = true
@@ -428,6 +437,11 @@ func parseArgs(argv []string) (options, string, error) {
 			o.roleSet = true
 		}
 	})
+	if len(positional) == 2 && positional[0] == "config" && slices.Contains(commands, positional[1]) {
+		// Which command's settings to show; the default command's without it.
+		o.sub = positional[1]
+		positional = positional[:1]
+	}
 	if len(positional) >= 1 {
 		if subs, ok := subcommands[positional[0]]; ok {
 			if len(positional) < 2 || !slices.Contains(subs, positional[1]) {
@@ -497,6 +511,7 @@ Commands:
   update-models   download the latest OpenRouter model pricing to -models
   self-update     download and install the latest dashd release binary
   doctor          check local agent logs, pricing, database, and remote server
+  config          print the settings in effect and where each came from, secrets hidden: config, or config push for another command's
   insights        print plain-English usage and cost insights (local DB or -remote)
   optimize        print cost-saving recommendations with their savings, last 30 days by default (local DB or -remote)
   top             full-screen terminal view of spend: periods, models, projects, agents, sessions, tools, machines, limits (local DB or -remote)
