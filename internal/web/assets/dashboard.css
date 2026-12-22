@@ -2131,3 +2131,37 @@ body.phone-page { max-width: 480px; margin: 0 auto; padding: 12px 16px 24px; }
 }
 .heat-legend { display: flex; flex-wrap: wrap; gap: 2px; padding-top: 10px; }
 .heat-key { padding: 2px 8px; border-radius: 3px; font-size: 11px; font-variant-numeric: tabular-nums; }
+
+/* Notes on the spending chart */
+.note-cell { width: 40px; flex-shrink: 0; }
+.note-marker {
+    display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+    min-width: 26px; height: 24px; margin: -2px 0; padding: 0 5px; border-radius: 6px;
+    border: 1px solid var(--accent-yellow); background: var(--bg-tertiary); color: var(--text-primary);
+    font: 600 11px var(--font-sans); cursor: pointer;
+}
+.note-marker:hover { border-color: var(--accent-blue); }
+.note-marker svg { width: 10px; height: 12px; fill: var(--accent-yellow); stroke: currentColor; }
+.chart-note-tip { pointer-events: auto; max-width: min(340px, calc(100vw - 20px)); overflow-wrap: anywhere; }
+.chart-notes { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 0 16px 16px; font-size: 13px; }
+.chart-notes details { flex: 1; min-width: 0; }
+.chart-notes summary { cursor: pointer; color: var(--text-secondary); padding: 2px 0; }
+.chart-notes .badge { background: var(--bg-tertiary); color: var(--text-secondary); border-radius: 10px; padding: 1px 8px; font: 11px var(--font-sans); }
+.chart-notes li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 0; border-top: 1px solid var(--border-color); }
+.chart-notes li:first-child { margin-top: 6px; }
+.chart-notes time { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.note-text { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.chart-notes li .badge { overflow-wrap: anywhere; }
+.chart-notes .inline-form { flex-basis: 100%; padding: 8px 0 0; }
+.chart-notes .inline-form .range-date { color-scheme: dark; }
+:root[data-theme="light"] .chart-notes .inline-form .range-date { color-scheme: light; }
+#chart-note-text { flex: 1 1 240px; min-width: 0; }
+#chart-note-error { flex-basis: 100%; }
+
+@media (max-width: 700px) {
+    /* Leave the bars room beside the marker column. */
+    .note-cell { width: 34px; }
+    .note-cell + .bar-wrapper { margin: 0 6px; }
+    .daily-bar:has(.note-cell) .date, .monthly-total-row:has(.note-cell) .date { width: 96px; }
+    .chart-notes details { flex-basis: 100%; }
+}

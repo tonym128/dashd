@@ -3,6 +3,7 @@
 import { escapeHtml, formatMoney, dashdRefreshers } from './util.js';
 import { dashboardData } from './data.js';
 import { filterLink, dayLink } from './links.js';
+import { notesByDay, noteCell, onNotesChange } from './notes.js';
 
 export function setupDailySpending() {
     let dailyStats = [];
@@ -22,6 +23,21 @@ export function setupDailySpending() {
     }
     readDaily();
     dashdRefreshers.push(() => { readDaily(); render(); });
+    onNotesChange(render);
+
+    // The days of the chart with their notes attached. A noted day without
+    // spend gets a row of its own, or the note would have nowhere to go.
+    function daysWithNotes() {
+        const noted = notesByDay();
+        if (!noted.size || !dailyStats.length) return dailyStats;
+        const days = dailyStats.map(d => {
+            const notes = noted.get(d.day);
+            noted.delete(d.day);
+            return notes ? { ...d, notes } : d;
+        });
+        noted.forEach((notes, day) => days.push({ day, cost: 0, models: {}, notes, noteOnly: true }));
+        return days.sort((a, b) => (a.day < b.day ? -1 : 1));
+    }
 
     // Distinct colour palette — one colour per model.
     // We cycle through a fixed set so the same model always
@@ -67,10 +83,12 @@ export function setupDailySpending() {
                 key = `Wk ${y}-${m}-${dd}`;
             }
             if (!buckets[key]) {
-                buckets[key] = { day: key, cost: 0, models: {} };
+                buckets[key] = { day: key, cost: 0, models: {}, notes: [], noteOnly: true };
                 order.push(key);
             }
             buckets[key].cost += d.cost;
+            buckets[key].notes.push(...(d.notes || []));
+            buckets[key].noteOnly = buckets[key].noteOnly && !!d.noteOnly;
             Object.entries(d.models || {}).forEach(([m, c]) => {
                 buckets[key].models[m] = (buckets[key].models[m] || 0) + c;
             });
@@ -78,9 +96,14 @@ export function setupDailySpending() {
         return order.map(k => buckets[k]);
     }
 
-    function getVisibleDays() {
-        const series = aggregateSpending(dailyStats, rollupMode);
-        return showAll ? series : series.slice(-RECENT_DAYS);
+    // The last RECENT_DAYS rows with spend. Rows there only for a note come
+    // along without pushing one of those out.
+    function recentRows(series) {
+        let i = series.length;
+        for (let spent = 0; i > 0 && spent < RECENT_DAYS; i--) {
+            if (!series[i - 1].noteOnly) spent++;
+        }
+        return series.slice(i);
     }
 
     const rollupTabs = document.getElementById('daily-rollup-tabs');
@@ -100,7 +123,11 @@ export function setupDailySpending() {
 
     function render() {
         const container = document.getElementById('daily-chart-content');
-        const visible = getVisibleDays();
+        const days = daysWithNotes();
+        const series = aggregateSpending(days, rollupMode);
+        const recent = recentRows(series);
+        const visible = showAll ? series : recent;
+        const anyNotes = visible.some(d => d.notes && d.notes.length);
         if (!visible.length) {
             // Blank space is not a message. The chart is the biggest thing on
             // the page, so on a fresh install it is the first thing looked at.
@@ -121,7 +148,7 @@ export function setupDailySpending() {
         const monthTotals = {};
         // Over every day in the view, not just the ones shown: a month row that
         // sums two weeks reads as the month.
-        (rollupMode === 'daily' ? dailyStats : visible).forEach(d => {
+        (rollupMode === 'daily' ? days : visible).forEach(d => {
             const month = d.day.slice(0, 7);
             if (!monthTotals[month]) {
                 monthTotals[month] = {cost: 0, models: {}};
@@ -158,7 +185,7 @@ export function setupDailySpending() {
             // Insert monthly total separator when month changes
             // (after we have seen all days of the previous month)
             if (rollupMode === 'daily' && prevMonth && month !== prevMonth) {
-                html += renderMonthRow(prevMonth, monthTotals[prevMonth]);
+                html += renderMonthRow(prevMonth, monthTotals[prevMonth], anyNotes);
             }
             prevMonth = month;
 
@@ -174,6 +201,7 @@ export function setupDailySpending() {
             html += `
                 <div class="daily-bar">
                     <span class="date">${rollupMode === 'daily' ? `<a href="${dayLink(d.day)}" title="Show only this day">${escapeHtml(d.day)}</a>` : escapeHtml(d.day)}</span>
+                    ${anyNotes ? noteCell(d.notes, d.day) : ''}
                     <div class="bar-wrapper">
                         <div class="bar-container stacked">
                             ${stackedSegments}
@@ -185,12 +213,12 @@ export function setupDailySpending() {
 
         // Monthly total for the last visible month
         if (rollupMode === 'daily' && prevMonth) {
-            html += renderMonthRow(prevMonth, monthTotals[prevMonth]);
+            html += renderMonthRow(prevMonth, monthTotals[prevMonth], anyNotes);
         }
 
         // Toggle button
-        const totalDays = aggregateSpending(dailyStats, rollupMode).length;
-        if (totalDays > RECENT_DAYS) {
+        const totalDays = series.length;
+        if (totalDays > recent.length) {
             const label = showAll
                 ? `Show last ${RECENT_DAYS}`
                 : `Show all ${totalDays} ${{ weekly: 'weeks', monthly: 'months' }[rollupMode] || 'days'}`;
@@ -202,7 +230,7 @@ export function setupDailySpending() {
         document.getElementById('daily-chart-content').innerHTML = html;
     }
 
-    function renderMonthRow(month, mt) {
+    function renderMonthRow(month, mt, anyNotes) {
         const [year, mon] = month.split('-');
         const monthNames = [
             'January', 'February', 'March', 'April', 'May', 'June',
@@ -219,6 +247,7 @@ export function setupDailySpending() {
         return `
             <div class="monthly-total-row">
                 <span class="date monthly-label">${label}</span>
+                ${anyNotes ? noteCell() : ''}
                 <div class="bar-wrapper">
                     <div class="bar-container stacked">
                         ${segments}
