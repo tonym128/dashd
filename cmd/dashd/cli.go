@@ -45,6 +45,9 @@ type options struct {
 	models        string
 	modelsRefresh time.Duration
 	opencode      string
+	// unverified opts in to agents whose parsers are unverified: all, or a
+	// comma-separated list.
+	unverified    string
 	probe         string
 	machine       string
 	remote        string
@@ -203,6 +206,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"auto-update models.json from OpenRouter on this interval (e.g. 24h); 0 disables")
 	fs.StringVar(&o.opencode, "opencode", "",
 		"path to the OpenCode database (default: inside -home)")
+	fs.StringVar(&o.unverified, "unverified-agents", "",
+		"for 'serve-and-scan', 'scan' and 'push', also read agents whose parsers are unverified: all, or a comma-separated list (e.g. cursor,goose); one this database has already read stays on without it (also DASHD_UNVERIFIED_AGENTS)")
 	fs.StringVar(&o.probe, "probe", "",
 		"for 'doctor', parse one agent's logs without storing anything and report what was found")
 	fs.StringVar(&o.machine, "machine", defaultHostname(),

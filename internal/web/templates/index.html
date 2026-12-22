@@ -880,7 +880,7 @@
           <td class="numeric">{{.FilesSeen}}</td>
           <td class="numeric">{{.FilesChanged}}</td>
           <td class="numeric">{{.CallsAdded}}</td>
-          <td>{{if .Error}}<span class="scan-error">{{.Error}}</span>{{else}}ok{{end}}</td>
+          <td>{{if .Error}}<span class="scan-error">{{.Error}}</span>{{else if .Skipped}}not scanned (unverified){{else}}ok{{end}}</td>
         </tr>
         {{else}}
         <tr><td colspan="6" class="empty-cell">The scanner has not run yet{{if .Machines}}; this server receives pushes instead{{end}}.</td></tr>
