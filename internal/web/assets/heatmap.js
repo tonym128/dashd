@@ -10,7 +10,7 @@ import { currentFilterParams } from './links.js';
 
 const HEAT_LEVELS = 5;
 // Below this width 24 columns do not fit, so hours run down the page instead.
-const HEAT_NARROW = '(max-width: 1100px)';
+const HEAT_NARROW = '(max-width: 1160px)';
 const heatState = { metric: 'cost', per: 'total', row: 0, col: 0 };
 
 const HEAT_METRICS = {

@@ -211,8 +211,9 @@ func TestBrowserHeatmap(t *testing.T) {
 		t.Errorf("the busiest cell reads %q, averaged %q, filtered %q: want three different figures", wide.Busy, wide.Averaged, wide.Filtered)
 	}
 	// Fonts differ from one device to the next, so the figures have to fit with
-	// room to spare: letters set wide stand in for a wide font.
-	for _, tc := range []struct{ width, rows, cols int }{{320, 26, 8}, {375, 26, 8}, {1101, 8, 26}} {
+	// room to spare: a wide font with
+	// its letters set apart stands in for the widest.
+	for _, tc := range []struct{ width, rows, cols int }{{320, 26, 8}, {360, 26, 8}, {375, 26, 8}, {1160, 26, 8}, {1161, 8, 26}} {
 		var bad []string
 		probe(t, h, tc.width, "/?view=overview&range=30d", `
 		`+showHeatmap+`
@@ -223,7 +224,7 @@ func TestBrowserHeatmap(t *testing.T) {
 		    .map(e => at + 'clips ' + e.textContent + ' ' + e.scrollWidth + '>' + e.clientWidth).slice(0, 3));
 		  const sheet = doc.styleSheets[0], at0 = sheet.cssRules.length;
 		  const plain = win.getComputedStyle(doc.body);
-		  if (font === 'wide') sheet.insertRule('body, body * { letter-spacing: 0.12em !important; }', at0);
+		  if (font === 'wide') sheet.insertRule('body, body * { letter-spacing: 0.12em !important; font-family: DejaVu Sans, Verdana, sans-serif !important; }', at0);
 		  else if (font !== 'default') sheet.insertRule('body, body * { font-family: ' + font + ' !important; }', at0);
 		  if (font === 'wide' ? plain.letterSpacing === 'normal' : font !== 'default' && !plain.fontFamily.includes('Verdana')) out.push(font + ' was not applied');
 		  for (const metric of ['cost', 'calls', 'tokens']) for (const per of ['total', 'average']) {
