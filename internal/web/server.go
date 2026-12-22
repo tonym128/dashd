@@ -27,6 +27,7 @@ import (
 
 	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/model"
+	"github.com/tonym128/dashd/internal/scan"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -433,6 +434,9 @@ type scanStatusView struct {
 	FilesChanged int
 	CallsAdded   int
 	Error        string
+	// Skipped is set for an unverified agent whose logs were found and not
+	// read.
+	Skipped bool
 }
 
 func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query url.Values) (pageData, error) {
@@ -759,6 +763,10 @@ func (s *Server) scanViews(ctx context.Context) ([]scanStatusView, error) {
 	if err != nil {
 		return nil, err
 	}
+	skipped, err := scan.SkippedUnverified(s.store)
+	if err != nil {
+		return nil, err
+	}
 	now := s.Generated()
 	out := make([]scanStatusView, 0, len(statuses))
 	for _, st := range statuses {
@@ -768,6 +776,7 @@ func (s *Server) scanViews(ctx context.Context) ([]scanStatusView, error) {
 			FilesChanged: st.FilesChanged,
 			CallsAdded:   st.CallsIngested,
 			Error:        st.Error,
+			Skipped:      slices.Contains(skipped, st.Agent),
 		}
 		if !st.LastScanAt.IsZero() {
 			views.LastScan = st.LastScanAt.Format("15:04:05")
