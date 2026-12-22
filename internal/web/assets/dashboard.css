@@ -1074,9 +1074,10 @@ footer {
     color: var(--accent-green);
 }
 
-/* Nothing found, and a source that was never walked, are both things the
-   reader may be able to act on, so both are amber rather than neutral. */
+/* Nothing found, a source that was never walked and one that was skipped are
+   all things the reader may be able to act on, so all are amber rather than neutral. */
 .source-state.source-empty,
+.source-state.source-skipped,
 .source-state.source-not-scanned {
     background: rgba(210, 153, 34, 0.15);
     color: var(--accent-yellow);

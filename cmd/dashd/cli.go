@@ -28,7 +28,7 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "plans", "otel", "top", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user", "completion"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "restore", "export", "digest", "update-models", "self-update", "doctor", "config", "insights", "optimize", "plans", "otel", "top", "stats", "query", "mcp", "proxy", "line", "wait", "token", "developer", "user", "completion"}
 
 // subcommands are the commands that take a second word: `dashd token create`.
 var subcommands = map[string][]string{
@@ -40,6 +40,11 @@ var subcommands = map[string][]string{
 
 // options is the parsed command line.
 type options struct {
+	// config is the config file, and given the flags on the command line,
+	// which it must not override. See config.go.
+	config string
+	given  map[string]bool
+
 	db            string
 	addr          string
 	interval      time.Duration
@@ -47,13 +52,21 @@ type options struct {
 	models        string
 	modelsRefresh time.Duration
 	opencode      string
-	probe         string
-	machine       string
-	remote        string
-	once          bool
-	backupEvery   time.Duration
-	backupKeep    int
-	backupDir     string
+	// unverified opts in to agents whose parsers are unverified: all, or a
+	// comma-separated list.
+	unverified  string
+	probe       string
+	machine     string
+	remote      string
+	once        bool
+	backupEvery time.Duration
+	backupKeep  int
+	backupDir   string
+	// restoreFrom is the backup `dashd restore` was given; validateOnly and
+	// listBackups are its two modes that change nothing.
+	restoreFrom   string
+	validateOnly  bool
+	listBackups   bool
 	git           bool
 	currentPrices bool
 	before        string
@@ -170,6 +183,15 @@ type options struct {
 	lineFields string
 	lineSep    string
 	yes        bool
+	// wait: the level to wait for, which windows (with agent), how long, and
+	// how old a figure may be. See wait.go.
+	untilLimit float64
+	account    string
+	window     string
+	maxWait    time.Duration
+	maxAge     time.Duration
+	check      bool
+	quiet      bool
 	// budgetsFile configures the proxy's enforced budgets.
 	budgetsFile   string
 	providerUsage bool
@@ -196,6 +218,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	home, _ := os.UserHomeDir()
 	fs := flag.NewFlagSet("dashd", flag.ContinueOnError)
 	fs.SetOutput(out)
+	fs.StringVar(&o.config, "config", "",
+		"read settings from this JSON file, whose keys are flag names (also DASHD_CONFIG; default: dashd/config.json in the user config directory, if it exists; an empty value reads none); see 'config'")
 	fs.StringVar(&o.db, "db", filepath.Join(home, ".local/share/dashd/dashboard.db"),
 		"path to the SQLite database")
 	fs.StringVar(&o.addr, "addr", "127.0.0.1:8753",
@@ -209,6 +233,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"auto-update models.json from OpenRouter on this interval (e.g. 24h); 0 disables")
 	fs.StringVar(&o.opencode, "opencode", "",
 		"path to the OpenCode database (default: inside -home)")
+	fs.StringVar(&o.unverified, "unverified-agents", "",
+		"for 'serve-and-scan', 'scan' and 'push', also read agents whose parsers are unverified: all, or a comma-separated list (e.g. cursor,goose); one this database has already read stays on without it (also DASHD_UNVERIFIED_AGENTS)")
 	fs.StringVar(&o.probe, "probe", "",
 		"for 'doctor', parse one agent's logs without storing anything and report what was found")
 	fs.StringVar(&o.machine, "machine", defaultHostname(),
@@ -286,6 +312,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"write a rotating backup of the database on this interval (e.g. 24h); 0 disables")
 	fs.IntVar(&o.backupKeep, "backup-keep", 7, "how many automatic backups to keep")
 	fs.StringVar(&o.backupDir, "backup-dir", "", "where automatic backups go (default: beside the database)")
+	fs.BoolVar(&o.validateOnly, "validate", false, "for 'restore', validate the backup and compare it with the current database, changing nothing")
+	fs.BoolVar(&o.listBackups, "list", false, "for 'restore', list the backups in -backup-dir and beside the database")
 	fs.BoolVar(&o.resync, "resync", false, "for 'push', forget local cursors and resend all history")
 	fs.StringVar(&o.redactPaths, "redact-paths", "none",
 		"for 'push', how project and log paths are sent: none, home (strip $HOME), basename, or hash")
@@ -295,10 +323,10 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.since, "since", "", "for insights/optimize/export/digest, only calls on or after YYYY-MM-DD")
 	fs.StringVar(&o.until, "until", "", "for insights/optimize/export/digest, only calls on or before YYYY-MM-DD")
 	fs.StringVar(&o.project, "project", "", "for insights/optimize/export/digest/top, comma-separated projects")
-	fs.StringVar(&o.agent, "agent", "", "for insights/optimize/export/digest/top, comma-separated agents")
+	fs.StringVar(&o.agent, "agent", "", "for insights/optimize/export/digest/top, comma-separated agents; for 'wait', only accounts these agents belong to")
 	fs.StringVar(&o.modelFilter, "model", "", "for insights/optimize/export/digest/top, comma-separated models")
 	fs.StringVar(&o.onlyMachine, "only-machine", "", "for insights/optimize/export/digest/top, comma-separated machines")
-	fs.BoolVar(&o.jsonOut, "json", false, "for insights/optimize/plans/status, print JSON")
+	fs.BoolVar(&o.jsonOut, "json", false, "for insights/optimize/plans/status/wait, print JSON")
 	fs.StringVar(&o.format, "format", "csv", "for 'export', csv or json")
 	fs.StringVar(&o.out, "out", "", "for 'export'/'backup', the output file (export defaults to stdout); for 'otel', write the first batch's requests here instead of sending them")
 	fs.StringVar(&o.webhookURL, "webhook-url", "",
@@ -356,7 +384,18 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.lineSep, "separator", " · ", "for 'line' with -fields, what goes between segments")
 	fs.DurationVar(&o.lineTTL, "line-ttl", 15*time.Second,
 		"for 'line', how long a computed line is reused from the cache")
-	fs.BoolVar(&o.yes, "yes", false, "answer yes to a confirmation (line -install)")
+	fs.Float64Var(&o.untilLimit, "until-limit", 50,
+		"for 'wait', the percentage every chosen plan-limit window must be at or below")
+	fs.StringVar(&o.account, "account", "", "for 'wait', comma-separated accounts from the limits file (default: all)")
+	fs.StringVar(&o.window, "window", "", "for 'wait', comma-separated window names from the limits file, such as 5-hour or weekly (default: all)")
+	fs.DurationVar(&o.maxWait, "max-wait", 0,
+		"for 'wait', give up after this long and exit 4 (e.g. 6h); 0 waits as long as it takes")
+	fs.DurationVar(&o.maxAge, "max-age", 15*time.Minute,
+		"for 'wait', treat a provider reading or usage data older than this as unknown, which never counts as room")
+	fs.BoolVar(&o.check, "check", false,
+		"for 'wait', look once and exit: 0 room, 5 above the level, 6 unknown")
+	fs.BoolVar(&o.quiet, "quiet", false, "for 'wait', print nothing but errors (and the -json result)")
+	fs.BoolVar(&o.yes, "yes", false, "answer yes to a confirmation (line -install, restore)")
 	fs.BoolVar(&o.showVer, "version", false, "print the version, commit and build date, then exit")
 	return fs
 }
@@ -398,7 +437,9 @@ func parseArgs(argv []string) (options, string, error) {
 		rest = rest[1:]
 	}
 
+	o.given = map[string]bool{}
 	fs.Visit(func(f *flag.Flag) {
+		o.given[f.Name] = true
 		switch f.Name {
 		case "machine":
 			o.machineSet = true
@@ -406,6 +447,11 @@ func parseArgs(argv []string) (options, string, error) {
 			o.roleSet = true
 		}
 	})
+	if len(positional) == 2 && positional[0] == "config" && slices.Contains(commands, positional[1]) {
+		// Which command's settings to show; the default command's without it.
+		o.sub = positional[1]
+		positional = positional[:1]
+	}
 	if len(positional) >= 1 {
 		if subs, ok := subcommands[positional[0]]; ok {
 			if len(positional) < 2 || !slices.Contains(subs, positional[1]) {
@@ -414,6 +460,10 @@ func parseArgs(argv []string) (options, string, error) {
 			o.sub = positional[1]
 			positional = append(positional[:1], positional[2:]...)
 		}
+	}
+	if len(positional) == 2 && positional[0] == "restore" {
+		o.restoreFrom = positional[1]
+		positional = positional[:1]
 	}
 	if len(positional) > 1 {
 		return o, "", fmt.Errorf("unexpected argument %q: dashd takes one command and any number of flags",
@@ -465,11 +515,13 @@ Commands:
   reprice         re-cost every stored call at the price in force when it was made
   prune           delete calls older than -before YYYY-MM-DD and vacuum the DB
   backup          write a consistent copy of the database to -out (safe while serving)
+  restore         check a backup and put it back in place of the database, saving the current one first: restore FILE (-validate, -list, -yes)
   export          write calls as CSV or JSON (-format, -out, filter flags)
   digest          print a Markdown usage digest (or POST it to -webhook-url)
   update-models   download the latest OpenRouter model pricing to -models
   self-update     download and install the latest dashd release binary
   doctor          check local agent logs, pricing, database, and remote server
+  config          print the settings in effect and where each came from, secrets hidden: config, or config push for another command's
   insights        print plain-English usage and cost insights (local DB or -remote)
   optimize        print cost-saving recommendations with their savings, last 30 days by default (local DB or -remote)
   plans           compare what the last whole months would have cost per token with your subscription and the provider's others (-months, -limits-file; local DB or -remote)
@@ -480,6 +532,7 @@ Commands:
   mcp             run a read-only Model Context Protocol (MCP) server over stdio (local DB or -remote)
   proxy           transparent HTTP proxy for ollama, llama-server, OpenAI and Anthropic APIs
   line            print one status line (spend, tokens, speed, model, limit %; -fields) for Claude Code, tmux or a prompt
+  wait            block until plan-limit windows are at or below -until-limit percent, then exit 0: dashd wait -until-limit 50 && ./job (local DB with -limits-file, or -remote)
   token           issue, list or revoke tokens: token create -role ingest -developer alice
   developer       list developers, share / unshare one's usage, or assign usage that names nobody: developer assign -developer alice
   user            single sign-on users: user add -email alice@example.com -role admin; list, remove, signout
