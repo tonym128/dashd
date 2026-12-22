@@ -124,3 +124,73 @@ func TestLimitUsesModels(t *testing.T) {
 		t.Errorf("claude-* and gpt-6 = %d, want 2", n)
 	}
 }
+
+func TestLimitStatusesSayHowCurrentTheyAre(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "l.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	account := limits.Account{Name: "max", Agents: []string{"claude"}, Provider: limits.ProviderClaude,
+		Windows: []limits.Window{{Name: "weekly", Kind: limits.KindRolling, Hours: 168, LimitTokens: 10000, ProviderWindow: "seven_day"}}}
+	status := func(machines ...string) limits.Status {
+		t.Helper()
+		a := account
+		a.Machines = machines
+		got, err := st.LimitStatuses(ctx, limits.Config{Accounts: []limits.Account{a}}, now)
+		if err != nil || len(got) != 1 {
+			t.Fatalf("statuses = %+v %v", got, err)
+		}
+		return got[0]
+	}
+	at := func(what string, got limits.Status, want time.Time) {
+		t.Helper()
+		if !got.DataAt.Equal(want) {
+			t.Errorf("%s: data at %v, want %v", what, got.DataAt, want)
+		}
+	}
+	scan := func(agent string, when time.Time, msg string) {
+		t.Helper()
+		if err := st.RecordScanStatus(agent, model.ScanStatus{LastScanAt: when, Error: msg}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	beat := func(machine string, when time.Time, msg string) {
+		t.Helper()
+		if err := st.RecordMachineHeartbeat(Heartbeat{Machine: machine, At: when, Error: msg}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	at("empty database", status(), time.Time{})
+	scan("codex", now, "")
+	at("another agent's scan", status(), time.Time{})
+	scan("claude", now.Add(-3*time.Minute), "")
+	at("its agent's scan", status(), now.Add(-3*time.Minute))
+	beat("laptop", now.Add(-10*time.Minute), "")
+	beat("desk", now.Add(-time.Minute), "cannot read logs")
+	at("the server's scan does not vouch for a laptop", status("laptop"), now.Add(-10*time.Minute))
+	at("a failing machine vouches for nothing", status("desk"), time.Time{})
+	scan("claude", now, "permission denied")
+	at("a failed scan does not count", status(), now.Add(-10*time.Minute))
+
+	// A reading more than a day old is not shown, but is reported while the
+	// window it describes is still running.
+	save := func(resets time.Time) {
+		t.Helper()
+		if err := st.SaveProviderReadings("laptop", []limits.Reading{{Provider: "claude", Window: "seven_day", Utilization: 95,
+			ResetsAt: resets, ObservedAt: now.Add(-30 * time.Hour)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(now.Add(time.Hour))
+	if s := status(); s.Provider != nil || s.StaleProvider == nil || s.StaleProvider.Utilization != 95 {
+		t.Errorf("old reading of a running window = %+v, %+v", s.Provider, s.StaleProvider)
+	}
+	save(now.Add(-time.Hour))
+	if s := status(); s.Provider != nil || s.StaleProvider != nil {
+		t.Errorf("old reading of a finished window = %+v, %+v", s.Provider, s.StaleProvider)
+	}
+}
