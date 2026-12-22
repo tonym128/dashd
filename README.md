@@ -334,6 +334,25 @@ dashd status    # shows push agent health and central server version
 dashd doctor    # checks logs, pricing, database and remote reachability
 ```
 
+## Notes on the spending chart
+
+A short dated note, such as "switched to Opus" or "new machine", puts the reason for a change in spend beside it. Days with notes carry a flag on the Overview's spending chart; hover over it or focus it to read them, or see the list below the chart. The weekly and monthly charts flag the week or month each note falls in.
+
+- **Who:** everyone who can open the dashboard reads notes. Adding, editing and deleting them needs an admin, like budgets and the rest of what a server shares; on a server with no tokens, that is a browser on the same machine.
+- **Scope:** a note is about everything, or about one project, machine or developer. A scoped note is hidden while a filter leaves out what it is about. A note about a developer is shown only to those who may see [that developer's usage](#team-features).
+- **Dates** are days in the server's timezone, like the chart's, and cannot be in the future.
+- **Limits:** one line of up to 200 characters, and 500 notes.
+
+Notes are in the database, so every backup has them, and a digest lists those of its period. Notes about a developer are left out of a digest unless it is filtered to them. Through the API, with an admin token:
+
+```bash
+curl -H "Authorization: Bearer $ADMIN" -H 'Content-Type: application/json' \
+  -d '{"action":"create","day":"2026-03-15","text":"switched to Opus","scope":"project","name":"/work/api"}' \
+  http://127.0.0.1:8753/api/admin/notes
+```
+
+`update` takes the same fields plus the note's `id` and replaces them all; `delete` takes the `id`. `GET /api/notes` lists them.
+
 ## Plan limits
 
 Subscribers to Claude Max or Pro, a ChatGPT plan, or Google AI Pro or Ultra (Gemini CLI, Antigravity) are held to usage windows rather than billed per token. Plan-limit tracking shows how much of each window is used, when it resets, the burn rate, and when the current pace would reach the limit. It appears on the Planning view, at `GET /api/limits`, through the `get_limits` MCP tool and in `dashd status`.
@@ -615,6 +634,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/activity?range=86400&step=3600` | Activity buckets over the last `range` seconds, at `step`-second resolution |
 | `GET /api/whatif?target=<model>` | The filtered calls re-costed as if another model had answered them |
 | `GET /api/team` | Developers and repositories, as this viewer may see them |
+| `GET /api/notes` | [Notes on the spending chart](#notes-on-the-spending-chart) for the usual filters, as this viewer may see them |
 | `GET /api/me` | Who the request is signed in as (token, single sign-on or open) |
 | `GET /metrics` | Prometheus text format: stored totals as gauges, scan and ingest status |
 | `GET /healthz` | Unauthenticated liveness probe: counts and timestamps only |

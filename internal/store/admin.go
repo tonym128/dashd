@@ -305,6 +305,7 @@ func (s *Store) RenameMachine(from, to string) (int64, error) {
 			`UPDATE commit_log SET machine = ? WHERE machine = ?`,
 			`UPDATE OR REPLACE provider_usage SET machine = ? WHERE machine = ?`,
 			`UPDATE OR REPLACE budget SET name = ? WHERE scope = 'machine' AND name = ?`,
+			`UPDATE chart_note SET name = ? WHERE scope = 'machine' AND name = ?`,
 		} {
 			if _, err := tx.Exec(q, to, from); err != nil {
 				return err

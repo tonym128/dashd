@@ -266,6 +266,7 @@ func BuildDigest(ctx context.Context, st *store.Store, o DigestOptions) (string,
 		models        []store.ModelStat
 		daily         []store.DayBucket
 		sig           store.InsightSignals
+		notes         []store.ChartNote
 	)
 	err := st.ReadTx(ctx, func(tx *store.Store) error {
 		var err error
@@ -282,6 +283,9 @@ func BuildDigest(ctx context.Context, st *store.Store, o DigestOptions) (string,
 			return err
 		}
 		if daily, err = tx.Daily(ctx, undated); err != nil {
+			return err
+		}
+		if notes, err = tx.ChartNotes(ctx); err != nil {
 			return err
 		}
 		sig, err = tx.InsightSignals(ctx, cur, tot)
@@ -343,6 +347,7 @@ func BuildDigest(ctx context.Context, st *store.Store, o DigestOptions) (string,
 			fmt.Fprintf(&b, "- **%s** — %s\n", in.Headline, in.Detail)
 		}
 	}
+	b.WriteString(digestNotes(notes, cur))
 	return b.String(), nil
 }
 

@@ -11,6 +11,7 @@
 // top-level names must be unique across modules, because the Go tests run them
 // joined into one script (jsdom_test.go).
 
+import { setupChartNotes } from './notes.js';
 import { setupDailySpending } from './daily.js';
 import { setupDelegatedActions } from './actions.js';
 import { setupProjects } from './projects.js';
@@ -34,6 +35,7 @@ import { setupCompactTables } from './compact.js';
 import { setupChartTooltip } from './tooltip.js';
 import { setupInsights } from './insights.js';
 
+setupChartNotes();
 setupDailySpending();
 setupDelegatedActions();
 setupProjects();

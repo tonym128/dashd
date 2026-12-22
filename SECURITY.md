@@ -43,9 +43,9 @@ its own token:
 | Token | Grants | Give it to |
 |---|---|---|
 | `-ingest-token` | `POST /api/ingest`, `GET /api/models` only | push agents (laptops) |
-| `-read-token` | read-only access to the dashboard, read APIs (`/api/summary`, `/api/insights`, `/api/digest`, `/api/stats`, `/api/limits`, `/api/line`, `/api/team`, `/api/leaderboard`, `/api/analytics`, `/api/sessions`, `/api/export`, `/api/schema`, `/api/query`, `/api/models`) and `/mcp`; cannot ingest or run admin actions | LLMs, MCP clients, scripts, the tray app, external services |
+| `-read-token` | read-only access to the dashboard, read APIs (`/api/summary`, `/api/insights`, `/api/digest`, `/api/stats`, `/api/limits`, `/api/line`, `/api/notes`, `/api/team`, `/api/leaderboard`, `/api/analytics`, `/api/sessions`, `/api/export`, `/api/schema`, `/api/query`, `/api/models`) and `/mcp`; cannot ingest or run admin actions | LLMs, MCP clients, scripts, the tray app, external services |
 | `-auth-token` | the dashboard and its read APIs, plus ingest; also admin when no admin token is set | people, Grafana |
-| `-admin-token` | reprice, prune, forget a session, rename a machine | whoever maintains the server |
+| `-admin-token` | reprice, prune, forget a session, rename a machine, edit chart notes | whoever maintains the server |
 
 `-machine-tokens-file` holds `machine token` lines: each such ingest token may
 only push as its own machine, whatever the request body says, so a stolen

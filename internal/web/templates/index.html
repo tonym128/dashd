@@ -203,6 +203,31 @@
       </div>
     </div>
     <div class="daily-chart" id="daily-chart-content"></div>
+    <div class="chart-notes" id="chart-notes" hidden>
+      <details id="chart-notes-details">
+        <summary>Notes <span class="badge" id="chart-notes-count"></span></summary>
+        <ul class="plain-list" id="chart-notes-list"></ul>
+      </details>
+      {{if .Admin}}
+      <button type="button" class="btn btn-secondary btn-small" id="chart-note-add" aria-expanded="false" aria-controls="chart-note-form">Add note</button>
+      <form class="inline-form" id="chart-note-form" aria-label="Note" hidden>
+        <label for="chart-note-day">Day</label>
+        <input type="date" class="range-date" id="chart-note-day" min="2000-01-01" required>
+        <label for="chart-note-text">Note</label>
+        <input id="chart-note-text" maxlength="200" placeholder="e.g. switched to Opus" autocomplete="off" required>
+        <label for="chart-note-scope">About</label>
+        <select id="chart-note-scope"><option value="">everything</option><option value="project">project</option><option value="machine">machine</option><option value="developer">developer</option></select>
+        <span id="chart-note-name-field" hidden>
+          <label class="visually-hidden" for="chart-note-name">Name</label>
+          <input id="chart-note-name" list="chart-note-names" placeholder="name" maxlength="500" autocomplete="off">
+          <datalist id="chart-note-names"></datalist>
+        </span>
+        <button type="submit" class="btn btn-primary">Save note</button>
+        <button type="button" class="btn btn-secondary" id="chart-note-cancel">Cancel</button>
+        <p class="c-red" id="chart-note-error" role="alert" hidden></p>
+      </form>
+      {{end}}
+    </div>
   </div>
 
   <div class="stats-grid" data-swap="stats" data-view-section="overview">
@@ -915,6 +940,7 @@
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="chart-tooltip" class="chart-tooltip" role="tooltip" hidden></div>
+<div id="chart-note-tip" class="chart-tooltip chart-note-tip" role="tooltip" hidden></div>
 
 <script nonce="{{.Nonce}}" id="payload">window.dashboardData = {{.PayloadJSON}};</script>
 <script nonce="{{.Nonce}}">window.filterState = {
