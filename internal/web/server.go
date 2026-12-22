@@ -66,8 +66,12 @@ type Server struct {
 	// RepriceFunc, when set, powers POST /api/reprice.
 	RepriceFunc func(context.Context) (int, error)
 	// Optional soft spending thresholds for burn-rate alerts & insights.
+	// Above 0 they come from a flag and override those set in the dashboard.
 	DailyBudget   float64
 	MonthlyBudget float64
+	// BudgetsFile is the proxy's budgets file, edited in the Admin view.
+	BudgetsFile   string
+	budgetsFileMu sync.Mutex
 
 	// AuthEnabled shows the Sign out control.
 	AuthEnabled bool
@@ -155,6 +159,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/admin/price", s.handleAdminPrice)
 	mux.HandleFunc("/api/whatif", s.handleWhatIf)
 	mux.HandleFunc("/api/admin/budget", s.handleAdminBudget)
+	mux.HandleFunc("/api/admin/budgets", s.handleAdminBudgets)
 	mux.HandleFunc("/api/admin/plan", s.handleAdminPlan)
 	mux.HandleFunc("/api/admin/prune", s.handleAdminPrune)
 	mux.HandleFunc("/api/admin/forget-session", s.handleAdminForgetSession)
@@ -631,15 +636,19 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	if err != nil {
 		return pageData{}, err
 	}
+	dailyBudget, monthlyBudget, err := s.softBudgets()
+	if err != nil {
+		return pageData{}, err
+	}
 	insights := BuildInsightsFull(InsightInputs{
 		Signals: signals, Totals: totals, Burn: burn, Forecast: fc,
-		DailyBudget: s.DailyBudget, MonthlyBudget: s.MonthlyBudget,
+		DailyBudget: dailyBudget, MonthlyBudget: monthlyBudget,
 		CacheSavings: savings, Machines: machineViews, PriceError: prices.LastError,
 		Extra: slices.Concat(budgetInsights(budgets), spikeInsights(dimDays, now, query), rateLimitInsights(limitsWeek), limitInsights(windows)), Query: query, Now: now,
 	})
 	cards := burnCards(burn)
 	if fc.OK {
-		cards = append(cards, forecastCard(fc, s.MonthlyBudget))
+		cards = append(cards, forecastCard(fc, monthlyBudget))
 	}
 	stat := statCards(totals)
 	if savings > 0 {

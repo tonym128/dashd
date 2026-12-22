@@ -356,10 +356,12 @@ func TestConfigWarnsAboutReadableSecrets(t *testing.T) {
 func TestConfigCommand(t *testing.T) {
 	t.Setenv("DASHD_READ_TOKEN", "env-secret")
 	t.Setenv("OTEL_EXPORTER_OTLP_HEADERS", "key=header-secret")
+	t.Setenv("DASHD_NTFY_TOKEN", "env-secret")
 	t.Setenv("DASHD_TZ", "Australia/Sydney")
 	path := writeConfig(t, `{
 		"auth-token": "file-secret", "db": "/dash.db", "tz": "UTC",
 		"webhook-url": "https://hooks.example/services/hook-secret",
+		"ntfy-url": "https://ntfy.sh/topic-secret",
 		"push": {"interval": "5m", "remote": "https://user:url-secret@dash.example"}
 	}`)
 	show := func(argv ...string) (string, map[string]string) {
@@ -374,7 +376,7 @@ func TestConfigCommand(t *testing.T) {
 				rows[name] = strings.Join(strings.Fields(rest), " ")
 			}
 		}
-		if strings.Contains(stdout.String()+stderr.String(), "secret ") || regexp.MustCompile(`(env|file|header|hook|url|argv)-secret\b`).MatchString(stdout.String()) {
+		if strings.Contains(stdout.String()+stderr.String(), "secret ") || regexp.MustCompile(`(env|file|header|hook|topic|url|argv)-secret\b`).MatchString(stdout.String()) {
 			t.Errorf("output shows a secret:\n%s", &stdout)
 		}
 		return stdout.String(), rows
@@ -392,6 +394,8 @@ func TestConfigCommand(t *testing.T) {
 		"verbose":           "true command line",
 		"tz":                "Australia/Sydney environment (DASHD_TZ)",
 		"webhook-url":       "(hidden) config file",
+		"ntfy-url":          "(hidden) config file",
+		"ntfy-token-file":   "(hidden) environment (DASHD_NTFY_TOKEN)",
 		"interval":          "30s default",
 		"db":                "/dash.db config file",
 	} {

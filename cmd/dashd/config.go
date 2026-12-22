@@ -371,7 +371,8 @@ func secretSetting(fs *flag.FlagSet, name string) bool {
 	if fs.Lookup(name+"-file") != nil {
 		return true
 	}
-	return slices.ContainsFunc([]string{"token", "secret", "password", "webhook"}, func(s string) bool {
+	// Anyone who knows an ntfy address can read an open topic.
+	return slices.ContainsFunc([]string{"token", "secret", "password", "webhook", "ntfy-url"}, func(s string) bool {
 		return strings.Contains(name, s)
 	})
 }

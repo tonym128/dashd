@@ -150,3 +150,40 @@ func TestLimitAlertsPerChannel(t *testing.T) {
 		t.Errorf("after a reset: %d and %d alerts, want 1 each", len(up.got), len(flaky.got))
 	}
 }
+
+// A budget changed in the dashboard may alert again, on every channel and not
+// only the webhook; marks for anything else stay.
+func TestChangedBudgetAlertsEveryChannelAgain(t *testing.T) {
+	_, st := newTestServer(t)
+	now := time.Date(2026, 10, 15, 12, 0, 0, 0, time.Local)
+	spend(t, st, "a", "/w/a", now.Add(-time.Hour), 60)
+	_ = st.SetBudget(store.Budget{Scope: "project", Name: "/w/a", Monthly: 50})
+	channels := []*recorder{{name: "webhook"}, {name: "ntfy"}, {name: "email"}}
+	cfg := NotifierConfig{Now: func() time.Time { return now }}
+	for _, c := range channels {
+		cfg.Notifiers = append(cfg.Notifiers, c)
+	}
+	pass := func(step string, want int) {
+		t.Helper()
+		if err := NotifyOnce(context.Background(), st, cfg); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range channels {
+			if got := c.take(); len(got) != want {
+				t.Errorf("%s: %s got %d messages, want %d: %+v", step, c.name, len(got), want, got)
+			}
+		}
+	}
+	set := func(was, limit float64) {
+		t.Helper()
+		if ok, err := st.SetSoftBudget(store.SoftDay, was, limit); !ok || err != nil {
+			t.Fatalf("set the budget to %v: %v %v", limit, ok, err)
+		}
+	}
+	set(0, 10)
+	pass("first budget", 2) // it and the project's
+	pass("nothing new", 0)
+	set(10, 20)
+	pass("changed", 1)
+	pass("nothing new again", 0)
+}
