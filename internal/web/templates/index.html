@@ -16,7 +16,7 @@
         <span class="brand-name">dashd</span>
       </a>
       <span class="topbar-divider" aria-hidden="true">/</span>
-      <span class="scan-status-pill" title="{{.ScanSummary}}">{{.ScanSummary}}</span>
+      <span class="scan-status-pill" data-swap="scan-status" title="{{.ScanSummary}}">{{.ScanSummary}}</span>
     </div>
       <nav class="view-tabs" id="view-tabs" role="tablist" aria-label="Dashboard views">
         <button type="button" class="view-tab is-active" role="tab" aria-selected="true" aria-controls="main-panel" id="tab-overview" data-view-tab="overview">Overview</button>
@@ -30,9 +30,10 @@
         {{if .Admin}}<button type="button" class="view-tab" role="tab" aria-selected="false" aria-controls="main-panel" id="tab-admin" tabindex="-1" data-view-tab="admin">Admin</button>{{end}}
       </nav>
     <div class="topbar-actions">
-      <span class="generated-meta" id="generated-meta" data-epoch="{{.GeneratedEpoch}}" title="Data as of {{.Generated}}">Updated {{.Generated}}</span>
+      <span class="generated-meta" id="generated-meta" data-swap="generated" data-epoch="{{.GeneratedEpoch}}" title="Data as of {{.Generated}}">Updated {{.Generated}}</span>
       <label class="visually-hidden" for="auto-refresh">Auto-refresh</label>
-      <select id="auto-refresh" class="btn btn-secondary auto-refresh" title="Reload the page on a timer, for an always-open tab">
+      <select id="auto-refresh" class="btn btn-secondary auto-refresh" title="Refresh when there is new data, or reload on a timer">
+        <option value="live">Live updates</option>
         <option value="0">Auto-refresh: off</option>
         <option value="60">Every 1 min</option>
         <option value="300">Every 5 min</option>
@@ -723,7 +724,7 @@
       <thead>
         <tr><th>Machine</th><th>Status</th><th>Last push</th><th>Version</th><th class="numeric">Sessions pushed</th><th class="numeric">Calls pushed</th></tr>
       </thead>
-      <tbody>
+      <tbody data-swap="machines-status">
         {{range .Machines}}
         <tr{{if or .LastError .Stale}} class="source-attention"{{end}}>
           <td>{{.Machine}}</td>
@@ -872,7 +873,7 @@
       <thead>
         <tr><th>Source</th><th>Last pass</th><th class="numeric">Files seen</th><th class="numeric">Files changed</th><th class="numeric">Calls added</th><th>Status</th></tr>
       </thead>
-      <tbody>
+      <tbody data-swap="scan">
         {{range .Scan}}
         <tr>
           <td>{{.Agent}}</td>

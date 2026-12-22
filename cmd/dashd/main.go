@@ -395,11 +395,13 @@ func run(o options, command string, stdout io.Writer) error {
 	srv.RepriceFunc = func(rctx context.Context) (int, error) { return st.Reprice(rctx, priceFn) }
 	srv.ScanInfo = scanner.Status
 	srv.ScanDuration = scanner.LastDuration
+	scanner.OnStored = srv.BumpGeneration
 	srv.AuthEnabled = o.authToken != "" || o.readToken != "" || o.oidcIssuer != ""
 	srv.PriceAdmin = priceAdmin{st, pricer}
 	srv.CatalogueModels = pricer.LiveModelKeys
 	srv.PriceStatus = &web.PriceStatus{}
 	srv.PriceStatus.Configure(o.modelsRefresh, pricer.LiveCatalogueSize())
+	srv.PriceStatus.OnReprice = srv.BumpGeneration
 	if command == "serve" {
 		// No local scanner: report the last ingest instead.
 		srv.ScanInfo = nil
@@ -464,7 +466,7 @@ func run(o options, command string, stdout io.Writer) error {
 			go runProviderUsage(ctx, providerReader(o), func(rs []limits.Reading) error {
 				err := st.SaveProviderReadings(o.machine, rs)
 				if err == nil {
-					srv.BumpGeneration()
+					srv.ProviderReadingsSaved(o.machine, rs)
 				}
 				return err
 			}, log)
@@ -523,6 +525,8 @@ func run(o options, command string, stdout io.Writer) error {
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
+	// Open pages hold a live-update stream, which Shutdown would wait for.
+	httpSrv.RegisterOnShutdown(srv.CloseStreams)
 
 	ln, err := net.Listen("tcp", o.addr)
 	if err != nil {
@@ -672,6 +676,9 @@ func runModelsRefresher(ctx context.Context, path string, interval time.Duration
 				log.Warn("auto-reprice after models update failed", "error", err)
 			} else {
 				log.Info("auto-repriced calls", "calls", repriced)
+				if repriced > 0 && status != nil && status.OnReprice != nil {
+					status.OnReprice()
+				}
 			}
 		}
 	}

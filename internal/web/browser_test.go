@@ -77,6 +77,13 @@ f.onload = async () => {
 			fmt.Fprint(w, page)
 			return
 		}
+		if r.URL.Path == eventsPath {
+			// Virtual time stands still while a request is open, and this one
+			// never ends. The page falls back to polling; see live_browser_test.go
+			// for the stream.
+			http.Error(w, "no streams in a probe", http.StatusServiceUnavailable)
+			return
+		}
 		h.ServeHTTP(&framable{ResponseWriter: w}, r)
 	}))
 	defer srv.Close()
@@ -125,6 +132,11 @@ func (f *framable) Write(b []byte) (int, error) {
 	}
 	return f.ResponseWriter.Write(b)
 }
+
+// Flush and Unwrap let the event stream send at once and set its deadlines.
+func (f *framable) Flush() { _ = http.NewResponseController(f.ResponseWriter).Flush() }
+
+func (f *framable) Unwrap() http.ResponseWriter { return f.ResponseWriter }
 
 func browserServer(t *testing.T) http.Handler {
 	t.Helper()

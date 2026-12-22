@@ -16,6 +16,9 @@ import (
 // PriceStatus tracks the price catalogue's refreshes, for the Prices panel and
 // the failing-refresh warning. The zero value is ready to use.
 type PriceStatus struct {
+	// OnReprice, when set, is called after a refresh changed stored costs.
+	OnReprice func()
+
 	mu          sync.Mutex
 	every       time.Duration
 	lastAttempt time.Time

@@ -225,16 +225,19 @@ import { currentFilterParams } from './links.js';
         return Math.round(seconds / 86400) + 'd ago';
     }
     if (meta && meta.dataset && meta.dataset.epoch) {
-        const epoch = Number(meta.dataset.epoch);
+        let epoch = Number(meta.dataset.epoch);
         const paint = () => { meta.textContent = 'Updated ' + ago(Date.now() / 1000 - epoch); };
         paint();
         setInterval(paint, 30000);
+        dashdRefreshers.push(() => { epoch = dashboardData.generatedEpoch || epoch; paint(); });
     }
 
     // ------------------------------------------------------------ auto-refresh
+    // The timed choices reload the page here. "live", the choice of anyone who
+    // has not made one, refreshes when there is new data: see freshness.js.
     const auto = document.getElementById('auto-refresh');
     if (auto) {
-        auto.value = store.get('dashd:autorefresh', '0');
+        auto.value = store.get('dashd:autorefresh', 'live');
         let timer = null;
         const arm = () => {
             clearInterval(timer);
@@ -253,7 +256,7 @@ import { currentFilterParams } from './links.js';
         auto.addEventListener('change', () => {
             store.set('dashd:autorefresh', auto.value);
             arm();
-            toast(Number(auto.value) ? 'Auto-refresh every ' + auto.options[auto.selectedIndex].text.replace('Every ', '') : 'Auto-refresh off');
+            toast(auto.value === 'live' ? 'Refreshing when there is new data' : Number(auto.value) ? 'Auto-refresh every ' + auto.options[auto.selectedIndex].text.replace('Every ', '') : 'Auto-refresh off');
         });
         arm();
     }
@@ -275,40 +278,64 @@ import { currentFilterParams } from './links.js';
     // Another filter is the same page with other data, so it is fetched and
     // swapped in: scroll, tab, open rows and the scripts' state stay put.
     // Anything unexpected falls back to an ordinary navigation.
+    //
+    // With mayDraw it is a refresh nobody asked for: the page is not dimmed, the
+    // view and scroll are left alone, mayDraw is asked before anything is
+    // replaced, and a failure leaves the page as it was. Reports whether the page
+    // was redrawn.
     let navigation = 0;
-    async function navigate(url, push) {
+    async function navigate(url, push, mayDraw) {
         const target = new URL(url, location.href);
         const id = ++navigation;
-        document.body.classList.add('is-loading');
+        const quiet = !!mayDraw;
+        let drawing = false;
+        if (!quiet) document.body.classList.add('is-loading');
         try {
             const resp = await fetch(target.pathname + target.search, { headers: { Accept: 'text/html' }, credentials: 'same-origin' });
-            if (id !== navigation) return;
+            if (id !== navigation) return false;
+            if (quiet && resp.redirected && new URL(resp.url).pathname === '/login') {
+                // Signed out or access withdrawn: show that, not old figures.
+                location.reload();
+                return false;
+            }
             if (!resp.ok || new URL(resp.url).pathname !== '/') throw new Error('unexpected response');
             const next = new DOMParser().parseFromString(await resp.text(), 'text/html');
-            if (id !== navigation) return;
+            if (id !== navigation) return false;
             const script = next.getElementById('payload');
             const fresh = JSON.parse(script.textContent.replace(/^\s*window\.dashboardData = /, '').replace(/;\s*$/, ''));
+            if (quiet && !mayDraw()) return false;
+            drawing = true;
+            const scrolled = window.scrollY;
             if (push) history.pushState(null, '', new URL(resp.url).search ? '/' + new URL(resp.url).search : '/');
             Object.keys(dashboardData).forEach(k => delete dashboardData[k]);
             Object.assign(dashboardData, fresh);
             document.querySelectorAll('[data-swap]').forEach(el => {
                 const from = next.querySelector('[data-swap="' + el.dataset.swap + '"]');
                 el.innerHTML = from ? from.innerHTML : '';
+                if (from && from.title) el.title = from.title;
             });
             if (window.dashdMarkFilters) window.dashdMarkFilters();
-            dashdRefreshers.forEach(fn => fn());
+            dashdRefreshers.forEach(fn => fn(quiet));
             if (window.dashdHideInsights) window.dashdHideInsights();
+            if (quiet) {
+                measureTopbar();
+                if (window.scrollY !== scrolled) window.scrollTo(window.scrollX, scrolled);
+                return true;
+            }
             const q = new URLSearchParams(location.search);
             if (q.get('view') && window.dashdSetView) window.dashdSetView(q.get('view'));
             if (q.get('sub') && window.dashdSetBreakdown) window.dashdSetBreakdown(q.get('sub'));
             measureTopbar();
+            return true;
         } catch (_) {
-            if (id === navigation) location.href = target.href;
+            if (id === navigation && (!quiet || drawing)) location.href = target.href;
+            return false;
         } finally {
-            if (id === navigation) document.body.classList.remove('is-loading');
+            if (id === navigation && !quiet) document.body.classList.remove('is-loading');
         }
     }
     window.dashdNavigate = url => navigate(url, true);
+    window.dashdRefresh = mayDraw => navigate(location.href, false, mayDraw);
     if (window.addEventListener) window.addEventListener('popstate', () => navigate(location.href, false));
     document.addEventListener('click', e => {
         if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -727,7 +754,7 @@ import { currentFilterParams } from './links.js';
                 out.textContent = 'Could not compare: ' + err.message;
             }
         });
-        dashdRefreshers.push(() => { document.getElementById('whatif-result').textContent = ''; });
+        dashdRefreshers.push(quiet => { if (!quiet) document.getElementById('whatif-result').textContent = ''; });
     }
 
     const pruneForm = document.getElementById('admin-prune-form');
