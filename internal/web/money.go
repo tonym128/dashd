@@ -1,24 +1,15 @@
 package web
 
-import (
-	"fmt"
-	"regexp"
-)
+import "github.com/tonym128/dashd/internal/money"
 
-var bigDollars = regexp.MustCompile(`\$\d{4,}`)
-
-// groupDollars adds thousands separators to every dollar amount in s, so
-// sentences built with "$%.2f" read the same as the tables.
-func groupDollars(s string) string {
-	return bigDollars.ReplaceAllStringFunc(s, func(m string) string {
-		var n int64
-		if _, err := fmt.Sscanf(m[1:], "%d", &n); err != nil {
-			return m
-		}
-		return "$" + groupInt64(n)
-	})
+// shownCurrency is the display currency, or nil when it is US dollars, which
+// readers of the page and the API assume.
+func shownCurrency() *money.Currency {
+	if c := money.Display(); c != money.USD {
+		return &c
+	}
+	return nil
 }
 
-func usd(v float64) string { return groupDollars(fmt.Sprintf("$%.2f", v)) }
-
-func sprintf4(v float64) string { return fmt.Sprintf("$%.4f", v) }
+// usd writes a US dollar amount in the display currency.
+func usd(v float64) string { return money.Grouped(v, 2) }

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"text/tabwriter"
+
+	"github.com/tonym128/dashd/internal/money"
 )
 
 // printAnalytics writes the session-analytics document as indented JSON with
@@ -64,13 +66,13 @@ func printAnalytics(o options, doc map[string]any, out io.Writer) error {
 		return err
 	}
 	e := d.Efficiency
-	fmt.Fprintf(out, "Efficiency: %.1f%% cache hit rate, $%.2f saved by caching, $%.4f per 1K output tokens, %.0f context tokens per call\n\n",
-		e.CacheHit, e.Savings, e.Per1K, e.AvgContext)
+	fmt.Fprintf(out, "Efficiency: %.1f%% cache hit rate, %s saved by caching, %s per 1K output tokens, %.0f context tokens per call\n\n",
+		e.CacheHit, money.Grouped(e.Savings, 2), money.Grouped(e.Per1K, 4), e.AvgContext)
 
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', tabwriter.AlignRight)
 	fmt.Fprintln(tw, "Agent\tSessions\tCalls\tCost\tShare\t")
 	for _, s := range d.Subagents {
-		fmt.Fprintf(tw, "%s\t%d\t%d\t$%.2f\t%.1f%%\t\n", s.Name, s.Sessions, s.Calls, s.Cost, s.Pct)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%.1f%%\t\n", s.Name, money.Count(s.Sessions), money.Count(s.Calls), money.Grouped(s.Cost, 2), s.Pct)
 	}
 	_ = tw.Flush()
 
@@ -81,20 +83,20 @@ func printAnalytics(o options, doc map[string]any, out io.Writer) error {
 		if i == 10 {
 			break
 		}
-		fmt.Fprintf(tw, "%s\t%d\t$%.4f\t$%.4f\t\n", t.Tool, t.Calls, t.Avg, t.Max)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t\n", t.Tool, money.Count(t.Calls), money.Grouped(t.Avg, 4), money.Grouped(t.Max, 4))
 	}
 	_ = tw.Flush()
 
 	if s := d.Session; s != nil {
 		c := s.Context
-		fmt.Fprintf(out, "\nSession %s: context peaked at %d tokens", s.UID, c.Peak)
+		fmt.Fprintf(out, "\nSession %s: context peaked at %s tokens", s.UID, money.Count(c.Peak))
 		if c.Limit > 0 {
-			fmt.Fprintf(out, " (%.0f%% of %d)", c.PeakShare*100, c.Limit)
+			fmt.Fprintf(out, " (%.0f%% of %s)", c.PeakShare*100, money.Count(c.Limit))
 		}
 		fmt.Fprintf(out, ", %d calls near the limit, %d compactions, %d subagent sessions\n",
 			c.NearLimit, c.Compactions, len(s.Subagents))
 		for _, k := range s.Subagents {
-			fmt.Fprintf(out, "  %-24s $%.2f  %s\n", k.Subagent, k.Cost, k.UID)
+			fmt.Fprintf(out, "  %-24s %s  %s\n", k.Subagent, money.Grouped(k.Cost, 2), k.UID)
 		}
 	}
 	return nil

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/limits"
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -25,6 +26,9 @@ import (
 type Summary struct {
 	Generated time.Time `json:"generated"`
 	TodayUSD  float64   `json:"today_usd"`
+	// Currency is what the server shows amounts in, for clients with no
+	// setting of their own, such as the tray app. Left out for US dollars.
+	Currency *money.Currency `json:"currency,omitempty"`
 	// SessionUSD is nil when no session was asked for or none is stored.
 	SessionUSD *float64 `json:"session_usd,omitempty"`
 	// Limit is the window closest to its limit; nil when none is configured.
@@ -343,16 +347,19 @@ func Render(s Summary, format string, now time.Time) (string, error) {
 	return strings.Join(strings.Fields(b.String()), " "), nil
 }
 
-// Money is a compact dollar figure: cents below $100, whole dollars to
-// $10k, then thousands.
+// Money is a compact amount: cents below 100, whole units to 10k, then
+// thousands.
 func Money(v float64) string {
-	switch {
-	case v < 100:
-		return fmt.Sprintf("$%.2f", v)
-	case v < 10000:
-		return fmt.Sprintf("$%.0f", v)
+	switch shown := money.Display().Convert(v); {
+	case shown < 100:
+		return money.Text(v, 2)
+	case shown < 10000:
+		return money.Text(v, 0)
 	}
-	return fmt.Sprintf("$%.1fk", v/1000)
+	if money.Display().NoCents {
+		return money.Text(v/1000, 3) + "k"
+	}
+	return money.Text(v/1000, 1) + "k"
 }
 
 // Duration is a compact time left: 45m, 3h20m, 2d4h.

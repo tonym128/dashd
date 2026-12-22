@@ -123,6 +123,7 @@ dashd completion fish > ~/.config/fish/completions/dashd.fish
 | `-accept-ingest` | off (on for `serve`) | Accept pushes on a `serve-and-scan` server |
 | `-tls-cert`, `-tls-key` | none | Serve HTTPS directly |
 | `-tz` | host zone | Timezone used to bucket calls into days (also `DASHD_TZ`) |
+| `-currency`, `-exchange-rate` | US dollars | Show amounts in another currency (also `DASHD_CURRENCY`, `DASHD_EXCHANGE_RATE`); see [Display currency](#display-currency) |
 | `-interval` | `30s` | How often to scan or push |
 | `-home` | `$HOME` | Where to look for agent logs |
 | `-unverified-agents` | none | For `serve-and-scan`, `scan` and `push`: also read agents with unverified parsers, `all` or a comma-separated list (also `DASHD_UNVERIFIED_AGENTS`) |
@@ -228,6 +229,13 @@ An open dashboard refreshes itself when new data is stored: after a scan that fo
 Models without a known rate are recorded as **unpriced** rather than `$0.00` so unknown costs are never confused with free usage. Prices are kept as a history: a change applies from the day it is seen, and `dashd reprice` recomputes each call at the price in force when it was made. `dashd reprice -current-prices` applies today's prices to everything, and the System tab sets prices by hand.
 
 A central server prices every pushed call itself, with its own table, and buckets days in its own timezone (`-tz`), so totals do not depend on which laptop sent them. Docker Compose defaults to UTC: set `DASHD_TZ` (e.g. `Australia/Melbourne`) so "Today" starts at your midnight, then run `dashd reprice` to move past calls to the right day. The dashboard warns when your browser and the server disagree.
+
+### Display currency
+
+`-currency AUD -exchange-rate 1.52` shows every amount in Australian dollars at 1.52 to the US dollar: the dashboard, the limits page, alerts, the commands and the status line. The tray app and `dashd line` follow the server they read from.
+
+- **The rate is yours to set.** dashd never looks one up, and one rate applies to all of history, so changing it changes how past costs read. Use the rate your card charges to match a bill.
+- **Only what you read changes.** Costs are stored in US dollars, and the CSV export, the metrics and the `_usd` fields of the API stay in US dollars. So do price lists, and every budget, plan fee and limit you type in.
 
 ## Layout
 

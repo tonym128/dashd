@@ -3,7 +3,7 @@
 import { escapeHtml, formatMoney, dashdRefreshers } from './util.js';
 import { dashboardData, refillArray } from './data.js';
 import { emptyRow, sortData, setupSorting, updateSortIcons } from './datatable.js';
-import { formatFullNumber, formatCompactNumber, tokenTitle } from './format.js';
+import { formatFullNumber, formatCompactNumber, tokenTitle, formatRate } from './format.js';
 import { filterLink } from './links.js';
 
 // Columns in the table: the Go test holds the template and the cells to this.
@@ -38,7 +38,7 @@ function renderProviders() {
                 <td class="tokens numeric" title="${formatFullNumber(p.cache_read_tokens)}">${formatCompactNumber(p.cache_read_tokens)}</td>
                 <td class="tokens numeric" title="${formatFullNumber(p.cache_write_tokens)}">${formatCompactNumber(p.cache_write_tokens)}</td>
                 <td class="tokens numeric" title="${formatFullNumber(p.reasoning_tokens)}">${formatCompactNumber(p.reasoning_tokens)}</td>
-                <td class="c-blue numeric">${(p.avg_tps || 0).toFixed(1)}</td>
+                <td class="c-blue numeric">${formatRate(p.avg_tps)}</td>
                 <td class="cost numeric">${formatMoney(p.cost)}</td>
                 <td class="numeric">
                     <div class="bar-container bar-inline">

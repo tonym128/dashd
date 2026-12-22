@@ -14,6 +14,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/store"
 	"github.com/tonym128/dashd/internal/web"
 )
@@ -131,10 +132,10 @@ func runRemoteStats(ctx context.Context, o options, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(out, "remote:   %s\n", o.remote)
-	fmt.Fprintf(out, "sessions: %d\n", stats.Sessions)
-	fmt.Fprintf(out, "calls:    %d (unpriced: %d)\n", stats.Calls, stats.Unpriced)
-	fmt.Fprintf(out, "tokens:   %d\n", stats.TotalTokens)
-	fmt.Fprintf(out, "cost:     $%.4f\n", stats.CostUSD)
+	fmt.Fprintf(out, "sessions: %s\n", money.Count(stats.Sessions))
+	fmt.Fprintf(out, "calls:    %s (unpriced: %s)\n", money.Count(stats.Calls), money.Count(stats.Unpriced))
+	fmt.Fprintf(out, "tokens:   %s\n", money.Count(stats.TotalTokens))
+	fmt.Fprintf(out, "cost:     %s\n", money.Grouped(stats.CostUSD, 4))
 	if len(stats.Machines) > 0 {
 		fmt.Fprintf(out, "machines: %s\n", strings.Join(stats.Machines, ", "))
 	}

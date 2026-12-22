@@ -288,7 +288,7 @@ export function setupActivity() {
                 lines.push('Throughput: ' +
                     (tput ? trimOneDecimal(tput) + ' tok/s' : '—'));
                 lines.push('Avg response: ' + (resp ? formatDuration(resp) : '—'));
-                lines.push('Cost: $' + bucket.cost.toFixed(4));
+                lines.push('Cost: ' + formatMoney(bucket.cost, 4));
             } else {
                 lines.push('No calls');
             }
@@ -354,7 +354,7 @@ export function setupActivity() {
                 '<td class="numeric">' + (tput ? trimOneDecimal(tput) : '—') + '</td>' +
                 '<td class="numeric">' + (resp ? formatDuration(resp) : '—') + '</td>' +
                 '<td class="numeric">' + formatDuration(bucket.llm_seconds) + '</td>' +
-                '<td class="numeric">$' + bucket.cost.toFixed(4) + '</td></tr>';
+                '<td class="numeric">' + escapeHtml(formatMoney(bucket.cost, 4)) + '</td></tr>';
         }).join('');
         return rows || emptyRow(ACTIVITY_COLUMNS, 'No activity in this window.');
     }

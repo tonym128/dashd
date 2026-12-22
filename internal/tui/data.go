@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tonym128/dashd/internal/money"
 )
 
 // Source answers read-API requests: path is such as /api/summary, q its
@@ -380,37 +382,13 @@ func pct(f float64) string {
 	return fmt.Sprintf("%.1f%%", 100*f)
 }
 
-// Money formats dollars with thousands separators: $1,234.50, or $0.0042
-// for amounts under a cent.
+// Money writes an amount with thousands separators: $1,234.50, or $0.0042 for
+// one under a cent.
 func Money(v float64) string {
-	if v != 0 && math.Abs(v) < 0.01 {
-		return fmt.Sprintf("$%.4f", v)
+	if v != 0 && math.Abs(money.Display().Convert(v)) < 0.01 {
+		return money.Text(v, 4)
 	}
-	s := strconv.FormatFloat(math.Abs(v), 'f', 2, 64)
-	whole, frac, _ := strings.Cut(s, ".")
-	sign := ""
-	if v < 0 {
-		sign = "-"
-	}
-	return sign + "$" + group(whole) + "." + frac
-}
-
-func group(digits string) string {
-	if len(digits) <= 3 {
-		return digits
-	}
-	var b strings.Builder
-	pre := len(digits) % 3
-	if pre > 0 {
-		b.WriteString(digits[:pre])
-	}
-	for i := pre; i < len(digits); i += 3 {
-		if b.Len() > 0 {
-			b.WriteByte(',')
-		}
-		b.WriteString(digits[i : i+3])
-	}
-	return b.String()
+	return money.Grouped(v, 2)
 }
 
 // Count shortens a count: 950, 12.3K, 4.5M, 1.2B.
@@ -424,5 +402,5 @@ func Count(n int64) string {
 	case n >= 10_000:
 		return fmt.Sprintf("%.1fK", f/1e3)
 	}
-	return group(strconv.FormatInt(n, 10))
+	return money.Count(n)
 }

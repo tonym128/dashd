@@ -27,11 +27,16 @@ export function formatLatency(seconds) {
 
 export function formatFullNumber(value) {
     const n = Number(value) || 0;
-    return String(Math.round(n));
+    return Math.round(n).toLocaleString('en-US');
+}
+
+// A rate, such as tokens a second, always to one decimal so a column lines up.
+export function formatRate(value) {
+    return (Number(value) || 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 }
 
 export function trimOneDecimal(value) {
-    return value.toFixed(1).replace(/\.0$/, '');
+    return value.toLocaleString('en-US', { maximumFractionDigits: 1 });
 }
 
 export function formatCompactNumber(value) {

@@ -10,6 +10,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/tonym128/dashd/internal/money"
 )
 
 // Event kinds.
@@ -197,8 +199,8 @@ func (e *Engine) Check(a Attrs) Decision {
 			if !d.Block {
 				d.Block, d.Budget = true, b.Name
 				d.RetryAfter = reset.Sub(now)
-				d.Message = fmt.Sprintf("dashd budget %q is spent: $%.2f of $%.2f this %s. It resets %s. An admin can lift it with an override.",
-					b.Name, spent, b.LimitUSD, b.Period, reset.Format("Mon 2 Jan 15:04 MST"))
+				d.Message = fmt.Sprintf("dashd budget %q is spent: %s of %s this %s. It resets %s. An admin can lift it with an override.",
+					b.Name, money.Grouped(spent, 2), money.Grouped(b.LimitUSD, 2), b.Period, reset.Format("Mon 2 Jan 15:04 MST"))
 			}
 		case ActionThrottle:
 			if delay := time.Duration(b.Throttle.Delay); delay > d.Delay {
@@ -213,8 +215,8 @@ func (e *Engine) Check(a Attrs) Decision {
 					if !d.Block {
 						d.Block, d.Budget = true, b.Name
 						d.RetryAfter = l.recent[0].Add(time.Minute).Sub(now)
-						d.Message = fmt.Sprintf("dashd budget %q is over its limit ($%.2f of $%.2f this %s) and allows %d requests a minute. Retry shortly.",
-							b.Name, spent, b.LimitUSD, b.Period, perMin)
+						d.Message = fmt.Sprintf("dashd budget %q is over its limit (%s of %s this %s) and allows %d requests a minute. Retry shortly.",
+							b.Name, money.Grouped(spent, 2), money.Grouped(b.LimitUSD, 2), b.Period, perMin)
 					}
 				} else {
 					l.recent = append(l.recent, now)
@@ -245,7 +247,7 @@ func (e *Engine) thresholdEvents(b Budget, l *ledger, spent, pct float64, now ti
 	if soft := b.Soft(); soft > 0 && pct >= soft && !l.soft {
 		l.soft = true
 		if pct < b.Hard() {
-			out = append(out, ev(EventSoft, fmt.Sprintf("Budget %q is at %.0f%% ($%.2f of $%.2f this %s).", b.Name, pct, spent, b.LimitUSD, b.Period)))
+			out = append(out, ev(EventSoft, fmt.Sprintf("Budget %q is at %.0f%% (%s of %s this %s).", b.Name, pct, money.Grouped(spent, 2), money.Grouped(b.LimitUSD, 2), b.Period)))
 		}
 	}
 	if pct >= b.Hard() && !l.hard {
@@ -257,7 +259,7 @@ func (e *Engine) thresholdEvents(b Budget, l *ledger, spent, pct float64, now ti
 		case ActionThrottle:
 			kind, verb = EventThrottled, "is over its limit; proxied requests are now throttled"
 		}
-		out = append(out, ev(kind, fmt.Sprintf("Budget %q %s ($%.2f of $%.2f this %s).", b.Name, verb, spent, b.LimitUSD, b.Period)))
+		out = append(out, ev(kind, fmt.Sprintf("Budget %q %s (%s of %s this %s).", b.Name, verb, money.Grouped(spent, 2), money.Grouped(b.LimitUSD, 2), b.Period)))
 	}
 	return out
 }

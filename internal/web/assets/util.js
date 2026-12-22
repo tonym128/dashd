@@ -35,10 +35,20 @@ export function escapeHtml(text) {
     return String(text == null ? '' : text).replace(/[&<>"'`]/g, ch => HTML_ESCAPES[ch]);
 }
 
-// Dollars with thousands separators, the one format used across the page.
+// What amounts are shown in. The server puts it on <html>, except for US
+// dollars. Every figure the page is given is in US dollars.
+const shownIn = (typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset) || {};
+export const currency = {
+    symbol: shownIn.currency || '$',
+    rate: Number(shownIn.currencyRate) || 1,
+    noCents: shownIn.currencyCents === 'none',
+};
+
+// Money with thousands separators, the one format used across the page.
 export function formatMoney(value, digits = 2) {
-    const n = Number(value) || 0;
-    return (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', {
+    const n = (Number(value) || 0) * currency.rate;
+    if (currency.noCents) digits = Math.max(0, digits - 2);
+    return (n < 0 ? '-' : '') + currency.symbol + Math.abs(n).toLocaleString('en-US', {
         minimumFractionDigits: digits, maximumFractionDigits: digits,
     });
 }

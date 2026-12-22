@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/scan"
 	"github.com/tonym128/dashd/internal/source"
 	"github.com/tonym128/dashd/internal/store"
@@ -32,7 +33,7 @@ func runDoctor(ctx context.Context, o options, out io.Writer) error {
 		if err != nil {
 			fmt.Fprintf(out, "db check: FAIL (%v)\n", err)
 		} else {
-			fmt.Fprintf(out, "db check: ok (%d sessions, %d calls)\n", tot.Sessions, tot.Calls)
+			fmt.Fprintf(out, "db check: ok (%s sessions, %s calls)\n", money.Count(tot.Sessions), money.Count(tot.Calls))
 		}
 	}
 
@@ -203,17 +204,17 @@ func runProbe(o options, out io.Writer) error {
 		return nil
 	}
 	fmt.Fprintf(out, "found:     %d file(s)\n", len(res.Locations))
-	fmt.Fprintf(out, "sessions:  %d with usage\n", res.Sessions)
-	fmt.Fprintf(out, "calls:     %d\n", res.Calls)
-	fmt.Fprintf(out, "tokens:    %d in, %d out, %d cache read\n", res.Input, res.Output, res.CacheRead)
-	fmt.Fprintf(out, "cost:      $%.2f\n", res.CostUSD)
+	fmt.Fprintf(out, "sessions:  %s with usage\n", money.Count(res.Sessions))
+	fmt.Fprintf(out, "calls:     %s\n", money.Count(res.Calls))
+	fmt.Fprintf(out, "tokens:    %s in, %s out, %s cache read\n", money.Count(res.Input), money.Count(res.Output), money.Count(res.CacheRead))
+	fmt.Fprintf(out, "cost:      %s\n", money.Grouped(res.CostUSD, 2))
 	models := make([]string, 0, len(res.Models))
 	for m := range res.Models {
 		models = append(models, m)
 	}
 	sort.Strings(models)
 	for _, m := range models {
-		fmt.Fprintf(out, "model:     %s (%d calls)\n", m, res.Models[m])
+		fmt.Fprintf(out, "model:     %s (%s calls)\n", m, money.Count(res.Models[m]))
 	}
 	for i, e := range res.Errors {
 		if i == 10 {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -148,7 +149,7 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 				Impact:   b.Cost,
 				Category: "Cost & Burn",
 				Severity: "warn",
-				Headline: fmt.Sprintf("Today's spend ($%.2f) exceeds your $%.2f daily budget", b.Cost, dailyBudget),
+				Headline: fmt.Sprintf("Today's spend (%s) exceeds your %s daily budget", money.Grouped(b.Cost, 2), money.Grouped(dailyBudget, 2)),
 				Detail:   fmt.Sprintf("Currently %.0f%% of your configured daily soft budget.", b.Cost/dailyBudget*100),
 			})
 		}
@@ -158,7 +159,7 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 				Impact:   b.Cost,
 				Category: "Cost & Burn",
 				Severity: "warn",
-				Headline: fmt.Sprintf("Month-to-date spend ($%.2f) exceeds your $%.2f monthly budget", b.Cost, monthlyBudget),
+				Headline: fmt.Sprintf("Month-to-date spend (%s) exceeds your %s monthly budget", money.Grouped(b.Cost, 2), money.Grouped(monthlyBudget, 2)),
 				Detail:   fmt.Sprintf("Currently %.0f%% of your configured monthly soft budget.", b.Cost/monthlyBudget*100),
 			})
 		}
@@ -175,9 +176,9 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 				Impact:   in.Forecast.Projected,
 				Category: "Cost & Burn",
 				Severity: "warn",
-				Headline: fmt.Sprintf("This month is on track for $%.2f, over your $%.2f budget", in.Forecast.Projected, monthlyBudget),
-				Detail: fmt.Sprintf("Projected range $%.2f–$%.2f with %d days left; $%.2f spent so far.",
-					in.Forecast.Low, in.Forecast.High, in.Forecast.DaysLeft, in.Forecast.MTD),
+				Headline: fmt.Sprintf("This month is on track for %s, over your %s budget", money.Grouped(in.Forecast.Projected, 2), money.Grouped(monthlyBudget, 2)),
+				Detail: fmt.Sprintf("Projected range %s–%s with %d days left; %s spent so far.",
+					money.Grouped(in.Forecast.Low, 2), money.Grouped(in.Forecast.High, 2), in.Forecast.DaysLeft, money.Grouped(in.Forecast.MTD, 2)),
 				ActionLabel: "Show this month",
 				ActionURL: withQuery(in.Query, map[string]string{
 					"date_from": time.Date(in.Now.Year(), in.Now.Month(), 1, 0, 0, 0, 0, time.Local).Format("2006-01-02")}),
@@ -193,7 +194,7 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 			unpricedSeverity = "tip"
 		}
 		if len(sig.Unpriced) > 0 {
-			top = fmt.Sprintf(" Top unpriced: %s (%d calls).", sig.Unpriced[0].Model, sig.Unpriced[0].Calls)
+			top = fmt.Sprintf(" Top unpriced: %s (%s calls).", sig.Unpriced[0].Model, money.Count(sig.Unpriced[0].Calls))
 		}
 		out = append(out, Insight{
 			ID:          "unpriced-calls",
@@ -227,8 +228,8 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 				Impact:      b.Cost,
 				Category:    "Cost & Burn",
 				Severity:    sev,
-				Headline:    fmt.Sprintf("7-day pace is $%.2f/day (~$%.0f/30d)", dailyAvg, projMonth),
-				Detail:      fmt.Sprintf("Spent $%.2f over the last %d days%s.", b.Cost, b.Days, deltaNote),
+				Headline:    fmt.Sprintf("7-day pace is %s/day (~%s/30d)", money.Grouped(dailyAvg, 2), money.Grouped(projMonth, 0)),
+				Detail:      fmt.Sprintf("Spent %s over the last %d days%s.", money.Grouped(b.Cost, 2), b.Days, deltaNote),
 				ActionLabel: "Show last 7 days",
 				ActionURL: withQuery(in.Query, map[string]string{
 					"date_from": localDay(in.Now).AddDate(0, 0, -6).Format("2006-01-02")}),
@@ -246,15 +247,15 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 		}
 		multNote := ""
 		if sig.MedianSessionCost > 0.01 && sig.TopSession.Cost >= sig.MedianSessionCost*3 {
-			multNote = fmt.Sprintf(" (%.1f× your $%.2f median session)", sig.TopSession.Cost/sig.MedianSessionCost, sig.MedianSessionCost)
+			multNote = fmt.Sprintf(" (%.1f× your %s median session)", sig.TopSession.Cost/sig.MedianSessionCost, money.Grouped(sig.MedianSessionCost, 2))
 		}
 		out = append(out, Insight{
 			ID:          "session-outlier",
 			Impact:      sig.Top3SessionsCost,
 			Category:    "Cost & Burn",
 			Severity:    "info",
-			Headline:    fmt.Sprintf("Top 3 sessions account for %.0f%% of total spend ($%.2f)", top3Pct, sig.Top3SessionsCost),
-			Detail:      fmt.Sprintf("Most expensive session: %s ($%.2f across %d calls)%s.", projName, sig.TopSession.Cost, sig.TopSession.Calls, multNote),
+			Headline:    fmt.Sprintf("Top 3 sessions account for %.0f%% of total spend (%s)", top3Pct, money.Grouped(sig.Top3SessionsCost, 2)),
+			Detail:      fmt.Sprintf("Most expensive session: %s (%s across %s calls)%s.", projName, money.Grouped(sig.TopSession.Cost, 2), money.Count(sig.TopSession.Calls), multNote),
 			ActionLabel: "Inspect top session",
 			ActionURL:   "/session?uid=" + url.QueryEscape(sig.TopSession.UID),
 		})
@@ -267,8 +268,8 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 			Impact:      sig.HighChurnCost,
 			Category:    "Tools & Loops",
 			Severity:    "warn",
-			Headline:    fmt.Sprintf("%d high-churn session(s) with ≥20%% tool error rate", sig.HighChurnSessions),
-			Detail:      fmt.Sprintf("Sessions with ≥40 calls and heavy tool failures cost $%.2f — often caused by repeated failing test or build loops.", sig.HighChurnCost),
+			Headline:    fmt.Sprintf("%s high-churn session(s) with ≥20%% tool error rate", money.Count(sig.HighChurnSessions)),
+			Detail:      fmt.Sprintf("Sessions with ≥40 calls and heavy tool failures cost %s — often caused by repeated failing test or build loops.", money.Grouped(sig.HighChurnCost, 2)),
 			ActionLabel: "Sessions by tool errors",
 			ActionURL:   withQuery(in.Query, map[string]string{"view": "sessions", "sort": "errors"}),
 		})
@@ -287,8 +288,8 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 			Impact:      sig.ErrorToolCost,
 			Category:    "Tools & Loops",
 			Severity:    sev,
-			Headline:    fmt.Sprintf("%s failed %.1f%% of the time (%d/%d calls)", sig.ErrorToolName, errPct, sig.ErrorToolErrors, sig.ErrorToolCalls),
-			Detail:      fmt.Sprintf("Tool failures in %s are associated with $%.2f in follow-up LLM spend.", sig.ErrorToolName, sig.ErrorToolCost),
+			Headline:    fmt.Sprintf("%s failed %.1f%% of the time (%s/%s calls)", sig.ErrorToolName, errPct, money.Count(sig.ErrorToolErrors), money.Count(sig.ErrorToolCalls)),
+			Detail:      fmt.Sprintf("Tool failures in %s are associated with %s in follow-up LLM spend.", sig.ErrorToolName, money.Grouped(sig.ErrorToolCost, 2)),
 			ActionLabel: "Open tools breakdown",
 			ActionURL:   withQuery(in.Query, map[string]string{"view": "breakdown", "sub": "tools"}),
 		})
@@ -304,9 +305,9 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 			Impact:   in.CacheSavings,
 			Category: "Caching",
 			Severity: "info",
-			Headline: fmt.Sprintf("Prompt caching saved about $%.2f (%.1f%% hit rate)", in.CacheSavings, hitPct),
-			Detail: fmt.Sprintf("%s cached prompt tokens were billed at the cache-read rate instead of the input rate; without caching this view would cost ~$%.2f.",
-				formatCompact(totals.CacheReadTokens), totals.Cost+in.CacheSavings),
+			Headline: fmt.Sprintf("Prompt caching saved about %s (%.1f%% hit rate)", money.Grouped(in.CacheSavings, 2), hitPct),
+			Detail: fmt.Sprintf("%s cached prompt tokens were billed at the cache-read rate instead of the input rate; without caching this view would cost ~%s.",
+				formatCompact(totals.CacheReadTokens), money.Grouped(totals.Cost+in.CacheSavings, 2)),
 		})
 	}
 	if sig.LowCacheProject != "" && sig.LowCacheProjectHit < 25 {
@@ -320,7 +321,7 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 			Category:    "Caching",
 			Severity:    "tip",
 			Headline:    fmt.Sprintf("Low cache hit rate (%.1f%%) in %s", sig.LowCacheProjectHit, projName),
-			Detail:      fmt.Sprintf("Across %d calls ($%.2f), %s reused little cached context — shorter restarts or dynamic system prompts can increase input cost.", sig.LowCacheProjectCall, sig.LowCacheProjectCost, projName),
+			Detail:      fmt.Sprintf("Across %s calls (%s), %s reused little cached context — shorter restarts or dynamic system prompts can increase input cost.", money.Count(sig.LowCacheProjectCall), money.Grouped(sig.LowCacheProjectCost, 2), projName),
 			ActionLabel: "Filter project",
 			ActionURL:   withQuery(in.Query, map[string]string{"project": sig.LowCacheProject}),
 		})
@@ -333,7 +334,7 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 			Impact:      sig.LongPromptCost,
 			Category:    "Model Efficiency",
 			Severity:    "tip",
-			Headline:    fmt.Sprintf("%s calls crossed 200K+ context tokens ($%.2f)", groupInt64(int64(sig.LongPromptCalls)), sig.LongPromptCost),
+			Headline:    fmt.Sprintf("%s calls crossed 200K+ context tokens (%s)", groupInt64(int64(sig.LongPromptCalls)), money.Grouped(sig.LongPromptCost, 2)),
 			Detail:      "Long-context prompts trigger higher per-token pricing tiers on Pro/flagship models; compacting or starting fresh sessions earlier reduces tier-2 charges.",
 			ActionLabel: "Sessions by tokens",
 			ActionURL:   withQuery(in.Query, map[string]string{"view": "sessions", "sort": "tokens"}),
@@ -347,7 +348,7 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 			Impact:      sig.TopModelCost,
 			Category:    "Model Efficiency",
 			Severity:    "info",
-			Headline:    fmt.Sprintf("%s drives %.0f%% of total spend ($%.2f)", sig.TopModelName, sig.TopModelPct, sig.TopModelCost),
+			Headline:    fmt.Sprintf("%s drives %.0f%% of total spend (%s)", sig.TopModelName, sig.TopModelPct, money.Grouped(sig.TopModelCost, 2)),
 			Detail:      "Routing routine or exploratory tasks to a Flash/Sonnet-tier model can cut cost without slowing iteration.",
 			ActionLabel: "Filter model",
 			ActionURL:   withQuery(in.Query, map[string]string{"model": sig.TopModelName}),
@@ -388,7 +389,7 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 	if sig.MachineCount > 1 && sig.TopMachine != "" {
 		speedNote := ""
 		if sig.FastMachine != "" {
-			speedNote = fmt.Sprintf(" Fastest average throughput: %s (%.1f tok/s).", sig.FastMachine, sig.FastMachineTPS)
+			speedNote = fmt.Sprintf(" Fastest average throughput: %s (%s tok/s).", sig.FastMachine, money.Decimal(sig.FastMachineTPS, 1))
 		}
 		out = append(out, Insight{
 			ID:          "multi-machine",
@@ -396,7 +397,7 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 			Category:    "Machines & Health",
 			Severity:    "info",
 			Headline:    fmt.Sprintf("%s accounts for %.0f%% of spend across %d machines", sig.TopMachine, sig.TopMachinePct, sig.MachineCount),
-			Detail:      fmt.Sprintf("%s logged $%.2f.%s", sig.TopMachine, sig.TopMachineCost, speedNote),
+			Detail:      fmt.Sprintf("%s logged %s.%s", sig.TopMachine, money.Grouped(sig.TopMachineCost, 2), speedNote),
 			ActionLabel: "Filter machine",
 			ActionURL:   withQuery(in.Query, map[string]string{"machine": sig.TopMachine}),
 		})
@@ -409,10 +410,6 @@ func BuildInsightsFull(in InsightInputs) []Insight {
 		}
 		return out[i].Impact > out[j].Impact
 	})
-	for i := range out {
-		out[i].Headline = groupDollars(out[i].Headline)
-		out[i].Detail = groupDollars(out[i].Detail)
-	}
 	return out
 }
 

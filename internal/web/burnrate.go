@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -163,7 +164,7 @@ func burnCards(ws []burnWindow) []burnCard {
 		card := burnCard{
 			Label:  w.Label,
 			Value:  usd(w.Cost),
-			Detail: groupDollars(fmt.Sprintf("$%.2f/day · %s: $%.2f", perDay, w.PriorLabel, w.PriorCost)),
+			Detail: fmt.Sprintf("%s/day · %s: %s", money.Grouped(perDay, 2), w.PriorLabel, money.Grouped(w.PriorCost, 2)),
 		}
 		if pct, ok := w.delta(); ok {
 			card.Delta = fmt.Sprintf("%+.0f%%", pct)

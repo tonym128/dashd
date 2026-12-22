@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/limits"
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/notify"
 	"github.com/tonym128/dashd/internal/store"
 )
@@ -184,7 +185,7 @@ func forecastCard(f forecast, monthlyBudget float64) burnCard {
 	c := burnCard{
 		Label:      "Projected month",
 		Value:      usd(f.Projected),
-		Detail:     groupDollars(fmt.Sprintf("range $%.2f–$%.2f · %d days left", f.Low, f.High, f.DaysLeft)),
+		Detail:     fmt.Sprintf("range %s–%s · %d days left", money.Grouped(f.Low, 2), money.Grouped(f.High, 2), f.DaysLeft),
 		Delta:      "forecast",
 		DeltaClass: "burn-flat",
 	}
@@ -302,18 +303,18 @@ func BuildDigest(ctx context.Context, st *store.Store, o DigestOptions) (string,
 	fmt.Fprintf(&b, "## dashd digest: %s – %s\n\n", start.Format("Jan 2"), end.Format("Jan 2, 2006"))
 	delta := "no spend in the prior period"
 	if priorTot.Cost > 0 {
-		delta = fmt.Sprintf("%+.0f%% vs the %d days before ($%.2f)", (tot.Cost-priorTot.Cost)/priorTot.Cost*100, o.Days, priorTot.Cost)
+		delta = fmt.Sprintf("%+.0f%% vs the %d days before (%s)", (tot.Cost-priorTot.Cost)/priorTot.Cost*100, o.Days, money.Grouped(priorTot.Cost, 2))
 	}
-	fmt.Fprintf(&b, "**Spend:** $%.2f over %d days (%s)\n", tot.Cost, o.Days, delta)
+	fmt.Fprintf(&b, "**Spend:** %s over %d days (%s)\n", money.Grouped(tot.Cost, 2), o.Days, delta)
 	fmt.Fprintf(&b, "**Activity:** %s calls · %s sessions · %s tokens\n", groupInt64(int64(tot.Calls)), groupInt64(int64(tot.Sessions)), formatCompact(tot.TotalTokens))
 	if fc.OK {
-		fmt.Fprintf(&b, "**Month forecast:** $%.2f (range $%.2f–$%.2f, $%.2f so far)\n", fc.Projected, fc.Low, fc.High, fc.MTD)
+		fmt.Fprintf(&b, "**Month forecast:** %s (range %s–%s, %s so far)\n", money.Grouped(fc.Projected, 2), money.Grouped(fc.Low, 2), money.Grouped(fc.High, 2), money.Grouped(fc.MTD, 2))
 	}
 	if o.MonthlyBudget > 0 && fc.OK {
-		fmt.Fprintf(&b, "**Monthly budget:** $%.2f — projected %.0f%%\n", o.MonthlyBudget, fc.Projected/o.MonthlyBudget*100)
+		fmt.Fprintf(&b, "**Monthly budget:** %s — projected %.0f%%\n", money.Grouped(o.MonthlyBudget, 2), fc.Projected/o.MonthlyBudget*100)
 	}
 	if tot.UnpricedCalls > 0 {
-		fmt.Fprintf(&b, "**Unpriced calls:** %d (not in the totals)\n", tot.UnpricedCalls)
+		fmt.Fprintf(&b, "**Unpriced calls:** %s (not in the totals)\n", money.Count(tot.UnpricedCalls))
 	}
 
 	sort.Slice(projects, func(i, j int) bool { return projects[i].Cost > projects[j].Cost })
@@ -323,7 +324,7 @@ func BuildDigest(ctx context.Context, st *store.Store, o DigestOptions) (string,
 			if i == 5 {
 				break
 			}
-			fmt.Fprintf(&b, "- %s — $%.2f (%d sessions)\n", displayProject(p.Project), p.Cost, p.Sessions)
+			fmt.Fprintf(&b, "- %s — %s (%s sessions)\n", displayProject(p.Project), money.Grouped(p.Cost, 2), money.Count(p.Sessions))
 		}
 	}
 	if len(models) > 0 {
@@ -332,7 +333,7 @@ func BuildDigest(ctx context.Context, st *store.Store, o DigestOptions) (string,
 			if i == 5 {
 				break
 			}
-			fmt.Fprintf(&b, "- %s — $%.2f (%s calls)\n", m.Model, m.Cost, groupInt64(int64(m.Calls)))
+			fmt.Fprintf(&b, "- %s — %s (%s calls)\n", m.Model, money.Grouped(m.Cost, 2), groupInt64(int64(m.Calls)))
 		}
 	}
 	insights := BuildInsightsWithBudgets(sig, tot, burn, o.DailyBudget, o.MonthlyBudget)
@@ -476,17 +477,17 @@ func NotifyOnce(ctx context.Context, st *store.Store, cfg NotifierConfig) error 
 	for _, b := range burn {
 		if cfg.DailyBudget > 0 && b.Label == "Today" && b.Cost > cfg.DailyBudget {
 			add("notify.daily_budget", dayKey, notify.Warning, "over the daily budget",
-				fmt.Sprintf("⚠️ dashd: today's spend $%.2f is over the $%.2f daily budget.", b.Cost, cfg.DailyBudget))
+				fmt.Sprintf("⚠️ dashd: today's spend %s is over the %s daily budget.", money.Grouped(b.Cost, 2), money.Grouped(cfg.DailyBudget, 2)))
 		}
 		if cfg.MonthlyBudget > 0 && b.Label == "Month to date" && b.Cost > cfg.MonthlyBudget {
 			add("notify.monthly_budget", monthKey, notify.Warning, "over the monthly budget",
-				fmt.Sprintf("⚠️ dashd: month-to-date spend $%.2f is over the $%.2f monthly budget.", b.Cost, cfg.MonthlyBudget))
+				fmt.Sprintf("⚠️ dashd: month-to-date spend %s is over the %s monthly budget.", money.Grouped(b.Cost, 2), money.Grouped(cfg.MonthlyBudget, 2)))
 		}
 	}
 	if cfg.MonthlyBudget > 0 && fc.OK && fc.Projected > cfg.MonthlyBudget {
 		add("notify.monthly_forecast", monthKey, notify.Info, "on track to pass the monthly budget",
-			fmt.Sprintf("📈 dashd: this month is projected at $%.2f (range $%.2f–$%.2f), over the $%.2f budget.",
-				fc.Projected, fc.Low, fc.High, cfg.MonthlyBudget))
+			fmt.Sprintf("📈 dashd: this month is projected at %s (range %s–%s), over the %s budget.",
+				money.Grouped(fc.Projected, 2), money.Grouped(fc.Low, 2), money.Grouped(fc.High, 2), money.Grouped(cfg.MonthlyBudget, 2)))
 	}
 	budgets, err := budgetViews(ctx, st, cfg.Tags, now)
 	if err != nil {

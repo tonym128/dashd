@@ -13,6 +13,7 @@ import (
 
 	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/model"
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -144,9 +145,9 @@ func limitLine(s limits.Status, now time.Time) string {
 		return b.String()
 	}
 	if s.Percent != nil {
-		fmt.Fprintf(&b, "%.0f%% (%d tokens, $%.2f)", *s.Percent, s.Tokens, s.Cost)
+		fmt.Fprintf(&b, "%.0f%% (%s tokens, %s)", *s.Percent, money.Count(s.Tokens), money.Grouped(s.Cost, 2))
 	} else {
-		fmt.Fprintf(&b, "%d tokens, $%.2f", s.Tokens, s.Cost)
+		fmt.Fprintf(&b, "%s tokens, %s", money.Count(s.Tokens), money.Grouped(s.Cost, 2))
 	}
 	// The provider's reset is the one it enforces; dashd's own is a guess
 	// from the calls it has seen.

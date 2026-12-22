@@ -2,8 +2,10 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="theme-color" content="#0d1117">{{end}}
 
+{{define "currency"}}{{with currency}} data-currency="{{.Symbol}}" data-currency-rate="{{.Rate}}"{{if .NoCents}} data-currency-cents="none"{{end}}{{end}}{{end}}
+
 {{define "limits.html"}}<!DOCTYPE html>
-<html lang="en">
+<html lang="en"{{template "currency"}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
