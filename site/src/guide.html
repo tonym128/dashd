@@ -16,7 +16,7 @@
         <ol><li><a href="#standalone">On your machine</a></li><li><a href="#server">Server and push agents</a></li><li><a href="#team">A team</a></li><li><a href="#sso">Single sign-on</a></li></ol></li>
       <li><a href="#dashboard">The dashboard</a></li>
       <li><a href="#limits">Plan limits</a>
-        <ol><li><a href="#limits-file">The limits file</a></li><li><a href="#provider">Provider readings</a></li></ol></li>
+        <ol><li><a href="#limits-file">The limits file</a></li><li><a href="#provider">Provider readings</a></li><li><a href="#wait">Waiting for room</a></li></ol></li>
       <li><a href="#alerts">Alerts and digests</a></li>
       <li><a href="#line">Status line</a></li>
       <li><a href="#top">Terminal view</a></li>
@@ -206,6 +206,24 @@ dashd token revoke -id tok_…</code></pre>
         <li><strong>Antigravity.</strong> Where the <code>agy</code> CLI is installed, dashd runs <code>agy usage --json</code>, which uses agy's own sign-in. Antigravity meters Gemini models and Claude/GPT models separately, each with a weekly and a 5-hour bucket: <code>gemini-weekly</code>, <code>gemini-5h</code>, <code>3p-weekly</code> and <code>3p-5h</code>. Describe each group as its own account with <code>models</code>, as above.</li>
         <li>Codex and Gemini CLI don't publish a reading, so their windows are dashd's estimate.</li>
       </ul>
+
+      <h3 id="wait">Waiting for room</h3>
+      <p><code>dashd wait</code> holds a script back until a plan has room. It exits 0 once every chosen window is at or below <code>-until-limit</code> percent (50 by default). It reads the local database with <code>-limits-file</code>, or a server with <code>-remote</code> and a read token.</p>
+      <pre><code>$ dashd wait -limits-file ~/.config/dashd/limits.json -until-limit 50 &amp;&amp; ./run-my-batch-job
+$ dashd wait -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token \
+    -account "Claude Max" -window 5-hour -max-wait 6h &amp;&amp; ./run-my-batch-job</code></pre>
+      <p>Narrow it with <code>-account</code>, <code>-agent</code> and <code>-window</code>, using the names in your limits file. <code>-check</code> looks once instead of waiting, <code>-quiet</code> prints only errors, and <code>-json</code> prints the result as JSON.</p>
+      <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Exit code</th><th scope="col">Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>0</code></td><td>There is room.</td></tr>
+          <tr><td><code>1</code>, <code>2</code></td><td>It can't run (no database or limits, a name that picks no window, a refused token), or the command line is wrong.</td></tr>
+          <tr><td><code>4</code></td><td><code>-max-wait</code> passed first.</td></tr>
+          <tr><td><code>5</code>, <code>6</code></td><td>With <code>-check</code>: a window is above the level, or its usage is unknown.</td></tr>
+          <tr><td><code>130</code></td><td>Interrupted by Ctrl-C or SIGTERM.</td></tr>
+        </tbody>
+      </table></div>
+      <p><strong>Unknown is never room.</strong> A provider reading, or the scan or push behind dashd's estimate, that is older than <code>-max-age</code> (15 minutes) keeps it waiting, and so does a server it can't reach. While the provider's window is running, an old reading isn't replaced by the estimate.</p>
     </section>
 
     <section id="alerts" aria-labelledby="alerts-h">

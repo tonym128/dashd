@@ -76,6 +76,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `doctor` | Check agent logs, pricing, the database and the remote server; `-probe <agent>` dry-runs one agent's parser |
 | `stats` | Print a summary of the database and the last scan of each source (supports `-remote`) |
 | `line` | Print one status line for Claude Code, tmux or a prompt: spend, tokens, speed, top model, plan limit (`-fields`, `-template`; supports `-remote`); see [Status line](#status-line) |
+| `wait` | Block until plan-limit windows are at or below `-until-limit` percent, then exit 0, for scripts and batch jobs (local DB or `-remote`); see [Waiting for room](#waiting-for-room) |
 | `token` | `create`, `list` or `revoke` issued tokens (`-role ingest\|read\|admin`, `-developer`, `-machine`, `-label`); see [Team features](#team-features) |
 | `developer` | `list` developers, `share` / `unshare` one's usage with the team, or `assign` usage that names nobody to `-developer` |
 | `user` | `list`, `add`, `remove` or `signout` single sign-on users (`-email`, `-role`, `-developer`, `-disabled`); see [Single sign-on](#single-sign-on-openid-connect) |
@@ -99,7 +100,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `-interval` | `30s` | How often to scan or push |
 | `-home` | `$HOME` | Where to look for agent logs |
 | `-machine` | hostname | Machine name attached to scanned sessions and calls |
-| `-remote` | none | Server URL for `push`, `stats`, `insights`, `optimize`, `digest`, `export`, `query`, `mcp` and `top` (also `DASHD_REMOTE`) |
+| `-remote` | none | Server URL for `push`, `stats`, `insights`, `optimize`, `digest`, `export`, `query`, `mcp`, `top` and `wait` (also `DASHD_REMOTE`) |
 | `-redact-paths` | `none` | For `push`: `home`, `basename` or `hash` project paths before sending |
 | `-models` | next to the binary, `~/.local/share/dashd`, `/usr/share/dashd` | OpenRouter price dump |
 | `-models-refresh` | `0` | Auto-update `models.json` on this interval (e.g. `24h`) and reprice |
@@ -421,6 +422,46 @@ While the weekly limit is spent, agy turns that group's 5-hour limit off, and da
 dashd push -remote https://dashd.example.com -ingest-token-file ~/.config/dashd/ingest.token -provider-usage
 dashd status -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token   # shows the windows
 ```
+
+### Waiting for room
+
+`dashd wait` holds a script back until a plan has room, so a batch job doesn't spend the allowance you need for the day:
+
+```bash
+dashd wait -limits-file ~/.config/dashd/limits.json -until-limit 50 && ./run-my-batch-job
+dashd wait -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token \
+  -account "Claude Max" -window 5-hour -until-limit 30 -max-wait 6h && ./run-my-batch-job
+```
+
+It exits 0 once every chosen window is at or below `-until-limit` percent. It reads the local database with `-limits-file`, or a server's own limits with `-remote` and a read token.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-until-limit` | `50` | The percentage to wait for, from 0 up to (not including) 100 |
+| `-account`, `-agent`, `-window` | all | Which windows count: comma-separated account names, agents and window names from the limits file. A name that picks nothing is an error |
+| `-max-wait` | `0` (no limit) | Give up after this long, such as `6h` |
+| `-check` | off | Look once and exit with a code, without waiting |
+| `-max-age` | `15m` | How old a figure may be and still count |
+| `-quiet` | off | Print nothing but errors (and the `-json` result) |
+| `-json` | off | Print the result as JSON: `result`, `until_percent`, `waited_seconds`, `error`, and each window's `state`, `percent`, `source`, `reset` and `reason` |
+
+| Exit code | Meaning |
+|---|---|
+| `0` | There is room |
+| `1` | It cannot run: no database or limits, a name that picks no window, or a refused token |
+| `2` | Bad command line |
+| `4` | `-max-wait` passed first |
+| `5` | `-check` only: a window is above the level |
+| `6` | `-check` only: a window's usage is unknown, or the server could not be reached |
+| `130` | Interrupted by Ctrl-C or SIGTERM |
+
+**Unknown is never room.** A window counts only on a figure that is known and current:
+
+- While the provider's window is running, its own reading decides. If that reading is older than `-max-age`, the window is unknown, even when dashd's estimate is low: the estimate can't see usage outside dashd.
+- With no reading, or once the window has reset since the last one, dashd's estimate decides. It needs a `limit_tokens` or `limit_usd`, and a clean scan, a healthy push or a new call within `-max-age`. If you scan from cron, set `-max-age` above the cron interval.
+- With several machines pushing, one recent push is enough, because a machine that is switched off is not a fault. Usage on a machine that has stopped reporting is not seen.
+
+It looks every minute, or sleeps towards the reset when that is all that can help, looking at least every 15 minutes. Server outages are retried and never count as room. Progress goes to stderr when the situation changes, and the result to stdout. The wait survives clock changes and suspend, and time spent suspended may not count towards `-max-wait`. A server older than this command does not say how recent its estimates are, so with one only provider readings count.
 
 ## Status line
 

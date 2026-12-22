@@ -78,6 +78,13 @@ func runCLI(argv []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "dashd: restarting into the updated binary")
 			return exitRestart
 		}
+		var exit exitError
+		if errors.As(err, &exit) {
+			if exit.msg != "" {
+				fmt.Fprintln(stderr, "dashd:", exit.msg)
+			}
+			return exit.code
+		}
 		fmt.Fprintln(stderr, "dashd:", err)
 		return 1
 	}
@@ -153,6 +160,10 @@ func run(o options, command string, stdout io.Writer) error {
 		// Before the store is opened: a status line must not create a
 		// database, and runs too often to pay for more than it reads.
 		return runLine(ctx, o, stdout)
+	case "wait":
+		// Likewise, and it opens the database afresh for each look, so a long
+		// wait does not hold one that is being upgraded or restored.
+		return runWait(ctx, o, stdout)
 	}
 
 	// Read-only commands with -remote talk to the central server over HTTP and
