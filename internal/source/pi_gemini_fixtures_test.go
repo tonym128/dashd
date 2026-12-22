@@ -107,7 +107,7 @@ func TestPiSessionFixture(t *testing.T) {
 	// KNOWN RED on this branch: pi's reasoning is billed at the input rate, or
 	// not at all — the parser subtracts it from output and then prices the
 	// remainder, so 640 generated tokens are billed as if they were 1260 of
-	// visible output. jsonl_agents.go is not a file this branch owns; the
+	// visible output. pi_parser.go is not a file this branch owns; the
 	// expectation below is stated for the fixed behaviour, in which the whole
 	// generated count is billed at the output rate the way Anthropic's is.
 	want := float64(second.InputTokens)/1e6*rates.Input +
