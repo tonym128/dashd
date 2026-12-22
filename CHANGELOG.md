@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Homebrew and Scoop for the tray app.** Each release updates a `dashd-tray` cask (`brew install --cask tonym128/tap/dashd-tray`, macOS) and Scoop manifest (`scoop install dashd-tray`, Windows) beside dashd's own. The app still updates itself.
+- The release workflow can sign the macOS tray app with a Developer ID certificate, notarize it and staple the ticket. It does so once the signing secrets are configured; until then the app stays ad-hoc signed.
+
 ## [0.22.0] - 2026-12-22
 
 ### Added
