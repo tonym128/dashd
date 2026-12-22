@@ -95,6 +95,9 @@ var columnLayout = []tableSpec{
 			{"$/call", "per_call", "$0.5151"},
 			{"$/1K out", "per_1k_output", "$0.5252"},
 			{"Share", "pct", "55.5%"},
+			{"First token", "first_token_p50", "531 ms"},
+			{"Response", "response_p50", "5.32 s"},
+			{"Measured", "response_calls", "508 of"},
 		},
 	},
 	{
@@ -193,6 +196,8 @@ func sentinelPayload() map[string]any {
 			"cache_read_tokens": 505, "cache_write_tokens": 506,
 			"reasoning_tokens": 507, "avg_tps": 50.5, "cost": 5.05, "pct": 55.5,
 			"per_call": 0.5151, "per_1k_output": 0.5252,
+			"first_token_calls": 509, "first_token_p50": 0.531, "first_token_p95": 0.933,
+			"response_calls": 508, "response_p50": 5.32, "response_p95": 9.41,
 		}},
 		"tools": []any{map[string]any{
 			"name": "TOOLNAME", "calls": 601,
@@ -450,6 +455,10 @@ func TestEveryColumnRendersTheFieldItsHeaderPromises(t *testing.T) {
 				}
 				for j, other := range spec.cols {
 					if j == i || other.sentinel == "" {
+						continue
+					}
+					// Coverage is stated out of the model's calls.
+					if want.header == "Measured" && other.header == "Messages" {
 						continue
 					}
 					if strings.Contains(text, other.sentinel) {

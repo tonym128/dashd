@@ -99,11 +99,17 @@ func (s *Server) handleDigestAPI(w http.ResponseWriter, r *http.Request) {
 		days = n
 	}
 
+	daily, monthly, err := s.softBudgets()
+	if err != nil {
+		s.log.Error("digest api failed", "error", err)
+		http.Error(w, "could not build digest", http.StatusInternalServerError)
+		return
+	}
 	md, err := BuildDigest(r.Context(), s.store, DigestOptions{
 		Filter:        filter,
 		Days:          days,
-		DailyBudget:   s.DailyBudget,
-		MonthlyBudget: s.MonthlyBudget,
+		DailyBudget:   daily,
+		MonthlyBudget: monthly,
 		Now:           s.Generated(),
 	})
 	if err != nil {

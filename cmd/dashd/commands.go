@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/limits"
+	"github.com/tonym128/dashd/internal/scan"
 	"github.com/tonym128/dashd/internal/source"
 	"github.com/tonym128/dashd/internal/store"
 	"github.com/tonym128/dashd/internal/web"
@@ -116,20 +117,16 @@ func runDigest(ctx context.Context, o options, st *store.Store, out io.Writer) e
 		days = max(1, int(o.digestEvery.Hours()/24))
 	}
 	f.DateFrom, f.DateTo = nil, nil
-	md, err := web.BuildDigest(ctx, st, web.DigestOptions{Filter: f, Days: days,
-		DailyBudget: o.dailyBudget, MonthlyBudget: o.monthlyBudget})
+	daily, monthly, err := web.SoftBudgets(st, o.dailyBudget, o.monthlyBudget)
 	if err != nil {
 		return err
 	}
-	if o.webhookURL != "" {
-		if err := web.PostWebhook(ctx, &http.Client{Timeout: 20 * time.Second}, o.webhookURL, md); err != nil {
-			return err
-		}
-		fmt.Fprintln(out, "digest sent")
-		return nil
+	md, err := web.BuildDigest(ctx, st, web.DigestOptions{Filter: f, Days: days,
+		DailyBudget: daily, MonthlyBudget: monthly})
+	if err != nil {
+		return err
 	}
-	_, err = io.WriteString(out, md)
-	return err
+	return deliverDigest(ctx, o, md, out)
 }
 
 // pushStatus is what `dashd status` reports.
@@ -146,6 +143,8 @@ type pushStatus struct {
 	// Queued is how many batches wait in the outbox for the server.
 	Queued        int   `json:"queued_batches"`
 	ServerHealthy *bool `json:"server_healthy,omitempty"`
+	// Skipped is the unverified agents whose logs were found and not sent.
+	Skipped []string `json:"skipped_agents,omitempty"`
 	// Limits are the plan-limit windows, when any are configured.
 	Limits     []limits.Status `json:"limits,omitempty"`
 	LimitsNote string          `json:"limits_note,omitempty"`
@@ -166,6 +165,7 @@ func runStatus(ctx context.Context, o options, st *store.Store, out io.Writer) e
 		s.LastErrorAt = unixMeta(meta(metaLastErrorAt))
 	}
 	s.TrackedFiles, _ = st.CountScanStates()
+	s.Skipped, _ = scan.SkippedUnverified(st)
 	if names, _, err := newOutbox(outboxDir(o.db)).entries(); err == nil {
 		s.Queued = len(names)
 	}
@@ -210,6 +210,9 @@ func runStatus(ctx context.Context, o options, st *store.Store, out io.Writer) e
 	row("tracked files", strconv.Itoa(s.TrackedFiles))
 	if s.Queued > 0 {
 		row("queued", fmt.Sprintf("%d batches in %s, sent when the server is back", s.Queued, outboxDir(o.db)))
+	}
+	if len(s.Skipped) > 0 {
+		row("not scanned", strings.Join(s.Skipped, ", ")+" (unverified); add "+scan.EnableUnverified(s.Skipped...))
 	}
 	printLimits(out, s.Limits, time.Now())
 	if s.LimitsNote != "" {

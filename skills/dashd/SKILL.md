@@ -36,7 +36,7 @@ Filters that most tools and commands accept: `range` (such as `7d`, `30d`), `fro
 
 Read-only (`SELECT`, `WITH`, `EXPLAIN`), with a 10-second timeout and a row cap. The tables you'll use most:
 
-- **`call`**: one row per model request. `session_uid`, `agent`, `project`, `model`, `machine`, `developer`, `ts` (Unix seconds), `day` (`YYYY-MM-DD` in the server's time zone), `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, `total_tokens`, `llm_seconds`, `cost_usd`, `priced` (0 when the model has no known price), `subagent` (empty for the main agent), `tool_uses`, `compacted`.
+- **`call`**: one row per model request. `session_uid`, `agent`, `project`, `model`, `machine`, `developer`, `ts` (Unix seconds), `day` (`YYYY-MM-DD` in the server's time zone), `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`, `total_tokens`, `llm_seconds`, `response_seconds` and `first_token_seconds` (measured by `dashd proxy` only, `NULL` otherwise), `cost_usd`, `priced` (0 when the model has no known price), `subagent` (empty for the main agent), `tool_uses`, `compacted`.
 - **`session`**: `uid`, `agent`, `project`, `title`, `first_ts`, `last_ts`, `cost_usd`, `parent_uid`, `subagent`, `developer`.
 - **`tool_call`**: `session_uid`, `agent`, `project`, `tool`, `seconds`, `is_error`.
 - **`project_repo`**: `project` to `repo` (git remote host and path), to group checkouts of one repository.

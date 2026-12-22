@@ -12,7 +12,12 @@ A long-running cost dashboard for coding agents, written in Go.
 
 Claude Code's logs are read from `~/.claude/projects`, `~/.config/claude/projects`, and each directory `CLAUDE_CONFIG_DIR` names (comma-separated), so a moved or custom config directory is still found. Directories that are the same tree, through a link, are read once.
 
-It also reads fifteen more agents, marked **unverified** because their parsers were written from public documentation and other trackers' source rather than tested against a real install: **Cursor**, **GitHub Copilot CLI**, **Factory Droid**, **Kiro CLI**, **Goose**, **Roo Code**, **Kilo Code** (extension and CLI), **OpenClaw**, **Hermes Agent**, **Grok Build**, **Kimi Code**, **Qwen Code**, **DeepSeek Harness**, **Cline** (extension and CLI) and **ZCode**. If you use one, `dashd doctor -probe <agent>` parses its logs without storing anything and prints what it found; compare that with the agent's own usage view and open an issue if they disagree.
+It also reads fifteen more agents, marked **unverified** because their parsers were written from public documentation and other trackers' source rather than tested against a real install: **Cursor**, **GitHub Copilot CLI**, **Factory Droid**, **Kiro CLI**, **Goose**, **Roo Code**, **Kilo Code** (extension and CLI), **OpenClaw**, **Hermes Agent**, **Grok Build**, **Kimi Code**, **Qwen Code**, **DeepSeek Harness**, **Cline** (extension and CLI) and **ZCode**. These are read only when you ask, so an unchecked parser can't put wrong figures on your dashboard:
+
+1. `dashd doctor` lists the ones with logs on this machine, and `dashd doctor -probe <agent>` parses one's logs without storing anything and prints what it found. Compare that with the agent's own usage view and open an issue if they disagree.
+2. Add `-unverified-agents` to `serve-and-scan`, `scan` or `push`, with `all` or a list: `-unverified-agents cursor,goose` (or `DASHD_UNVERIFIED_AGENTS=cursor,goose`).
+
+The names are `cursor`, `copilot`, `droid`, `kiro`, `goose`, `roo`, `kilo`, `openclaw`, `hermes`, `grok`, `kimi`, `qwen`, `dsh`, `cline` and `zcode`. When logs are found but skipped, dashd says so in its log, in `dashd doctor`, in `dashd status` and in the dashboard's Sources panel (which covers the server's own scans; for a push agent, look at `dashd status` on that machine). Once a database, or a push agent's state, has read an agent's sessions, that agent stays on without the flag, so upgrading from a version that always read them loses nothing.
 
 The scanner and web server are cleanly split: a background scanner owns writes while the HTTP server only reads. SQLite runs in WAL mode, so page loads see a consistent snapshot even while a scan is in progress, and either half can be run independently.
 
@@ -25,12 +30,13 @@ The scanner and web server are cleanly split: a background scanner owns writes w
   - **Sessions,** each with its own page.
   - **Breakdowns:** by model, provider, project, tool, subagent and machine, plus efficiency.
   - **[Leaderboard](#leaderboard).**
-  - **Planning:** budgets, [plan limits](#plan-limits) and what-if pricing.
+  - **[Compare](#compare):** machines, projects or developers side by side.
+  - **Planning:** budgets, [plan limits](#plan-limits), a [plan advisor](#plan-advisor) and what-if pricing.
   - **[Team](#team-features).**
   - **[Admin](#admin-view--single-sign-on).**
   - **System:** sources, machines and maintenance.
 - **Plan limits** for Claude, Codex, Gemini and Antigravity subscriptions, with Anthropic's own utilization where available and [alerts](#alerts) at 80%, 95% and 100%.
-- **Everywhere you look:** a [status line](#status-line) for Claude Code, tmux and shell prompts, a [tray and menu bar app](#tray--menu-bar-app), a [read-only API, SQL and MCP server](#read-only-api-sql-queries--mcp), Prometheus `/metrics`, and webhook alerts and digests (Slack, Discord, ntfy).
+- **Everywhere you look:** a [status line](#status-line) for Claude Code, tmux and shell prompts, a [tray and menu bar app](#tray--menu-bar-app), a [read-only API, SQL and MCP server](#read-only-api-sql-queries--mcp), Prometheus `/metrics`, and alerts and digests by webhook (Slack, Discord), ntfy and email.
 - **Many machines, one server:** [push agents](#remote-server--multi-machine-push) for Linux, macOS and Windows, a [proxy](#proxy-for-ollama-llama-server--direct-apis) for local models and direct API calls with budget enforcement, per-developer attribution with private-by-default sharing, and sign-in with tokens or [OpenID Connect](#single-sign-on-openid-connect).
 
 ## Quick start
@@ -62,11 +68,13 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `reprice` | Recompute every stored cost (and day bucket) at the price in force when each call was made |
 | `prune` | Delete calls before `-before YYYY-MM-DD`; pruned history is not re-ingested |
 | `backup` | Write a consistent copy of the database to `-out` (safe while serving) |
+| `restore FILE` | Check a backup and put it back in place of the database, saving the current one first (`-validate`, `-list`, `-yes`); see [Restoring a backup](#restoring-a-backup) |
 | `export` | Write calls as CSV or JSON (`-format`, `-out`, filter flags; supports `-remote`) |
-| `digest` | Print a Markdown usage digest, or POST it to `-webhook-url` (supports `-remote`) |
+| `digest` | Print a Markdown usage digest, or send it to `-webhook-url`, `-ntfy-url` and `-email-to` (supports `-remote`) |
 | `otel` | Send calls and tool calls not yet exported to an [OpenTelemetry](#opentelemetry-export) collector as traces and metrics (filter flags; `-out` prints instead of sending) |
 | `insights` | Print usage insights (`-json`, filter flags; supports `-remote`); `-analytics` prints [session analytics](#session-analytics) instead |
 | `optimize` | Print [cost-saving recommendations](#cost-saving-recommendations) with the savings each could bring, for the last 30 days unless filter flags say otherwise (`-json`; supports `-remote`) |
+| `plans` | Compare what the last whole months would have cost per token with your subscription and the provider's others (`-months`, `-json`; supports `-remote`); see [Plan advisor](#plan-advisor) |
 | `top` | Full-screen terminal view of spend: periods, models, projects, agents, sessions, tools, machines and plan limits (local DB or `-remote`); see [Terminal view](#terminal-view) |
 | `query` | Run a read-only SQL query (`-sql`) or inspect `-schema` (local DB or `-remote`) |
 | `mcp` | Run a read-only Model Context Protocol (MCP) server over stdio (local DB or `-remote`) |
@@ -74,8 +82,10 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `update-models` | Download the latest OpenRouter model pricing to `-models` |
 | `self-update` | Install the latest release (checksum-verified, never downgrades) |
 | `doctor` | Check agent logs, pricing, the database and the remote server; `-probe <agent>` dry-runs one agent's parser |
+| `config` | Print the settings in effect and where each came from, secrets hidden (`config push` for another command's); see [Config file](#config-file) |
 | `stats` | Print a summary of the database and the last scan of each source (supports `-remote`) |
 | `line` | Print one status line for Claude Code, tmux or a prompt: spend, tokens, speed, top model, plan limit (`-fields`, `-template`; supports `-remote`); see [Status line](#status-line) |
+| `wait` | Block until plan-limit windows are at or below `-until-limit` percent, then exit 0, for scripts and batch jobs (local DB or `-remote`); see [Waiting for room](#waiting-for-room) |
 | `token` | `create`, `list` or `revoke` issued tokens (`-role ingest\|read\|admin`, `-developer`, `-machine`, `-label`); see [Team features](#team-features) |
 | `developer` | `list` developers, `share` / `unshare` one's usage with the team, or `assign` usage that names nobody to `-developer` |
 | `user` | `list`, `add`, `remove` or `signout` single sign-on users (`-email`, `-role`, `-developer`, `-disabled`); see [Single sign-on](#single-sign-on-openid-connect) |
@@ -102,6 +112,7 @@ dashd completion fish > ~/.config/fish/completions/dashd.fish
 
 | Flag | Default | Meaning |
 |---|---|---|
+| `-config` | `dashd/config.json` in the user config directory, if it exists | Read settings from this file (also `DASHD_CONFIG`); see [Config file](#config-file) |
 | `-db` | `~/.local/share/dashd/dashboard.db` | Database path |
 | `-addr` | `127.0.0.1:8753` | Listen address; a non-loopback address requires a token |
 | `-auth-token-file` / `-auth-token` | none | Dashboard token (also `DASHD_AUTH_TOKEN`); browsers sign in at `/login` |
@@ -114,24 +125,58 @@ dashd completion fish > ~/.config/fish/completions/dashd.fish
 | `-tz` | host zone | Timezone used to bucket calls into days (also `DASHD_TZ`) |
 | `-interval` | `30s` | How often to scan or push |
 | `-home` | `$HOME` | Where to look for agent logs |
+| `-unverified-agents` | none | For `serve-and-scan`, `scan` and `push`: also read agents with unverified parsers, `all` or a comma-separated list (also `DASHD_UNVERIFIED_AGENTS`) |
 | `-machine` | hostname | Machine name attached to scanned sessions and calls |
-| `-remote` | none | Server URL for `push`, `stats`, `insights`, `optimize`, `digest`, `export`, `query`, `mcp` and `top` (also `DASHD_REMOTE`) |
+| `-remote` | none | Server URL for `push`, `stats`, `insights`, `optimize`, `digest`, `export`, `query`, `mcp`, `top` and `wait` (also `DASHD_REMOTE`) |
 | `-redact-paths` | `none` | For `push`: `home`, `basename` or `hash` project paths before sending |
 | `-models` | next to the binary, `~/.local/share/dashd`, `/usr/share/dashd` | OpenRouter price dump |
 | `-models-refresh` | `0` | Auto-update `models.json` on this interval (e.g. `24h`) and reprice |
 | `-backup-every`, `-backup-keep`, `-backup-dir` | off, `7`, beside the database | Rotating automatic backups |
-| `-git` | off | Read commit hashes, times and subjects in the projects agents worked in, for cost per commit; `push` sends them |
-| `-daily-budget`, `-monthly-budget` | none | Budget alerts in the UI and, with `-webhook-url`, by webhook |
+| `-git` | off | Read commit hashes, times, subjects, branches and pull request numbers in the projects agents worked in, and the branch each call was made on, for [cost by commit](#cost-by-commit-branch-and-pull-request); `push` sends them |
+| `-daily-budget`, `-monthly-budget` | none | Budget alerts in the UI and by webhook, ntfy or email where set. Overrides the budget set in the [Admin view](#editing-budgets-in-the-dashboard) |
 | `-webhook-url`, `-digest-every` | none | Budget and plan-limit alerts and periodic digests to Slack/Discord-style webhooks |
-| `-limit-alerts` | `80,95,100` | With `-webhook-url` and `-limits-file`, the percentages at which a plan-limit window alerts; `off` disables |
+| `-ntfy-url`, `-ntfy-token-file` | none | The same to an ntfy topic; see [Alerts](#alerts) |
+| `-email-to`, `-email-from`, `-smtp-server`, `-smtp-tls`, `-smtp-username`, `-smtp-password-file` | none | The same by email; see [Alerts](#alerts) |
+| `-limit-alerts` | `80,95,100` | With `-limits-file` and any of the three channels, the percentages at which a plan-limit window alerts; `off` disables |
 | `-tags-file` | none | JSON `{ "tag": ["/project/prefix", ...] }` for cost-centre reporting |
 | `-limits-file` | none | Subscription accounts and their usage windows; see [Plan limits](#plan-limits) |
+| `-plans-file` | none | Changes to the built-in table of subscription prices; see [Plan advisor](#plan-advisor) |
 | `-provider-usage` | off | For `push` and `serve-and-scan`, read Claude's and Antigravity's own limit utilization (Claude Code's local OAuth token; `agy usage`) |
 | `-developer` | none | Who scanned, pushed or proxied usage belongs to (an issued ingest token's developer overrides it) |
 | `-default-developer` | none | For a server: who usage belongs to when nothing names a developer, and who its own tokens sign in as (also `DASHD_DEFAULT_DEVELOPER`); see [Team features](#team-features) |
 | `-oidc-issuer`, `-oidc-client-id`, `-oidc-client-secret-file`, `-public-url` | none | Sign-in with OpenID Connect; see [Single sign-on](#single-sign-on-openid-connect) |
 | `-otel-every` | `0` | For `serve` and `serve-and-scan`, export new calls to an OpenTelemetry collector on this interval; see [OpenTelemetry export](#opentelemetry-export) |
-| `-budgets-file` | none | For `proxy`, budgets to alert on, throttle or block; see [Budget enforcement](#budget-enforcement) |
+| `-budgets-file` | none | For `proxy`, budgets to alert on, throttle or block; for a server, the same file, to edit in the Admin view. See [Budget enforcement](#budget-enforcement) |
+
+### Config file
+
+Any of these settings can live in a JSON file instead of a long command line. The keys are the flag names without the dash. Put settings for a single command under that command's name; they win over the shared ones:
+
+```json
+{
+  "tz": "Australia/Melbourne",
+  "models-refresh": "24h",
+  "limits-file": "~/.config/dashd/limits.json",
+  "serve-and-scan": {
+    "addr": "127.0.0.1:8753",
+    "backup-every": "24h",
+    "backup-keep": 14
+  },
+  "push": {
+    "remote": "https://dashd.example.com",
+    "ingest-token-file": "~/.config/dashd/ingest.token",
+    "interval": "1m"
+  }
+}
+```
+
+A service then runs just `dashd push`. dashd reads `-config <path>`, else `DASHD_CONFIG`, else the default file if there is one: `~/.config/dashd/config.json` on Linux, `~/Library/Application Support/dashd/config.json` on macOS, `%AppData%\dashd\config.json` on Windows. A file you name must exist. `-config ""` reads none.
+
+- **Order.** The command line wins, then environment variables, then the file, then the defaults. `dashd config` shows the result and where each value came from; `dashd config push` does so for `push`.
+- **Types.** Durations are strings (`"30s"`), numbers and `true`/`false` are plain JSON, and lists are the same comma-separated strings the flags take. A leading `~/` is your home directory. An unknown key or a wrong type stops dashd with an error that names the key.
+- **Commands.** `serve` and `serve-and-scan` are separate commands with separate settings. A shared `db` does not apply to `push` and `status`, which keep their own `state-db`.
+- **Command line only.** Flags that ask for a single run to do something (`-yes`, `-once`, `-resync`, `-sql`, `-since`, `-out`, everything specific to `prune`, `token` and `user`) and `-insecure-no-auth` are refused in the file. A shared `developer` is not used by `token`, `developer` or `user`.
+- **Secrets.** Prefer the `-file` settings, which keep each token in its own file. dashd warns if a config file that holds a token can be read by other users.
 
 ## How it works
 
@@ -323,7 +368,7 @@ docker pull ghcr.io/tonym128/dashd:latest
 docker compose up -d
 ```
 
-To pin or roll back to a specific release, set `image: ghcr.io/tonym128/dashd:vX.Y.Z` in `docker-compose.yml`. A release that changes the schema also backs the database up on its own first, to `dashboard.db.bak-v<old version>` beside it. An older build refuses to open a newer schema, so roll back by restoring the backup, not by pinning alone.
+To pin or roll back to a specific release, set `image: ghcr.io/tonym128/dashd:vX.Y.Z` in `docker-compose.yml`. A release that changes the schema also backs the database up on its own first, to `dashboard.db.bak-v<old version>` beside it. An older build refuses to open a newer schema, so roll back by [restoring the backup](#restoring-a-backup), not by pinning alone.
 
 Upgrade the server before the push agents when a release adds fields that agents send: an older server ignores what it doesn't know.
 
@@ -337,6 +382,28 @@ systemctl --user restart dashd-push.service   # Linux (systemd)
 ```
 
 `dashd-tray` checks for a new release daily and offers **Update to vX.Y.Z** in its menu; choosing it installs the release and restarts the app. With `-auto-update` (saved by `-save`) it installs new releases without asking. `dashd-tray -update` updates from the command line. The download is checked against the release's `dashd-tray_checksums.txt` first, and on macOS the whole app bundle is replaced. Its saved settings are kept.
+
+### Restoring a backup
+
+Stop everything that uses the database first: the server, and any scheduled `dashd scan`.
+
+```bash
+dashd restore -list                 # backups beside the database, and in -backup-dir if given
+dashd restore -validate FILE        # validate one and compare it with the current database; changes nothing
+dashd restore FILE                  # the same, then ask and replace it (-yes skips the question)
+
+# Docker, with the compose file above
+docker compose stop dashd
+docker compose run --rm dashd restore -db /var/lib/dashd/dashboard.db /var/lib/dashd/pre-upgrade.bak
+docker compose up -d
+```
+
+The backup must be a dashd database, pass SQLite's integrity check and have a schema version this build supports. The current database is saved beside the restored one as `dashboard.db.before-restore-<time>.bak`, with anything still in its WAL; restore that file to undo. Nothing removes these copies for you. If any step fails, the current database stays in place.
+
+- **Usage since the backup.** The next scan reads what the logs gained since the backup, without counting anything twice. Push agents notice the change and resend their history. Calls whose logs are gone exist only in the saved copy.
+- **Everything else goes back too.** Issued tokens and sign-on users are as they were, so check `dashd token list` and `dashd user list` for access you have revoked since. Calls pruned since the backup return, and calls sent to OpenTelemetry since are sent again.
+- **Older schemas** are restored as they are. The next command that opens the database migrates it, so to go back to an older release, start that release next.
+- **In-use check.** `restore` refuses while any process on the same system has the database open, even an idle server. It relies on file locks, which don't reach across machines on most network filesystems, or between a Docker Desktop container and its host. A server started in the instant the file is swapped can exit with an error; start it again.
 
 ### Keeping pricing current & verifying health
 
@@ -391,7 +458,7 @@ Claude and Antigravity report their own readings (below). For Codex and Gemini C
 
 ### Alerts
 
-With `-webhook-url` set, the server posts an alert when a window reaches each of the `-limit-alerts` thresholds (80%, 95% and 100% by default):
+With a webhook, ntfy topic or email address set, the server sends an alert when a window reaches each of the `-limit-alerts` thresholds (80%, 95% and 100% by default):
 
 ```
 ⚠️ dashd: Claude Pro 5-hour window is at 95% by the provider's own reading, resets in 1h20m; at this pace it reaches the limit in 40m.
@@ -401,13 +468,68 @@ With `-webhook-url` set, the server posts an alert when a window reaches each of
 - A window re-arms only when it drops 10 points below the first threshold, as it does at a reset. The gap stops a rolling window that hovers near a threshold from alerting again and again.
 - Alerts use the provider's own reading wherever there is one.
 
-Any Slack-, Discord- or Mattermost-style webhook works. For [ntfy](https://ntfy.sh), use its template parameters, so the message comes from the JSON `text` field. Use `auth` for a token on a protected server: the base64url of `Bearer tk_…`, without padding.
+Budget alerts and digests go the same way. There are three channels, which you can use alone or together:
 
+| Channel | Set |
+|---|---|
+| Webhook (Slack, Discord, Mattermost) | `-webhook-url` |
+| [ntfy](https://ntfy.sh) | `-ntfy-url` with the topic's URL, and `-ntfy-token-file` if the topic needs an access token |
+| Email | `-email-to` (comma-separated), `-email-from`, `-smtp-server` and, if the server needs a sign-in, `-smtp-username` and `-smtp-password-file` |
+
+As environment variables, which keep secrets off the command line:
+
+```bash
+DASHD_WEBHOOK_URL=https://hooks.slack.com/services/...
+
+DASHD_NTFY_URL=https://ntfy.example.com/dashd-alerts
+DASHD_NTFY_TOKEN=tk_...
+
+DASHD_EMAIL_TO=you@example.com,team@example.com
+DASHD_EMAIL_FROM=dashd@example.com
+DASHD_SMTP_SERVER=smtp.example.com:587
+DASHD_SMTP_USERNAME=dashd@example.com
+DASHD_SMTP_PASSWORD=...
 ```
--webhook-url 'https://ntfy.example.com/dashd-alerts?tpl=yes&t=dashd&md=yes&m=%7B%7B.text%7D%7D'
-```
+
+- **Failures:** each channel keeps its own record of what it has sent. One that is down is retried every 5 minutes, and the others are not sent the message again.
+- **A new channel** is told about anything already over budget or past a threshold, and with `-digest-every` gets its first digest straight away.
+- **ntfy:** digests and forecasts have default priority, a crossed budget or threshold high, and a limit reached or a proxy budget that blocks urgent. If you used the webhook with ntfy's template parameters, it still works; to switch, move the bare topic URL to `-ntfy-url` and unset `-webhook-url`, or you will get both.
+- **Email:** messages are plain text. The connection is always encrypted: with TLS from the start on port 465, and with STARTTLS on any other port (587 if you give none). A server that offers no STARTTLS is refused. `-smtp-tls none` allows an unencrypted local relay, but never with a password.
+- **Try it:** `dashd digest` with the same settings sends a digest to every channel at once.
 
 The tray app also shows a desktop notification when any of its windows turns amber or red. Turn that off with `-notify=false`.
+
+### Plan advisor
+
+The Planning view, `GET /api/plan-advice` and `dashd plans` compare what your last whole calendar months would have cost per token with the fee of your subscription and of the same provider's other plans, and say which would have been cheapest.
+
+```bash
+dashd plans                                        # the last 3 whole months
+dashd plans -months 6 -limits-file limits.json
+dashd plans -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token
+```
+
+- **Every figure is an estimate.** Pay-per-token is your recorded calls at list prices. Use of a provider's web or phone apps isn't recorded, though it counts against a plan.
+- **Prices come from a dated table.** Each fee was read from the provider's own pricing page, and the page and date are shown beside it. They are US dollars, billed monthly, before tax. The table covers Claude, ChatGPT (Codex), Google AI (Antigravity) and GitHub Copilot plans for one person.
+- **Whether you would have fitted in a plan is mostly unknown, and dashd says so.** Providers rarely publish allowances in tokens. dashd makes the claim only from your own evidence: a limit in your `-limits-file`, or the provider's reading of your account, scaled by a multiple the provider publishes. Today only Claude publishes multiples that cover the coding agent. An answer near the limit is reported as too close to call.
+- **Cheaper plans it can't vouch for are listed apart** and never named as the cheapest.
+- Months still running, or in which your history starts, are shown but not compared. Calls to unpriced models are counted, and weaken the verdict. With several people's usage or a project, model or machine filter in view there is no verdict, because a fee covers one person's whole usage.
+
+To tell it which plan you have, add it under Subscription value on the Planning view, or set `plan` on the account in the limits file (`"plan": "Claude Max"`). Your own fee is used where you gave one. Accounts that list separate `machines` are compared separately.
+
+`-plans-file` changes the table, for local prices or a plan it lacks. An entry with a known `id` changes only the fields it gives:
+
+```json
+{
+  "plans": [
+    {"id": "claude-max", "monthly_usd": 110},
+    {"id": "copilot-max", "remove": true},
+    {"id": "acme-one", "provider": "Acme", "name": "Acme One", "monthly_usd": 15, "agents": ["opencode"], "source": "https://acme.example/pricing", "checked": "2026-12-01"}
+  ]
+}
+```
+
+The built-in entries are in [`internal/plans/plans.json`](internal/plans/plans.json).
 
 ### The provider's own reading (optional)
 
@@ -437,6 +559,46 @@ While the weekly limit is spent, agy turns that group's 5-hour limit off, and da
 dashd push -remote https://dashd.example.com -ingest-token-file ~/.config/dashd/ingest.token -provider-usage
 dashd status -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token   # shows the windows
 ```
+
+### Waiting for room
+
+`dashd wait` holds a script back until a plan has room, so a batch job doesn't spend the allowance you need for the day:
+
+```bash
+dashd wait -limits-file ~/.config/dashd/limits.json -until-limit 50 && ./run-my-batch-job
+dashd wait -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token \
+  -account "Claude Max" -window 5-hour -until-limit 30 -max-wait 6h && ./run-my-batch-job
+```
+
+It exits 0 once every chosen window is at or below `-until-limit` percent. It reads the local database with `-limits-file`, or a server's own limits with `-remote` and a read token.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-until-limit` | `50` | The percentage to wait for, from 0 up to (not including) 100 |
+| `-account`, `-agent`, `-window` | all | Which windows count: comma-separated account names, agents and window names from the limits file. A name that picks nothing is an error |
+| `-max-wait` | `0` (no limit) | Give up after this long, such as `6h` |
+| `-check` | off | Look once and exit with a code, without waiting |
+| `-max-age` | `15m` | How old a figure may be and still count |
+| `-quiet` | off | Print nothing but errors (and the `-json` result) |
+| `-json` | off | Print the result as JSON: `result`, `until_percent`, `waited_seconds`, `error`, and each window's `state`, `percent`, `source`, `reset` and `reason` |
+
+| Exit code | Meaning |
+|---|---|
+| `0` | There is room |
+| `1` | It cannot run: no database or limits, a name that picks no window, or a refused token |
+| `2` | Bad command line |
+| `4` | `-max-wait` passed first |
+| `5` | `-check` only: a window is above the level |
+| `6` | `-check` only: a window's usage is unknown, or the server could not be reached |
+| `130` | Interrupted by Ctrl-C or SIGTERM |
+
+**Unknown is never room.** A window counts only on a figure that is known and current:
+
+- While the provider's window is running, its own reading decides. If that reading is older than `-max-age`, the window is unknown, even when dashd's estimate is low: the estimate can't see usage outside dashd.
+- With no reading, or once the window has reset since the last one, dashd's estimate decides. It needs a `limit_tokens` or `limit_usd`, and a clean scan, a healthy push or a new call within `-max-age`. If you scan from cron, set `-max-age` above the cron interval.
+- With several machines pushing, one recent push is enough, because a machine that is switched off is not a fault. Usage on a machine that has stopped reporting is not seen.
+
+It looks every minute, or sleeps towards the reset when that is all that can help, looking at least every 15 minutes. Server outages are retried and never count as room. Progress goes to stderr when the situation changes, and the result to stdout. The wait survives clock changes and suspend, and time spent suspended may not count towards `-max-wait`. A server older than this command does not say how recent its estimates are, so with one only provider readings count.
 
 ## Status line
 
@@ -579,6 +741,34 @@ Developers follow the Team view's rule. Those who keep their usage private are f
 
 The same board is at `GET /api/leaderboard?by=model&metric=cost&limit=10&range=7d` and through the `get_leaderboard` MCP tool.
 
+## Cost by commit, branch and pull request
+
+With `-git` on `serve-and-scan` or `push`, the Planning view ranks commits, branches or pull requests by what they cost. It follows the page's filters, sorts by any column, and links each commit and pull request to its page on github.com, gitlab.com, bitbucket.org or codeberg.org.
+
+**It is an estimate.** No log says which commit a call led to. Each call is charged, whole, to at most one commit:
+
+1. Claude Code records the git branch on every call. A call on a feature branch goes to the next commit on that branch within 14 days, and work after the last commit goes to the pull request until it is merged.
+2. A call on `main`, `master` or `trunk` goes to the branch the same session went on to create, or else to the next commit made on that branch directly.
+3. Other agents' calls, and those from before `-git` was on, go to the project's next commit within 3 days. The *By branch* column shows how much of each figure rests on a recorded branch rather than on time.
+
+What matches nothing (work never committed, or not yet) is listed as *Unattributed*, so the parts add up to the same total as the rest of the dashboard. A rebased or amended commit is counted once. Commits with no recorded usage are counted, not listed. The branch view reports the branch the log recorded, so work started on `main` stays under `main` there.
+
+Pull request numbers come only from the local repository: merge commits (`Merge pull request #12 from ...`), squash merges (`Title (#12)`) and pull request refs you have already fetched. dashd never contacts the host, and runs no git command that writes or fetches. A pull request merged by rebase leaves no number behind, and a commit is only on the host once it is pushed.
+
+Commit subjects and branch names can be sensitive. Nothing of them is recorded without `-git`. With `-redact-titles`, `push` leaves subjects out and sends branch names other than `main`, `master` and `trunk` as hashes; `-redact-paths` covers the project paths. Developers who keep their usage private have their work counted in one unnamed *Private* row, as on the Team view.
+
+The same ranking is at `GET /api/commits?by=commit&sort=cost&limit=100&range=30d`.
+
+## Compare
+
+The Compare view sets up to six machines, projects or developers side by side over the page's range and filters: spend, calls, sessions, tokens, cache hit rate and cost per call, each one's top models, projects and agents, and spend per day on one scale. Figures after the first column show their difference from it. **Compare side by side** on the Machines and Projects tables and in the Team view opens it, and the two with the highest spend are compared until you choose others.
+
+The choice is in the address, so a comparison can be linked, bookmarked or kept as a saved view: `/?range=30d&compare=machine&with=laptop&with=build-box#compare`.
+
+Developers follow the Team view's rule. Only yourself and those who share can be chosen (an admin can choose anyone), the rest are counted without names, and a link naming a private developer is refused.
+
+The same data is at `GET /api/compare?by=machine&with=laptop&with=build-box&range=30d`. Repeat `with` for each one; leave it out for the two with the highest spend.
+
 ## Cost-saving recommendations
 
 `dashd optimize` reads the stored calls and suggests changes that would have cost less, each with the spend it applies to and the savings it could bring. It covers the last 30 days unless you pass `-since`/`-until` or other filter flags. Findings come in three groups:
@@ -641,8 +831,11 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/digest?days=7` | Usage digest (`format=markdown` for raw Markdown, JSON by default) |
 | `GET /api/stats` | Database totals, machines and per-source scan status |
 | `GET /api/limits` | Plan-limit windows: usage, share of the limit, reset, burn rate, projected limit time, provider reading |
+| `GET /api/plan-advice?months=3` | [Plan advisor](#plan-advisor): the last whole months per token, on your subscription and on the provider's other plans, with what is known about each |
 | `GET /api/line?session=<id>` | The status-line summary: today's, the week's and the month's spend, tokens, speed and top model, a session's cost, the tightest limit window. `fields`, `sep`, `format` and `output=text` render the line |
 | `GET /api/leaderboard?by=&metric=&limit=` | Ranks `model`, `agent`, `project`, `repo`, `machine` or `developer` by `cost`, `tokens`, `output`, `calls` or `tps`, with each entry's rank in the previous period; takes the usual filters |
+| `GET /api/commits?by=&sort=&limit=` | Spend by `commit`, `branch` or `pr` (an estimate), sorted by `cost`, `tokens`, `calls` or `recent`, with what is unattributed; takes the usual filters |
+| `GET /api/compare?by=&with=&with=` | Up to six of a `machine`, `project` or `developer` side by side: totals, cache hit rate, cost per call, top models, projects and agents, and daily spend; takes the usual filters |
 | `GET /api/analytics?session=<id>` | Session analytics: main agent vs subagents, tool follow-up costs, efficiency; with `session`, its context pressure and subagent sessions |
 | `GET /api/sessions` | Paginated sessions (`limit`, `offset`, `sort`, `q`) |
 | `GET /api/activity?range=86400&step=3600` | Activity buckets over the last `range` seconds, at `step`-second resolution |
@@ -722,6 +915,20 @@ dashd proxy \
 - **Per-request attribution:** optional headers `X-Dashd-Project`, `X-Dashd-Session`, and `X-Dashd-Agent` tag calls and are stripped before forwarding upstream.
 - **Server outages:** with `-remote`, calls the server can't take are kept on disk in `proxy-outbox/`, in the directory of `-db`, and sent oldest first when it's back, so they survive a proxy restart. This is the push agent's outbox in a separate directory. In a container, put that directory on a volume (for example `-db /var/lib/dashd/dashboard.db` with `/var/lib/dashd` mounted) so the queue also survives the container being recreated.
 
+### Response time and time to first token
+
+The proxy times each call it records, and the Models table shows the median and 95th percentile per model. Agent logs carry no such timing, so the **Measured** column says how many of a model's calls the figures cover, and a model with none shows a dash.
+
+- **Response:** from the moment the proxy starts forwarding the request until the last byte of the response arrives. It includes connecting and sending the request body.
+- **First token:** from the same moment until the first generated content has arrived: text, reasoning or a tool call, not the events that only open the stream. Only streamed responses have one.
+- **Not measured:** calls that failed or were cut off, were cancelled, were retried (by the proxy's connection, or by an SDK that sends `X-Stainless-Retry-Count`), or were delayed by a budget. Their timing is left empty, never zero.
+- **Percentiles:** by nearest rank, so each is the time of a real call. With fewer than 20 measured calls, the 95th percentile is the slowest one.
+- **Not the same as tokens/s:** that figure divides output tokens by the model time a log or engine reports (for Ollama and `llama-server`, their own timings), and covers scanned agents too.
+
+The proxy forwards each piece as it arrives and looks into it only once the response is over, so measuring does not delay a stream. `GET /api/summary` and the models export carry the figures per model (`response_calls`, `response_p50`, `response_p95` and the same for `first_token_`, in seconds); the calls export and the `call` table have `response_seconds` and `first_token_seconds`, empty when not measured.
+
+**Upgrading:** upgrade the server first, then the proxies. An older proxy keeps working with a newer server, and so do calls it had queued in its outbox; they have no latency. A newer proxy also works with an older server, but that server drops the latency of the calls it receives, and it can't be recovered later.
+
 ### Budget enforcement
 
 Budgets on the dashboard only alert. With `-budgets-file`, the proxy can also **stop or slow** requests once a budget is spent. This applies only to traffic routed through `dashd proxy`. Agents that call their vendor directly still count toward a budget, but can only be alerted on.
@@ -748,7 +955,7 @@ Budgets on the dashboard only alert. With `-budgets-file`, the proxy can also **
   - In local mode the ledger also re-reads stored spend every 30 seconds, so scanned agents count too.
   - With `-remote` it counts the proxy's own calls (priced locally for the purpose) and keeps them in `proxy-budgets.json` beside `-state-db`, so a restart does not reset a spent budget.
 - **Skipped requests:** they are still subject to budgets, so `X-Dashd-Skip` cannot get around a block. They are still not recorded, so nothing is counted twice.
-- **Events:** soft alerts, blocks and throttles are logged, appended to `budget-events.jsonl` (beside the database, or beside `-state-db` with `-remote`) and posted to `-webhook-url` if one is set.
+- **Events:** soft alerts, blocks and throttles are logged, appended to `budget-events.jsonl` (beside the database, or beside `-state-db` with `-remote`) and sent to the webhook, ntfy topic and email addresses that are set (see [Alerts](#alerts)).
 - **Overrides:** with `-admin-token`, an admin can lift a budget for a while. The override is logged as an event with its reason:
 
 ```bash
@@ -756,6 +963,23 @@ curl -H "Authorization: Bearer $ADMIN" http://127.0.0.1:8754/_dashd/budgets     
 curl -H "Authorization: Bearer $ADMIN" -d '{"budget":"daily cap","for":"2h","reason":"release"}' \
   http://127.0.0.1:8754/_dashd/budgets/override                                      # "*" for all; "for":"0" clears
 ```
+
+- **Changes:** the proxy re-reads its budgets file every 10 seconds, so an edit needs no restart. A file that is missing or not valid leaves the previous budgets in force and logs a warning. A budget that is new, or whose period, scope or match changed, starts from stored spend, or from zero with `-remote`.
+
+#### Editing budgets in the dashboard
+
+The Admin view adds, edits and deletes budgets, with each one's current use beside it. It needs admin access.
+
+- **Overall budgets** (daily and monthly) only alert. They are kept in the database. `-daily-budget` and `-monthly-budget` override them, and the page says so when they do.
+- **Proxy budgets** are edited in the server's own `-budgets-file`. Start the server and a proxy **on the same machine** with the same file:
+
+  ```bash
+  dashd serve -budgets-file /var/lib/dashd/budgets.json …
+  dashd proxy -budgets-file /var/lib/dashd/budgets.json -upstream …
+  ```
+
+  The server never sends budgets to a proxy. One on another machine reads its own file, which you edit there. The spend shown is what the server has recorded; a proxy with `-remote` counts only its own calls, so it can differ.
+- **Hand edits are safe:** a change keeps the file's permissions, owner, key order and any fields dashd does not know, and is refused if the file changed since the page read it. The server must be able to write to the file's directory; in a container, mount the directory, not the file alone.
 
 ## Team features
 

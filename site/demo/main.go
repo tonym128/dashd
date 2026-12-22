@@ -7,6 +7,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"log"
@@ -157,6 +159,10 @@ func write(st *store.Store, r *rand.Rand, d dev, agent, repo string, start time.
 		Path: "/demo/" + uid,
 	}
 	at := start
+	branch := ""
+	if agent == "claude" {
+		branch = fmt.Sprintf("work/%d", n/3)
+	}
 	ctx := 8000 + r.IntN(12000)
 	for i := range calls {
 		in := 200 + r.IntN(3000)
@@ -176,7 +182,7 @@ func write(st *store.Store, r *rand.Rand, d dev, agent, repo string, start time.
 		c := model.Call{SessionUID: uid, CallKey: fmt.Sprint(i), Agent: agent, Project: project, Machine: d.machine,
 			Model: mdl, Time: at, Day: at.Format("2006-01-02"), InputTokens: in, OutputTokens: out, CacheReadTokens: cr,
 			CacheWriteTokens: cw, TotalTokens: in + out + cr + cw, LLMSeconds: secs, CostUSD: cost, Priced: true,
-			Subagent: subagent, ToolUses: r.IntN(4), Compacted: compacted}
+			Subagent: subagent, ToolUses: r.IntN(4), Compacted: compacted, Branch: branch}
 		sess.Calls = append(sess.Calls, c)
 		for t := range c.ToolUses {
 			sess.ToolCalls = append(sess.ToolCalls, model.ToolCall{SessionUID: uid, Agent: agent, Project: project,
@@ -184,6 +190,14 @@ func write(st *store.Store, r *rand.Rand, d dev, agent, repo string, start time.
 				Time: at.Add(time.Duration(secs * float64(time.Second))), Seconds: 0.2 + r.Float64()*4, IsError: r.IntN(25) == 0})
 		}
 		at = at.Add(time.Duration(secs*float64(time.Second)) + time.Duration(5+r.IntN(90))*time.Second)
+	}
+	// Two sessions in three end in a commit.
+	if n%3 != 0 && subagent == "" {
+		sum := sha256.Sum256([]byte(uid))
+		if err := st.SaveCommits(d.machine, []model.Commit{{Project: project, Hash: hex.EncodeToString(sum[:20]), TS: at.Unix(),
+			Authored: at.Unix(), Subject: sess.Title, Branch: fmt.Sprintf("work/%d", n/3), PR: n / 3, Developer: d.name}}); err != nil {
+			log.Fatal(err)
+		}
 	}
 	if err := st.ReplaceSession(sess); err != nil {
 		log.Fatal(err)
