@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -104,6 +105,9 @@ func fixture(t *testing.T, at time.Time) []model.SessionWrite {
 // addedColumns are the `call` columns migrations have added since v0.
 var addedColumns = []string{"cache_write_1h_tokens", "subagent", "tool_uses", "compacted", "developer"}
 
+// addedNullableColumns are the ones that are NULL when unknown.
+var addedNullableColumns = []string{"response_seconds", "first_token_seconds"}
+
 // addedSessionColumns are the `session` columns migrations have added since
 // v0, besides machine and ingested_at.
 var addedSessionColumns = []string{"parent_uid", "subagent", "developer"}
@@ -121,6 +125,11 @@ func openV0(t *testing.T, path string) {
 	// dropped again below, so what the tests open is a v0 table holding v0 data.
 	for _, col := range addedColumns {
 		if _, err := db.Exec("ALTER TABLE call ADD COLUMN " + col + " INTEGER NOT NULL DEFAULT 0"); err != nil {
+			t.Fatalf("seed: add %s: %v", col, err)
+		}
+	}
+	for _, col := range addedNullableColumns {
+		if _, err := db.Exec("ALTER TABLE call ADD COLUMN " + col + " REAL"); err != nil {
 			t.Fatalf("seed: add %s: %v", col, err)
 		}
 	}
@@ -168,7 +177,7 @@ func openV0(t *testing.T, path string) {
 			t.Fatalf("seed: drop session.%s: %v", col, err)
 		}
 	}
-	for _, col := range addedColumns {
+	for _, col := range slices.Concat(addedColumns, addedNullableColumns) {
 		if _, err := db.Exec("ALTER TABLE call DROP COLUMN " + col); err != nil {
 			t.Fatalf("seed: drop %s: %v", col, err)
 		}

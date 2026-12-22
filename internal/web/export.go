@@ -27,7 +27,7 @@ func CSVSafe(s string) string {
 
 var callCSVHeader = []string{"session_uid", "call_key", "agent", "project", "machine", "model", "time", "day",
 	"input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "reasoning_tokens",
-	"total_tokens", "llm_seconds", "cost_usd", "priced", "ingested_at"}
+	"total_tokens", "llm_seconds", "cost_usd", "priced", "ingested_at", "response_seconds", "first_token_seconds"}
 
 // WriteCallsCSV streams every call matching f as CSV.
 func WriteCallsCSV(ctx context.Context, st *store.Store, f store.Filter, w io.Writer) error {
@@ -40,7 +40,7 @@ func WriteCallsCSV(ctx context.Context, st *store.Store, f store.Filter, w io.Wr
 			CSVSafe(c.Model), rfc3339(c.TS), c.Day,
 			i64(c.InputTokens), i64(c.OutputTokens), i64(c.CacheReadTokens), i64(c.CacheWriteTokens),
 			i64(c.ReasoningTokens), i64(c.TotalTokens), f64(c.LLMSeconds, 3), f64(c.CostUSD, 6),
-			strconv.FormatBool(c.Priced), rfc3339(c.IngestedAt)})
+			strconv.FormatBool(c.Priced), rfc3339(c.IngestedAt), optF64(c.ResponseSeconds, 3), optF64(c.FirstTokenSeconds, 3)})
 	})
 	if err != nil {
 		return err
@@ -84,6 +84,14 @@ func rfc3339(ts int64) string {
 }
 func i64(v int64) string          { return strconv.FormatInt(v, 10) }
 func f64(v float64, p int) string { return strconv.FormatFloat(v, 'f', p, 64) }
+
+// optF64 leaves the cell empty for a value that was never measured.
+func optF64(v *float64, p int) string {
+	if v == nil {
+		return ""
+	}
+	return f64(*v, p)
+}
 
 // handleExport serves server-side exports of any table, respecting the
 // current filter and not capped at what the page rendered.
@@ -149,7 +157,9 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		for _, row := range rows {
 			cells := make([]string, len(row))
 			for i, v := range row {
-				cells[i] = CSVSafe(fmt.Sprint(v))
+				if v != nil {
+					cells[i] = CSVSafe(fmt.Sprint(v))
+				}
 			}
 			_ = cw.Write(cells)
 		}
@@ -211,14 +221,23 @@ func (s *Server) exportTable(ctx context.Context, kind string, f store.Filter) (
 		if err != nil {
 			return nil, nil, err
 		}
+		lat, err := s.store.ModelLatencies(ctx, f)
+		if err != nil {
+			return nil, nil, err
+		}
 		for _, m := range ms {
+			l := latencyJSON(lat[m.Model])
 			rows = append(rows, []any{m.Model, m.Calls, m.TotalTokens, m.InputTokens, m.OutputTokens, m.CacheReadTokens,
 				m.CacheWriteTokens, m.ReasoningTokens, m.LLMSeconds, f64(m.Cost, 6), f64(ratio(m.Cost, float64(m.Calls)), 6),
-				f64(ratio(m.Cost*1000, float64(m.OutputTokens+m.ReasoningTokens)), 6), m.Unpriced})
+				f64(ratio(m.Cost*1000, float64(m.OutputTokens+m.ReasoningTokens)), 6), m.Unpriced,
+				l["response_calls"], l["response_p50"], l["response_p95"],
+				l["first_token_calls"], l["first_token_p50"], l["first_token_p95"]})
 		}
 		return []string{"model", "calls", "total_tokens", "input_tokens", "output_tokens", "cache_read_tokens",
 			"cache_write_tokens", "reasoning_tokens", "llm_seconds", "cost_usd", "cost_per_call",
-			"cost_per_1k_output", "unpriced_calls"}, rows, nil
+			"cost_per_1k_output", "unpriced_calls",
+			"response_calls", "response_p50_seconds", "response_p95_seconds",
+			"first_token_calls", "first_token_p50_seconds", "first_token_p95_seconds"}, rows, nil
 	case "machines":
 		ms, err := s.store.MachinesBreakdown(ctx, f)
 		if err != nil {

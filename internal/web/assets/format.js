@@ -16,6 +16,15 @@ export function formatDuration(seconds) {
     }
 }
 
+// Latency needs the milliseconds formatDuration rounds away.
+export function formatLatency(seconds) {
+    const s = Number(seconds);
+    if (s < 0.9995) return Math.max(1, Math.round(s * 1000)) + ' ms';
+    if (s < 9.995) return s.toFixed(2) + ' s';
+    if (s < 59.95) return s.toFixed(1) + ' s';
+    return formatDuration(s);
+}
+
 export function formatFullNumber(value) {
     const n = Number(value) || 0;
     return String(Math.round(n));

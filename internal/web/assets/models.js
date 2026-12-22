@@ -3,11 +3,11 @@
 import { escapeHtml, formatMoney, dashdRefreshers } from './util.js';
 import { dashboardData, refillArray } from './data.js';
 import { emptyRow, sortData, setupSorting, updateSortIcons } from './datatable.js';
-import { formatFullNumber, formatCompactNumber, tokenTitle } from './format.js';
+import { formatFullNumber, formatCompactNumber, formatLatency, tokenTitle } from './format.js';
 import { filterLink } from './links.js';
 
 // Columns in the table: the Go test holds the template and the cells to this.
-const MODELS_COLUMNS = 13;
+const MODELS_COLUMNS = 16;
 
 const models = (dashboardData.models || []).slice();
 let modelSort = { field: 'cost', asc: false };
@@ -21,6 +21,25 @@ function indexProviders() {
     });
 }
 indexProviders();
+
+// Median and 95th percentile of the calls that were measured, or a dash. A model
+// nobody proxied has no latency, which is not the same as a latency of zero.
+function latencyCell(m, name) {
+    const measured = Number(m[name + '_calls']) || 0;
+    const title = `measured on ${formatFullNumber(measured)} of ${formatFullNumber(m.messages)} calls`;
+    if (!measured) return `<td class="numeric" title="${title}">–</td>`;
+    return `<td class="numeric" title="median · 95th percentile, ${title}">${formatLatency(m[name + '_p50'])} <span class="muted">· ${formatLatency(m[name + '_p95'])}</span></td>`;
+}
+
+// How many of a model's calls the latency columns speak for. First token has
+// its own count when some measured calls were not streamed.
+function coverageCell(m) {
+    const response = Number(m.response_calls) || 0;
+    const first = Number(m.first_token_calls) || 0;
+    const streamed = response && first !== response ? ` <span class="muted">(first token ${formatCompactNumber(first)})</span>` : '';
+    const title = `response time measured on ${formatFullNumber(response)} and first token on ${formatFullNumber(first)} of ${formatFullNumber(m.messages)} calls`;
+    return `<td class="numeric" title="${title}">${formatCompactNumber(response)} of ${formatCompactNumber(m.messages)}${streamed}</td>`;
+}
 
 function renderModels() {
     const tbody = document.getElementById('models-tbody');
@@ -60,6 +79,9 @@ function renderModels() {
                     </div>
                     ${m.pct.toFixed(1)}%
                 </td>
+                ${latencyCell(m, 'first_token')}
+                ${latencyCell(m, 'response')}
+                ${coverageCell(m)}
             </tr>
         `;
     }).join('');

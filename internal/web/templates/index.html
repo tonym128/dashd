@@ -424,6 +424,7 @@
       <span>Models</span>
       <a id="export-models-csv" class="btn btn-secondary" data-export="models" href="/api/export?kind=models">Export CSV</a>
     </div>
+    <p class="section-note">First token and Response show the median, then the 95th percentile, of calls timed by <code>dashd proxy</code>: from forwarding the request to the first generated content of a streamed response, and to the last byte. Measured says how many calls that is; agent logs do not record it. Tokens/s is separate: output tokens over the model time each log or engine reports.</p>
     <table id="models-table">
       <thead>
         <tr>
@@ -440,6 +441,9 @@
           <th class="numeric" data-sort="per_call">$/call <span class="sort-icon">▼</span></th>
           <th class="numeric" data-sort="per_1k_output">$/1K out <span class="sort-icon">▼</span></th>
           <th class="numeric" data-sort="pct">Share <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="first_token_p50">First token <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="response_p50">Response <span class="sort-icon">▼</span></th>
+          <th class="numeric" data-sort="response_calls">Measured <span class="sort-icon">▼</span></th>
         </tr>
       </thead>
       <tbody id="models-tbody"></tbody>

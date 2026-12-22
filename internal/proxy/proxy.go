@@ -248,9 +248,11 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// User-Agent say "do not record this", and must not also mean "spend
 	// without limit". What is skipped is the recording, so a skipped call
 	// is counted from the scanned logs, never twice.
+	throttled := false
 	if p.cfg.Gate != nil {
 		attrs := budget.Attrs{Agent: reqMeta.agent, Model: reqMeta.reqModel, Machine: p.cfg.Machine, Project: reqMeta.project, Developer: p.cfg.Developer}
-		if !p.gate(w, r, kind, attrs) {
+		var ok bool
+		if ok, throttled = p.gate(w, r, kind, attrs); !ok {
 			return
 		}
 	}
@@ -261,9 +263,11 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var tries attempts
+	traced := tries.trace(r)
 	start := p.now()
-	capW := newCaptureResponseWriter(w)
-	p.reverse.ServeHTTP(capW, r)
+	capW := newCaptureResponseWriter(w, func() time.Duration { return p.now().Sub(start) })
+	p.reverse.ServeHTTP(capW, traced)
 	elapsed := p.now().Sub(start)
 
 	if capW.status < 200 || capW.status >= 300 {
@@ -271,7 +275,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	raw := capW.bytes()
-	if strings.EqualFold(capW.Header().Get("Content-Encoding"), "gzip") {
+	wire := raw
+	gzipped := strings.EqualFold(capW.Header().Get("Content-Encoding"), "gzip")
+	if gzipped {
 		if decompressed, err := gunzip(raw); err == nil {
 			raw = decompressed
 		}
@@ -334,6 +340,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		TotalTokens:        total,
 		LLMSeconds:         llmSecs,
 	}
+	// A throttled or retried call spent time that is not the model's.
+	if !throttled && tries.n.Load() <= 1 && !clientRetry(r.Header) {
+		call.ResponseSeconds, call.FirstTokenSeconds = capW.measure(kind, capW.Header().Get("Content-Type"), gzipped, wire, raw)
+	}
 
 	if p.cfg.Free {
 		call.CostUSD = 0
@@ -364,14 +374,15 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // gate applies the budgets to a request: it may wait, or answer 429 itself.
-// It reports whether the request should go on to the upstream.
-func (p *Proxy) gate(w http.ResponseWriter, r *http.Request, kind endpointKind, a budget.Attrs) bool {
+// It reports whether the request should go on to the upstream, and whether it
+// was held back first.
+func (p *Proxy) gate(w http.ResponseWriter, r *http.Request, kind endpointKind, a budget.Attrs) (ok, throttled bool) {
 	d := p.cfg.Gate.Check(a)
 	if d.Block {
 		p.blocked.Add(1)
 		p.log.Info("proxy refused a request over budget", "budget", d.Budget, "model", a.Model, "agent", a.Agent)
 		writeBudgetError(w, kind, d)
-		return false
+		return false, false
 	}
 	if d.Delay > 0 {
 		p.delayed.Add(1)
@@ -380,10 +391,10 @@ func (p *Proxy) gate(w http.ResponseWriter, r *http.Request, kind endpointKind, 
 		select {
 		case <-t.C:
 		case <-r.Context().Done():
-			return false
+			return false, true
 		}
 	}
-	return true
+	return true, d.Delay > 0
 }
 
 // writeBudgetError answers a refused request with a 429 in the error shape
@@ -462,10 +473,19 @@ type captureResponseWriter struct {
 	head   bytes.Buffer
 	tail   bytes.Buffer
 	total  int
+	// dropped is set once part of the body between head and tail is gone.
+	dropped bool
+
+	// Arrival times, for latency.go: elapsed reads the time since the
+	// request was forwarded, last is the latest arrival.
+	elapsed     func() time.Duration
+	marks       []mark
+	last        time.Duration
+	writeFailed bool
 }
 
-func newCaptureResponseWriter(w http.ResponseWriter) *captureResponseWriter {
-	return &captureResponseWriter{ResponseWriter: w, status: http.StatusOK}
+func newCaptureResponseWriter(w http.ResponseWriter, elapsed func() time.Duration) *captureResponseWriter {
+	return &captureResponseWriter{ResponseWriter: w, status: http.StatusOK, elapsed: elapsed}
 }
 
 func (w *captureResponseWriter) WriteHeader(code int) {
@@ -474,8 +494,12 @@ func (w *captureResponseWriter) WriteHeader(code int) {
 }
 
 func (w *captureResponseWriter) Write(p []byte) (int, error) {
-	w.capture(p)
-	return w.ResponseWriter.Write(p)
+	w.capture(p, w.elapsed())
+	n, err := w.ResponseWriter.Write(p)
+	if err != nil {
+		w.writeFailed = true
+	}
+	return n, err
 }
 
 func (w *captureResponseWriter) Flush() {
@@ -488,10 +512,14 @@ func (w *captureResponseWriter) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
-func (w *captureResponseWriter) capture(p []byte) {
+func (w *captureResponseWriter) capture(p []byte, at time.Duration) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.total += len(p)
+	w.last = at
+	if len(w.marks) < maxMarks {
+		w.marks = append(w.marks, mark{end: w.total, at: at})
+	}
 	const headLimit = 64 << 10 // 64 KiB for Anthropic message_start / initial headers
 	if w.head.Len() < headLimit {
 		rem := headLimit - w.head.Len()
@@ -511,6 +539,7 @@ func (w *captureResponseWriter) capture(p []byte) {
 		var next bytes.Buffer
 		next.Write(keep)
 		w.tail = next
+		w.dropped = true
 	}
 }
 
@@ -522,7 +551,12 @@ func (w *captureResponseWriter) bytes() []byte {
 	}
 	out := make([]byte, 0, w.head.Len()+1+w.tail.Len())
 	out = append(out, w.head.Bytes()...)
-	out = append(out, '\n')
+	if w.dropped {
+		// The tail starts mid-line; keep that fragment off the head's last
+		// line. An intact body must not gain a byte: it may be compressed,
+		// or one JSON document.
+		out = append(out, '\n')
+	}
 	out = append(out, w.tail.Bytes()...)
 	return out
 }
@@ -652,8 +686,7 @@ func parseResponse(kind endpointKind, contentType string, raw []byte) (parsedUsa
 	if len(raw) == 0 {
 		return parsedUsage{}, false
 	}
-	isSSE := strings.Contains(strings.ToLower(contentType), "text/event-stream") ||
-		bytes.HasPrefix(raw, []byte("data:")) || bytes.HasPrefix(raw, []byte("event:"))
+	isSSE := isEventStream(contentType, raw)
 
 	switch kind {
 	case endpointOllama:

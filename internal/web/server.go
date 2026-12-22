@@ -437,6 +437,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	var totals store.Totals
 	var daily, burnDaily []store.DayBucket
 	var models []store.ModelStat
+	var latencies map[string]model.Latency
 	var projects []store.ProjectStat
 	var machines []store.MachineStat
 	var tools []store.ToolStat
@@ -486,6 +487,9 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 			yesterdayByNow = &t
 		}
 		if models, err = st.Models(ctx, filter); err != nil {
+			return err
+		}
+		if latencies, err = st.ModelLatencies(ctx, filter); err != nil {
 			return err
 		}
 		if projects, err = st.Projects(ctx, filter); err != nil {
@@ -541,7 +545,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	payload := map[string]any{
 		"generatedEpoch":  now.Unix(),
 		"dailyStats":      dailyJSON(daily),
-		"models":          modelsJSON(models, totals.Cost),
+		"models":          modelsJSON(models, latencies, totals.Cost),
 		"providers":       providersJSON(provStats),
 		"projects":        projectsJSON(projects, projectModels, projectTools),
 		"machines":        machinesJSON(machines, totals.Cost),
