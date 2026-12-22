@@ -28,6 +28,8 @@ import (
 
 	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/model"
+	"github.com/tonym128/dashd/internal/plans"
+	"github.com/tonym128/dashd/internal/scan"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -64,8 +66,12 @@ type Server struct {
 	// RepriceFunc, when set, powers POST /api/reprice.
 	RepriceFunc func(context.Context) (int, error)
 	// Optional soft spending thresholds for burn-rate alerts & insights.
+	// Above 0 they come from a flag and override those set in the dashboard.
 	DailyBudget   float64
 	MonthlyBudget float64
+	// BudgetsFile is the proxy's budgets file, edited in the Admin view.
+	BudgetsFile   string
+	budgetsFileMu sync.Mutex
 
 	// AuthEnabled shows the Sign out control.
 	AuthEnabled bool
@@ -82,6 +88,9 @@ type Server struct {
 	// Limits are the subscription windows shown on the Planning view, served
 	// at /api/limits and by the get_limits MCP tool.
 	Limits limits.Config
+	// PlanCatalogue is the table of subscriptions and prices behind
+	// /api/plan-advice.
+	PlanCatalogue plans.Catalogue
 	// Pricer, when set, prices every ingested call on the server, ignoring
 	// whatever cost the client computed.
 	Pricer PriceFunc
@@ -129,7 +138,7 @@ func New(st *store.Store, log *slog.Logger) (*Server, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{store: st, log: log, tmpl: tmpl, Generated: time.Now,
+	return &Server{store: st, log: log, tmpl: tmpl, Generated: time.Now, PlanCatalogue: plans.Default(),
 		HealthCacheTTL: healthCacheTTL, IngestEnabled: true, startedAt: time.Now(),
 		ingestLimiter: rateLimiter{rate: 20, burst: 100}}, nil
 }
@@ -150,6 +159,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/admin/price", s.handleAdminPrice)
 	mux.HandleFunc("/api/whatif", s.handleWhatIf)
 	mux.HandleFunc("/api/admin/budget", s.handleAdminBudget)
+	mux.HandleFunc("/api/admin/budgets", s.handleAdminBudgets)
 	mux.HandleFunc("/api/admin/plan", s.handleAdminPlan)
 	mux.HandleFunc("/api/admin/prune", s.handleAdminPrune)
 	mux.HandleFunc("/api/admin/forget-session", s.handleAdminForgetSession)
@@ -162,6 +172,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/digest", s.handleDigestAPI)
 	mux.HandleFunc("/api/stats", s.handleStatsAPI)
 	mux.HandleFunc("/api/limits", s.handleLimitsAPI)
+	mux.HandleFunc("/api/plan-advice", s.handlePlanAdviceAPI)
 	mux.HandleFunc("/api/line", s.handleLineAPI)
 	mux.HandleFunc("/api/analytics", s.handleAnalyticsAPI)
 	mux.HandleFunc("/api/commits", s.handleCommitsAPI)
@@ -430,12 +441,16 @@ type scanStatusView struct {
 	FilesChanged int
 	CallsAdded   int
 	Error        string
+	// Skipped is set for an unverified agent whose logs were found and not
+	// read.
+	Skipped bool
 }
 
 func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query url.Values) (pageData, error) {
 	var totals store.Totals
 	var daily, burnDaily []store.DayBucket
 	var models []store.ModelStat
+	var latencies map[string]model.Latency
 	var projects []store.ProjectStat
 	var machines []store.MachineStat
 	var tools []store.ToolStat
@@ -485,6 +500,9 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 			yesterdayByNow = &t
 		}
 		if models, err = st.Models(ctx, filter); err != nil {
+			return err
+		}
+		if latencies, err = st.ModelLatencies(ctx, filter); err != nil {
 			return err
 		}
 		if projects, err = st.Projects(ctx, filter); err != nil {
@@ -540,7 +558,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	payload := map[string]any{
 		"generatedEpoch":  now.Unix(),
 		"dailyStats":      dailyJSON(daily),
-		"models":          modelsJSON(models, totals.Cost),
+		"models":          modelsJSON(models, latencies, totals.Cost),
 		"providers":       providersJSON(provStats),
 		"projects":        projectsJSON(projects, projectModels, projectTools),
 		"machines":        machinesJSON(machines, totals.Cost),
@@ -617,15 +635,19 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	if err != nil {
 		return pageData{}, err
 	}
+	dailyBudget, monthlyBudget, err := s.softBudgets()
+	if err != nil {
+		return pageData{}, err
+	}
 	insights := BuildInsightsFull(InsightInputs{
 		Signals: signals, Totals: totals, Burn: burn, Forecast: fc,
-		DailyBudget: s.DailyBudget, MonthlyBudget: s.MonthlyBudget,
+		DailyBudget: dailyBudget, MonthlyBudget: monthlyBudget,
 		CacheSavings: savings, Machines: machineViews, PriceError: prices.LastError,
 		Extra: slices.Concat(budgetInsights(budgets), spikeInsights(dimDays, now, query), rateLimitInsights(limitsWeek), limitInsights(windows)), Query: query, Now: now,
 	})
 	cards := burnCards(burn)
 	if fc.OK {
-		cards = append(cards, forecastCard(fc, s.MonthlyBudget))
+		cards = append(cards, forecastCard(fc, monthlyBudget))
 	}
 	stat := statCards(totals)
 	if savings > 0 {
@@ -750,6 +772,10 @@ func (s *Server) scanViews(ctx context.Context) ([]scanStatusView, error) {
 	if err != nil {
 		return nil, err
 	}
+	skipped, err := scan.SkippedUnverified(s.store)
+	if err != nil {
+		return nil, err
+	}
 	now := s.Generated()
 	out := make([]scanStatusView, 0, len(statuses))
 	for _, st := range statuses {
@@ -759,6 +785,7 @@ func (s *Server) scanViews(ctx context.Context) ([]scanStatusView, error) {
 			FilesChanged: st.FilesChanged,
 			CallsAdded:   st.CallsIngested,
 			Error:        st.Error,
+			Skipped:      slices.Contains(skipped, st.Agent),
 		}
 		if !st.LastScanAt.IsZero() {
 			views.LastScan = st.LastScanAt.Format("15:04:05")
