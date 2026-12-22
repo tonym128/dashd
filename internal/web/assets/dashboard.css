@@ -1603,7 +1603,9 @@ tbody tr:hover {
         flex-direction: column;
         align-items: stretch;
     }
+    /* In a column the 240px flex basis would be the box's height. */
     .table-search {
+        flex: none;
         width: 100%;
     }
     .daily-label {
@@ -2059,3 +2061,19 @@ progress.budget-over::-moz-progress-bar { background: var(--accent-red); }
     .compare-top li { display: block; }
     .compare-top-cost { display: block; }
 }
+
+/* The small-screen limits page (/limits) */
+body.phone-page { max-width: 480px; margin: 0 auto; padding: 12px 16px 24px; }
+.phone-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.phone-stale { margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--accent-yellow); border-radius: 8px; font-size: 13px; }
+.phone-today { margin-bottom: 20px; }
+.phone-spend { font-size: 40px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.phone-today .burn-detail { font-size: 13px; }
+.phone-limits { list-style: none; border-top: 1px solid var(--border-color); }
+.phone-limit { padding: 12px 0; border-bottom: 1px solid var(--border-color); font-size: 13px; }
+.phone-limit .muted { font-size: 13px; }
+.phone-limit-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.phone-limit-name { min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.phone-limit-pct { flex-shrink: 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.phone-limit progress { display: block; width: 100%; margin: 4px 0 6px; }
+.phone-foot { margin-top: 16px; font-size: 13px; }

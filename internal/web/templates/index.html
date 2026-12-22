@@ -6,6 +6,7 @@
 <title>{{if .FilterState.Active}}Filtered · {{end}}dashd · agent costs</title>
 <link rel="stylesheet" href="/assets/dashboard.css">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+{{template "app-links"}}
 </head>
 <body>
 <div class="topbar">
@@ -586,7 +587,7 @@
   </div>
 
   <div class="section" data-view-section="planning">
-    <div class="section-header"><span>Plan limits</span><span class="badge">usage windows</span></div>
+    <div class="section-header"><span>Plan limits</span><span class="badge">usage windows</span><a class="btn btn-secondary btn-small" href="/limits" title="Limits and today's spend on one small page, for a phone">Phone view</a></div>
     <div data-swap="limits">
     {{if .Limits}}
     <p class="section-note">Each window combines every machine's calls for the account. Where the provider's own reading is available it is shown too, and it is the figure the provider enforces.</p>
@@ -1102,6 +1103,7 @@
 <title>{{.Title}}</title>
 <link rel="stylesheet" href="/assets/dashboard.css">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+{{template "app-links"}}
 </head>
 <body>
 <div class="container">
@@ -1125,6 +1127,7 @@
 <title>{{if .Session.Title}}{{.Session.Title}}{{else}}Session{{end}} · dashd</title>
 <link rel="stylesheet" href="/assets/dashboard.css">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+{{template "app-links"}}
 </head>
 <body>
 <div class="container">

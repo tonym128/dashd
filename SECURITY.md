@@ -240,7 +240,10 @@ returns call and session counts and nothing else — no paths, no models, no
 titles — and its aggregate is cached for five seconds, so an unauthenticated
 endpoint cannot be used to make the server scan its call table on demand.
 `/favicon.svg` and `/favicon.ico` are exempt too, so the sign-in page can show
-the icon. They serve one static, embedded image.
+the icon. They serve one static, embedded image. So are the web app manifest
+(`/manifest.webmanifest`) and the app icons it names, which browsers may fetch
+without cookies: fixed files that never depend on usage. `/limits`, the page an
+installed app opens on, needs the same sign-in as the dashboard.
 
 ### Outbound calls and other people's credentials
 
