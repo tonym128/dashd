@@ -250,7 +250,7 @@ func runProxy(ctx context.Context, o options, st *store.Store, log *slog.Logger,
 	// Calls are priced here in local mode; in remote mode the server prices
 	// them on ingest, and a local price is needed only to count budgets.
 	var pricerFn, gatePricer proxy.PriceFunc
-	if !o.free && (o.remote == "" || len(budgets.Budgets) > 0) {
+	if !o.free && (o.remote == "" || o.budgetsFile != "") {
 		pricer, err := source.NewPricer(o.models, "")
 		if err == nil {
 			warnIfFallbackOnly(pricer, o.models, log)
@@ -280,7 +280,7 @@ func runProxy(ctx context.Context, o options, st *store.Store, log *slog.Logger,
 		Sink:           sink,
 		Log:            log,
 	}
-	if engine.Enabled() {
+	if o.budgetsFile != "" {
 		cfg.Gate = engine
 		cfg.GatePricer = gatePricer
 		cfg.Control = budget.Handler(engine, proxy.ControlPrefix, o.adminToken)
@@ -327,7 +327,7 @@ func runProxy(ctx context.Context, o options, st *store.Store, log *slog.Logger,
 		"remote", o.remote != "",
 		"free", o.free)
 	fmt.Fprintf(stdout, "dashd proxy listening on http://%s -> %s\n", ln.Addr().String(), upstreamURL.String())
-	if engine.Enabled() {
+	if o.budgetsFile != "" {
 		for _, b := range engine.Statuses() {
 			fmt.Fprintf(stdout, "budget %q: %s $%.2f of $%.2f this %s (%.0f%%), then %s\n",
 				b.Name, scopeText(b), b.SpentUSD, b.LimitUSD, b.Period, b.Percent, b.Action)

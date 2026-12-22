@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -53,6 +55,68 @@ func (s *Store) SetBudget(b Budget) error {
 		_, err := tx.Exec(`INSERT OR REPLACE INTO budget (scope, name, monthly) VALUES (?,?,?)`, b.Scope, b.Name, b.Monthly)
 		return err
 	})
+}
+
+// Soft budget periods.
+const (
+	SoftDay   = "day"
+	SoftMonth = "month"
+)
+
+// softMarks are the notifier's "already alerted" marks for each period. Its
+// other channels keep them as notify@<channel>.<rest of the mark>.
+var softMarks = map[string][]string{
+	SoftDay:   {"notify.daily_budget"},
+	SoftMonth: {"notify.monthly_budget", "notify.monthly_forecast"},
+}
+
+// SoftBudget is the budget over all spend set in the dashboard for a period,
+// or 0 when there is none.
+func (s *Store) SoftBudget(period string) (float64, error) {
+	v, err := s.Meta("soft_budget." + period)
+	if err != nil || v == "" {
+		return 0, err
+	}
+	n, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return 0, fmt.Errorf("soft %s budget: %w", period, err)
+	}
+	return n, nil
+}
+
+// SetSoftBudget changes a period's budget from was to limit, 0 removing it.
+// It reports false, and changes nothing, when the budget is no longer was. The
+// new amount may alert again in a period the old one already alerted in.
+func (s *Store) SetSoftBudget(period string, was, limit float64) (bool, error) {
+	marks, ok := softMarks[period]
+	if !ok {
+		return false, fmt.Errorf("no soft budget for period %q", period)
+	}
+	key, changed := "soft_budget."+period, false
+	err := s.InTx(func(tx *sql.Tx) error {
+		var v string
+		if err := tx.QueryRow(`SELECT value FROM meta WHERE key = ?`, key).Scan(&v); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		// An unreadable value counts as none, so it can be replaced.
+		if now, _ := strconv.ParseFloat(v, 64); now != was {
+			return nil
+		}
+		if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+			key, strconv.FormatFloat(limit, 'g', -1, 64)); err != nil {
+			return err
+		}
+		changed = true
+		for _, mark := range marks {
+			if _, err := tx.Exec(`DELETE FROM meta WHERE key = ?1
+				OR (substr(key, 1, 7) = 'notify@' AND substr(key, -length(?2)) = ?2)`,
+				mark, strings.TrimPrefix(mark, "notify")); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return changed && err == nil, err
 }
 
 // Plans lists the subscriptions.

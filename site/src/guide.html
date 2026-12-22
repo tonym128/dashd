@@ -428,6 +428,7 @@ dashd proxy -upstream http://127.0.0.1:11434 -listen 127.0.0.1:8754 -free \
    "soft_percent": 70, "action": "alert"}
 ]}</code></pre>
       <p><code>block</code> answers 429 before the request reaches the provider, in the client's own error format, with a <code>Retry-After</code> for the period's reset. <code>throttle</code> delays requests or caps their rate. <code>alert</code> only alerts. Scopes are <code>all</code>, <code>agent</code>, <code>model</code>, <code>machine</code>, <code>developer</code>, <code>project</code> and <code>tag</code>. With <code>-admin-token</code>, an admin can lift a budget for a while through <code>/_dashd/budgets/override</code>, and the override is logged with its reason. Budgets apply only to traffic through the proxy: agents that call their provider directly still count toward a budget, but can only be alerted on.</p>
+      <p>You can edit these budgets in the dashboard's Admin view instead of by hand: start the server with the same <code>-budgets-file</code> as a proxy on that machine. The proxy takes a change within about 10 seconds. A proxy on another machine reads its own file, so edit that one there. The Admin view also sets the overall daily and monthly budgets, unless <code>-daily-budget</code> or <code>-monthly-budget</code> does.</p>
     </section>
 
     <section id="security" aria-labelledby="security-h">

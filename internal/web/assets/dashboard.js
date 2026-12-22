@@ -34,6 +34,7 @@ import { setupFreshness } from './freshness.js';
 import { setupCompactTables } from './compact.js';
 import { setupChartTooltip } from './tooltip.js';
 import { setupInsights } from './insights.js';
+import { setupBudgets } from './budgets.js';
 
 setupDailySpending();
 setupDelegatedActions();
@@ -50,6 +51,7 @@ setupPlanAdvice();
 setupActivity();
 setupToast();
 setupTheme();
+setupBudgets();
 setupViews();
 setupBreakdownTabs();
 setupFilters();
