@@ -350,6 +350,27 @@
     </div>
   </div>
 
+  <div class="section" data-view-section="overview" id="heatmap-section">
+    <div class="section-header">
+      <span id="heatmap-title">Usage by Hour &amp; Weekday</span>
+      <span class="badge" id="heatmap-range"></span>
+    </div>
+    <div class="heat-controls">
+      <div class="heat-buttons" role="group" aria-label="Heatmap measure">
+        <button type="button" class="btn btn-secondary" data-heat-metric="cost" aria-pressed="true">Cost</button>
+        <button type="button" class="btn btn-secondary" data-heat-metric="calls" aria-pressed="false">Calls</button>
+        <button type="button" class="btn btn-secondary" data-heat-metric="tokens" aria-pressed="false">Tokens</button>
+      </div>
+      <div class="heat-buttons" role="group" aria-label="Heatmap figures">
+        <button type="button" class="btn btn-secondary" data-heat-per="total" aria-pressed="true">Total</button>
+        <button type="button" class="btn btn-secondary" data-heat-per="average" title="Per occurrence of the weekday in the range" aria-pressed="false">Average</button>
+      </div>
+    </div>
+    <p class="heat-detail" id="heatmap-detail"></p>
+    <div class="heat-grid" id="heatmap-grid"></div>
+    <p class="heat-detail" id="heatmap-note"></p>
+  </div>
+
   <div class="section" data-view-section="sessions">
     <div class="section-header">
       <span>All Sessions</span>
