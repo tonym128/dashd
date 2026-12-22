@@ -158,6 +158,9 @@ dashd token revoke -id tok_…</code></pre>
         </tbody>
       </table></div>
       <p><strong>Pricing.</strong> Rates come from OpenRouter's catalogue in <code>models.json</code> (<code>dashd update-models</code>, or <code>-models-refresh 24h</code>), with a built-in fallback. Prices are kept as a history, so a change applies from the day it's seen, and <code>dashd reprice</code> re-costs each call at the price in force when it was made. A model with no known rate is marked unpriced rather than shown as free.</p>
+      <h3 id="phone">On your phone</h3>
+      <p><code>/limits</code> is a small page with today's spend and every <a href="#limits">plan-limit window</a>, tightest first, with its percentage and reset time. It uses the dashboard's sign-in and refreshes every minute while it's on screen.</p>
+      <p>To install dashd as an app that opens on that page, choose <strong>Add to Home screen</strong> in Chrome's menu on Android, or <strong>Share → Add to Home Screen</strong> in Safari on iOS. Installing needs HTTPS or <code>localhost</code>: use <code>-tls-cert</code> and <code>-tls-key</code>, or a proxy that terminates TLS. Usage is never stored for offline use, and the home-screen icon doesn't show it.</p>
     </section>
 
     <section id="limits" aria-labelledby="limits-h">

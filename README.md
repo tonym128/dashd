@@ -523,6 +523,16 @@ It needs no extra library: raw mode is a few system calls on Linux, macOS, the B
   Without `-save`, the flags apply to that run only. `DASHD_READ_TOKEN` works instead of a token file. The default server is `http://127.0.0.1:8753` and the default refresh is every minute (`-interval`).
 - **Linux:** needs a desktop with StatusNotifierItem support: KDE, or GNOME with the AppIndicator extension, XFCE, Cinnamon and most others.
 
+## On your phone
+
+`/limits` is a small page with today's spend and every plan-limit window, tightest first, with its percentage and reset time. It follows the same sign-in and shows the same figures as the dashboard, and it refreshes every minute while it is on screen. Planning → Plan limits → **Phone view** links to it.
+
+You can also install dashd as an app that opens on that page: in Chrome on Android, **⋮ → Add to Home screen → Install**; in Safari on iOS, **Share → Add to Home Screen**. The app has its own way to the full dashboard.
+
+- **Installing needs HTTPS or `localhost`.** Browsers don't offer to install a page served over plain HTTP from another machine. Use `-tls-cert` and `-tls-key`, or put dashd behind something that terminates TLS, such as Tailscale Serve or Caddy. Over plain HTTP the page itself still works, and can be bookmarked.
+- **Nothing is stored for offline use.** There is no service worker. If dashd can't be reached while the page is open, the last figures stay, marked with their time.
+- **The home-screen icon doesn't show usage.** It's a fixed picture, because browsers can fetch it without signing in.
+
 ## Session analytics
 
 dashd explains why usage cost what it did, not only how much:
