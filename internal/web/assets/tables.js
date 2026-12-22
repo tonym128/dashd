@@ -1,4 +1,4 @@
-// tables.js — sorting for every table dashboard.js does not sort itself.
+// tables.js — sorting for every table datatable.js does not sort.
 //
 // Those tables are drawn from data and sort it (th[data-sort]); the rest are
 // rows already on the page, so they are sorted as rows. A cell is compared by

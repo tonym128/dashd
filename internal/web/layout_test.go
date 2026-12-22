@@ -717,7 +717,7 @@ func itoa(n int) string {
 // The harness already fails a render that targets a missing element; this makes
 // the specific claim checkable on its own.
 func TestEveryElementTheScriptLooksUpExistsOnThePage(t *testing.T) {
-	script := readAsset(t, assets, "assets/dashboard.js")
+	script := dashboardSource(t)
 	ids := map[string]bool{}
 	for _, id := range templateIDs(t) {
 		ids[id] = true

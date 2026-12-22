@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -235,12 +236,12 @@ type jsConfig struct {
 	Sessions []any `json:"sessions"`
 	// Search is window.location.search.
 	Search string `json:"search"`
-	// Extra names further assets (e.g. "app.js") loaded after dashboard.js,
-	// in the same global scope, as the page loads them. Not sent to node.
+	// Extra names further assets (e.g. "app.js") loaded after dashboard.js
+	// and its modules, in the same global scope, as the page loads them. Not sent to node.
 	Extra []string `json:"-"`
 }
 
-// runDashboardJS executes assets/dashboard.js in the stub DOM, runs body against
+// runDashboardJS executes assets/dashboard.js and the modules it imports in the stub DOM, runs body against
 // it, and decodes the body's return value into out.
 //
 // A missing node is a hard failure, not a skip. These tests exist because a
@@ -261,8 +262,7 @@ func runDashboardJS(t *testing.T, cfg jsConfig, body string, out any) {
 			t.Fatal(err)
 		}
 	}
-	names := append([]string{"util.js", "dashboard.js"}, cfg.Extra...)
-	script := harnessScript(t, names...)
+	script := harnessScript(t, append([]string{"dashboard.js"}, cfg.Extra...)...)
 	write("dashboard.js", script)
 	write("body.js", body)
 	write("js_harness.js", jsHarness)
@@ -291,7 +291,7 @@ var moduleImportRe = regexp.MustCompile(`(?m)^import \{[^}]*\} from '\./[a-z]+\.
 // export list.
 var moduleExportRe = regexp.MustCompile(`(?m)^export (\{[^}]*\};\n)?`)
 
-// harnessScript joins the named assets, in order, into one classic script for
+// harnessScript joins the named assets and everything they import into one classic script for
 // node's vm: the page's modules with their imports dropped and export keywords
 // removed. Concatenated in dependency order, every import is then a binding
 // already declared earlier in the same global scope, which is also what lets a
@@ -300,16 +300,132 @@ var moduleExportRe = regexp.MustCompile(`(?m)^export (\{[^}]*\};\n)?`)
 func harnessScript(t *testing.T, names ...string) string {
 	t.Helper()
 	parts := []string{"'use strict';"}
-	for _, name := range names {
+	declared := map[string]string{}
+	for _, name := range moduleOrder(t, names...) {
 		src := readAsset(t, assets, "assets/"+name)
 		src = moduleImportRe.ReplaceAllString(src, "")
 		src = moduleExportRe.ReplaceAllString(src, "")
 		if strings.Contains(src, "\nimport ") || strings.Contains(src, "\nexport ") {
 			t.Fatalf("%s has an import or export the harness cannot rewrite; use one-line named imports and export on declarations", name)
 		}
+		// Joined, a second function of the same name would silently replace the
+		// first, which on the page are two separate bindings.
+		for _, m := range topLevelRe.FindAllStringSubmatch(src, -1) {
+			if other, dup := declared[m[1]]; dup {
+				t.Fatalf("%s and %s both declare %s at top level; the harness joins modules, so rename one", other, name, m[1])
+			}
+			declared[m[1]] = name
+		}
 		parts = append(parts, src)
 	}
 	return strings.Join(parts, "\n;\n")
+}
+
+// moduleNameRe captures the sibling module an import names.
+var moduleNameRe = regexp.MustCompile(`(?m)^import \{([^}]*)\} from '\./([a-z]+\.js)';$`)
+
+// topLevelRe matches a declaration at the top level of a module.
+var topLevelRe = regexp.MustCompile(`(?m)^(?:export )?(?:async )?(?:function|const|let|class) (\w+)`)
+
+// moduleOrder lists the named modules and everything they import, each once and
+// after its own imports: the order a browser evaluates them in.
+func moduleOrder(t *testing.T, names ...string) []string {
+	t.Helper()
+	var order []string
+	const visiting, done = 1, 2
+	state := map[string]int{}
+	var visit func(name string)
+	visit = func(name string) {
+		switch state[name] {
+		case done:
+			return
+		case visiting:
+			t.Fatalf("%s is part of an import cycle, so what it imports may be unset when it runs", name)
+		}
+		state[name] = visiting
+		for _, m := range moduleNameRe.FindAllStringSubmatch(readAsset(t, assets, "assets/"+name), -1) {
+			visit(m[2])
+		}
+		state[name] = done
+		order = append(order, name)
+	}
+	for _, name := range names {
+		visit(name)
+	}
+	return order
+}
+
+// dashboardSource is the source of dashboard.js and every module it imports, for
+// the checks that read the text rather than run it.
+func dashboardSource(t *testing.T) string {
+	t.Helper()
+	var parts []string
+	for _, name := range moduleOrder(t, "dashboard.js") {
+		parts = append(parts, readAsset(t, assets, "assets/"+name))
+	}
+	return strings.Join(parts, "\n")
+}
+
+// scriptNames is every script the binary embeds.
+func scriptNames(t *testing.T) []string {
+	t.Helper()
+	paths, err := fs.Glob(assets, "assets/*.js")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no embedded scripts: %v", err)
+	}
+	for i, p := range paths {
+		paths[i] = strings.TrimPrefix(p, "assets/")
+	}
+	return paths
+}
+
+// TestModulesImportWhatTheyUse covers what joining the modules hides. In one
+// scope every binding resolves, so a missing import or export would pass every
+// harness test and throw only on the page, perhaps only after a click.
+func TestModulesImportWhatTheyUse(t *testing.T) {
+	exportRe := regexp.MustCompile(`(?m)^export (?:async )?(function|const|let|class) (\w+)`)
+	exports := map[string]map[string]bool{} // module → names
+	functions := map[string]string{}        // exported function → module
+	for _, name := range scriptNames(t) {
+		exports[name] = map[string]bool{}
+		for _, m := range exportRe.FindAllStringSubmatch(readAsset(t, assets, "assets/"+name), -1) {
+			exports[name][m[2]] = true
+			if m[1] == "function" {
+				functions[m[2]] = name
+			}
+		}
+	}
+	if len(functions) == 0 {
+		t.Fatal("no module exports a function; this assertion is vacuous")
+	}
+	for _, name := range scriptNames(t) {
+		src := stripLineComments(readAsset(t, assets, "assets/"+name))
+		known := map[string]bool{}
+		for _, m := range moduleNameRe.FindAllStringSubmatch(src, -1) {
+			for _, id := range strings.Split(m[1], ",") {
+				id = strings.TrimSpace(id)
+				if !exports[m[2]][id] {
+					t.Errorf("%s imports %s from %s, which does not export it", name, id, m[2])
+				}
+				known[id] = true
+			}
+		}
+		code := moduleImportRe.ReplaceAllString(src, "")
+		for id := range known {
+			if !regexp.MustCompile(`\b` + id + `\b`).MatchString(code) {
+				t.Errorf("%s imports %s and does not use it", name, id)
+			}
+		}
+		for fn, from := range functions {
+			local := regexp.MustCompile(`\b(?:function|const|let) ` + fn + `\b`).MatchString(code)
+			if known[fn] || local {
+				continue
+			}
+			if regexp.MustCompile(`(?:^|[^.\w])` + fn + `\(`).MatchString(code) {
+				t.Errorf("%s calls %s without importing it from %s", name, fn, from)
+			}
+		}
+	}
 }
 
 // templateIDRe matches every id the shipped template declares.

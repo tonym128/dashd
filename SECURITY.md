@@ -158,12 +158,12 @@ into a `<script>` block as JSON. `TestPageEscapesUntrustedValues` asserts this
 with a payload of `</script><img src=x onerror=alert(1)>` in a project path and
 a title: neither a live element nor a broken-out script block.
 
-**Client-rendered markup** is assembled by string concatenation in
-`internal/web/assets/dashboard.js` and is *not* covered by that test — the Go
-template never sees most of it, because the values arrive as JSON and are
+**Client-rendered markup** is assembled by string concatenation in the
+modules `internal/web/assets/dashboard.js` sets up and is *not* covered by
+that test — the Go template never sees most of it, because the values arrive as JSON and are
 written into the DOM by the script. Every such value must go through the
 script's `escapeHtml`, which escapes all six of `& < > " ' ` — both quotes and
-the backtick. It is defined there and used at every `title=` and `data-*` sink;
+the backtick. It is defined in `util.js` and used at every `title=` and `data-*` sink;
 `app.js` reuses it. If you add a field, it needs the same treatment. CSV
 exports prefix cells that start with `= + - @` with `'`, so a crafted project
 path cannot become a spreadsheet formula.
