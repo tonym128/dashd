@@ -33,7 +33,7 @@ import (
 	"github.com/tonym128/dashd/internal/store"
 )
 
-//go:embed assets/*.css assets/*.js assets/*.svg
+//go:embed assets/*.css assets/*.js assets/*.svg assets/*.png assets/*.webmanifest
 var assets embed.FS
 
 //go:embed templates/*.html
@@ -152,6 +152,10 @@ func (s *Server) Handler() http.Handler {
 	// Browsers ask for /favicon.ico unprompted; both names serve the SVG.
 	mux.HandleFunc("/favicon.svg", s.handleFavicon)
 	mux.HandleFunc("/favicon.ico", s.handleFavicon)
+	for path := range appFiles {
+		mux.HandleFunc(path, s.handleAppFile)
+	}
+	mux.HandleFunc("/limits", s.handleLimitsPage)
 	mux.HandleFunc("/api/activity", s.handleActivity)
 	mux.HandleFunc("/api/ingest", s.handleIngest)
 	mux.HandleFunc("/api/models", s.handleModels)
@@ -233,7 +237,10 @@ func (s *Server) handleFavicon(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
-	name := strings.TrimPrefix(r.URL.Path, "/assets/")
+	s.serveAsset(w, r, strings.TrimPrefix(r.URL.Path, "/assets/"))
+}
+
+func (s *Server) serveAsset(w http.ResponseWriter, r *http.Request, name string) {
 	data, err := assets.ReadFile("assets/" + name)
 	if err != nil {
 		http.NotFound(w, r)
@@ -246,6 +253,10 @@ func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	case ".svg":
 		w.Header().Set("Content-Type", "image/svg+xml")
+	case ".png":
+		w.Header().Set("Content-Type", "image/png")
+	case ".webmanifest":
+		w.Header().Set("Content-Type", "application/manifest+json")
 	}
 	// A stale stylesheet is a confusing bug report, so the browser revalidates
 	// every time and an unchanged asset costs an empty 304.
@@ -490,11 +501,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 			}
 		}
 		{
-			at := s.Generated()
-			from, to := localDay(at).AddDate(0, 0, -1), at.AddDate(0, 0, -1)
-			yf := filter
-			yf.DateFrom, yf.DateTo = &from, &to
-			t, err := st.Totals(ctx, yf)
+			t, err := yesterdayTotals(ctx, st, filter, s.Generated())
 			if err != nil {
 				return err
 			}
@@ -540,8 +547,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	now := s.Generated()
 	burn := burnWindows(burnDaily, now)
 	if yesterdayByNow != nil {
-		// A part day against a whole one always looks like a saving.
-		burn[0].PriorCost, burn[0].PriorLabel = yesterdayByNow.Cost, "yesterday by this time"
+		burn[0].comparePartDay(*yesterdayByNow)
 	}
 	fc := monthForecast(burn, now)
 	savings := cacheSavings(models, s.Pricer)
