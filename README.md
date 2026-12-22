@@ -30,6 +30,7 @@ The scanner and web server are cleanly split: a background scanner owns writes w
   - **Sessions,** each with its own page.
   - **Breakdowns:** by model, provider, project, tool, subagent and machine, plus efficiency.
   - **[Leaderboard](#leaderboard).**
+  - **[Compare](#compare):** machines, projects or developers side by side.
   - **Planning:** budgets, [plan limits](#plan-limits), a [plan advisor](#plan-advisor) and what-if pricing.
   - **[Team](#team-features).**
   - **[Admin](#admin-view--single-sign-on).**
@@ -748,6 +749,16 @@ Commit subjects and branch names can be sensitive. Nothing of them is recorded w
 
 The same ranking is at `GET /api/commits?by=commit&sort=cost&limit=100&range=30d`.
 
+## Compare
+
+The Compare view sets up to six machines, projects or developers side by side over the page's range and filters: spend, calls, sessions, tokens, cache hit rate and cost per call, each one's top models, projects and agents, and spend per day on one scale. Figures after the first column show their difference from it. **Compare side by side** on the Machines and Projects tables and in the Team view opens it, and the two with the highest spend are compared until you choose others.
+
+The choice is in the address, so a comparison can be linked, bookmarked or kept as a saved view: `/?range=30d&compare=machine&with=laptop&with=build-box#compare`.
+
+Developers follow the Team view's rule. Only yourself and those who share can be chosen (an admin can choose anyone), the rest are counted without names, and a link naming a private developer is refused.
+
+The same data is at `GET /api/compare?by=machine&with=laptop&with=build-box&range=30d`. Repeat `with` for each one; leave it out for the two with the highest spend.
+
 ## Cost-saving recommendations
 
 `dashd optimize` reads the stored calls and suggests changes that would have cost less, each with the spend it applies to and the savings it could bring. It covers the last 30 days unless you pass `-since`/`-until` or other filter flags. Findings come in three groups:
@@ -814,6 +825,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/line?session=<id>` | The status-line summary: today's, the week's and the month's spend, tokens, speed and top model, a session's cost, the tightest limit window. `fields`, `sep`, `format` and `output=text` render the line |
 | `GET /api/leaderboard?by=&metric=&limit=` | Ranks `model`, `agent`, `project`, `repo`, `machine` or `developer` by `cost`, `tokens`, `output`, `calls` or `tps`, with each entry's rank in the previous period; takes the usual filters |
 | `GET /api/commits?by=&sort=&limit=` | Spend by `commit`, `branch` or `pr` (an estimate), sorted by `cost`, `tokens`, `calls` or `recent`, with what is unattributed; takes the usual filters |
+| `GET /api/compare?by=&with=&with=` | Up to six of a `machine`, `project` or `developer` side by side: totals, cache hit rate, cost per call, top models, projects and agents, and daily spend; takes the usual filters |
 | `GET /api/analytics?session=<id>` | Session analytics: main agent vs subagents, tool follow-up costs, efficiency; with `session`, its context pressure and subagent sessions |
 | `GET /api/sessions` | Paginated sessions (`limit`, `offset`, `sort`, `q`) |
 | `GET /api/activity?range=86400&step=3600` | Activity buckets over the last `range` seconds, at `step`-second resolution |
