@@ -832,6 +832,83 @@
       <tbody id="admin-developers-tbody"></tbody>
     </table>
   </div>
+
+  <div class="section" data-view-section="admin" id="soft-budgets-section">
+    <div class="section-header"><span>Overall budgets</span><span class="badge">alert only</span></div>
+    <p class="section-note">Limits on everything this server records. Going over raises an insight and, with <code>-webhook-url</code>, a webhook alert; nothing is stopped. Budgets for one project, model, machine or program are on the <a href="?view=planning" data-open-view="planning">Planning view</a>.</p>
+    <p class="form-error" id="soft-budgets-error" role="alert" hidden></p>
+    <div class="admin-grid">
+      <form class="admin-card" id="soft-day-form" data-soft-form="day">
+        <h3>Daily</h3>
+        <div id="soft-day-use"></div>
+        <label for="soft-day-limit">Daily limit in USD</label>
+        <input type="number" id="soft-day-limit" min="0.01" step="any" required aria-describedby="soft-day-flag">
+        <p id="soft-day-flag" hidden></p>
+        <div class="form-buttons"><button type="submit" class="btn btn-primary" id="soft-day-save">Save</button><button type="button" class="btn-ghost btn-danger" id="soft-day-remove" data-soft-remove="day" hidden>Remove<span class="visually-hidden"> the daily budget</span></button></div>
+      </form>
+      <form class="admin-card" id="soft-month-form" data-soft-form="month">
+        <h3>Monthly</h3>
+        <div id="soft-month-use"></div>
+        <label for="soft-month-limit">Monthly limit in USD</label>
+        <input type="number" id="soft-month-limit" min="0.01" step="any" required aria-describedby="soft-month-flag">
+        <p id="soft-month-flag" hidden></p>
+        <div class="form-buttons"><button type="submit" class="btn btn-primary" id="soft-month-save">Save</button><button type="button" class="btn-ghost btn-danger" id="soft-month-remove" data-soft-remove="month" hidden>Remove<span class="visually-hidden"> the monthly budget</span></button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="section" data-view-section="admin" id="proxy-budgets-section">
+    <div class="section-header"><span>Proxy budgets</span><span class="badge">alert, throttle or block</span></div>
+    <p class="section-note" id="proxy-budgets-note">Loading…</p>
+    <p class="form-error" id="proxy-budgets-error" role="alert" hidden></p>
+    <div id="proxy-budgets-editor" hidden>
+      <div class="table-scroll">
+      <table id="proxy-budgets-table">
+        <thead><tr><th>Budget</th><th>Covers</th><th class="numeric">Spent</th><th class="numeric">Limit</th><th>Used</th><th>When over</th><th>Resets</th><th></th></tr></thead>
+        <tbody id="proxy-budgets-tbody"></tbody>
+      </table>
+      </div>
+      <form class="budget-form" id="proxy-budget-form" aria-labelledby="proxy-budget-title">
+        <h3 id="proxy-budget-title" tabindex="-1">Add a budget</h3>
+        <div class="budget-fields">
+          <div><label for="proxy-budget-name">Name</label>
+            <input id="proxy-budget-name" maxlength="100" required></div>
+          <div><label for="proxy-budget-limit">Limit in USD</label>
+            <input type="number" id="proxy-budget-limit" min="0.01" step="any" required></div>
+          <div><label for="proxy-budget-period">Per</label>
+            <select id="proxy-budget-period"><option value="day">day</option><option value="week">week (from Monday)</option><option value="month">month</option></select></div>
+          <div><label for="proxy-budget-scope">Covers</label>
+            <select id="proxy-budget-scope"><option value="all">all spend</option><option value="agent">a program</option><option value="model">a model</option><option value="machine">a machine</option><option value="project">a project</option><option value="tag">a tag</option><option value="developer">a developer</option></select></div>
+          <div id="proxy-budget-match-field" hidden><label for="proxy-budget-match" id="proxy-budget-match-label">Which</label>
+            <input id="proxy-budget-match" list="proxy-budget-matches" aria-describedby="proxy-budget-match-hint">
+            <datalist id="proxy-budget-matches"></datalist>
+            <p class="field-hint" id="proxy-budget-match-hint"></p></div>
+          <div><label for="proxy-budget-action">When over</label>
+            <select id="proxy-budget-action"><option value="alert">only alert</option><option value="throttle">throttle requests</option><option value="block">block requests</option></select></div>
+          <div><label for="proxy-budget-soft">Warn at %</label>
+            <input type="number" id="proxy-budget-soft" min="0" step="any" placeholder="80" aria-describedby="proxy-budget-soft-hint">
+            <p class="field-hint" id="proxy-budget-soft-hint">Empty for 80; 0 for no warning.</p></div>
+          <div><label for="proxy-budget-hard">Act at %</label>
+            <input type="number" id="proxy-budget-hard" min="0.01" step="any" placeholder="100" aria-describedby="proxy-budget-hard-hint">
+            <p class="field-hint" id="proxy-budget-hard-hint">Empty for 100.</p></div>
+        </div>
+        <fieldset id="proxy-budget-throttle" hidden>
+          <legend>Throttle: set one or both</legend>
+          <div class="budget-fields">
+            <div><label for="proxy-budget-delay">Wait before each request, in seconds</label>
+              <input type="number" id="proxy-budget-delay" min="0" max="60" step="any"></div>
+            <div><label for="proxy-budget-rate">Most requests a minute</label>
+              <input type="number" id="proxy-budget-rate" min="0" step="1"></div>
+          </div>
+        </fieldset>
+        <p class="form-error" id="proxy-budget-error" role="alert" hidden></p>
+        <div class="form-buttons">
+          <button type="submit" class="btn btn-primary" id="proxy-budget-submit">Add budget</button>
+          <button type="button" class="btn btn-secondary" id="proxy-budget-cancel" hidden>Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
   {{end}}
 
   <div class="section" data-view-section="system admin" id="admin-section">

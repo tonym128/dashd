@@ -127,3 +127,57 @@ func TestRemoteModeBudgetKeepsState(t *testing.T) {
 		t.Error("a missing tags file was ignored")
 	}
 }
+
+func TestRunningProxyTakesBudgetFileChanges(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "budgets.json")
+	write := func(doc string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"budgets":[]}`)
+	st, err := store.Open(filepath.Join(dir, "d.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	e, err := newBudgetEngine(ctx, options{db: st.Path, budgetsFile: path}, st, budget.Config{}, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Enabled() {
+		t.Fatal("enabled with no budgets")
+	}
+	at := time.Now()
+	call := model.Call{CallKey: "k", SessionUID: "s", Agent: "a", Model: "m", Time: at, Day: at.Format("2006-01-02"), CostUSD: 20, Priced: true}
+	if err := st.ReplaceSession(model.SessionWrite{Session: model.Session{UID: "s", Agent: "a"}, Calls: []model.Call{call}}); err != nil {
+		t.Fatal(err)
+	}
+	reload := budgetReloader(path, budget.Config{}, e, log)
+	write(`{"budgets":[{"name":"cap","period":"month","scope":"all","limit_usd":10,"action":"block"}]}`)
+	reload(ctx)
+	if !e.Check(budget.Attrs{}).Block {
+		t.Fatal("an added budget does not count stored spend")
+	}
+	// Neither a broken file nor a missing one lifts a block.
+	write(`{"budgets":[{"name":"cap"`)
+	reload(ctx)
+	if !e.Check(budget.Attrs{}).Block {
+		t.Error("a broken file lifted the block")
+	}
+	_ = os.Remove(path)
+	reload(ctx)
+	if !e.Check(budget.Attrs{}).Block {
+		t.Error("a missing file lifted the block")
+	}
+	write(`{"budgets":[{"name":"cap","period":"month","scope":"all","limit_usd":100,"action":"block"}]}`)
+	reload(ctx)
+	if e.Check(budget.Attrs{}).Block {
+		t.Error("raising the limit did not lift the block")
+	}
+}

@@ -238,9 +238,9 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.before, "before", "",
 		"for 'prune', delete calls older than this YYYY-MM-DD date")
 	fs.Float64Var(&o.dailyBudget, "daily-budget", 0,
-		"optional soft daily spending budget in USD for alerts/insights")
+		"optional soft daily spending budget in USD for alerts/insights; overrides the one set in the dashboard")
 	fs.Float64Var(&o.monthlyBudget, "monthly-budget", 0,
-		"optional soft monthly spending budget in USD for alerts/insights")
+		"optional soft monthly spending budget in USD for alerts/insights; overrides the one set in the dashboard")
 	fs.StringVar(&o.authToken, "auth-token", "",
 		"require/send this bearer token (also DASHD_AUTH_TOKEN); empty disables authentication")
 	fs.StringVar(&o.readToken, "read-token", "",
@@ -308,7 +308,7 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.skipAgents, "skip-agents", "opencode,claude-code,claude-cli,codex,gemini-cli,antigravity,pi-agent",
 		"for 'proxy', comma-separated User-Agent substrings to skip recording (avoids duplicating scanned harnesses)")
 	fs.StringVar(&o.budgetsFile, "budgets-file", "",
-		"for 'proxy', JSON file of budgets to enforce (alert, throttle or block); see README")
+		"for 'proxy', JSON file of budgets to enforce (alert, throttle or block); for a server, the same file, to edit in the Admin view; see README")
 	fs.BoolVar(&o.free, "free", false, "for 'proxy', record calls as $0.00 priced (ideal for local ollama/llama-server)")
 	fs.StringVar(&o.tagsFile, "tags-file", "",
 		"JSON file mapping a tag (client, team, cost centre) to a list of project path prefixes")

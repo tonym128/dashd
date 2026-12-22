@@ -105,7 +105,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `-models-refresh` | `0` | Auto-update `models.json` on this interval (e.g. `24h`) and reprice |
 | `-backup-every`, `-backup-keep`, `-backup-dir` | off, `7`, beside the database | Rotating automatic backups |
 | `-git` | off | Read commit hashes, times and subjects in the projects agents worked in, for cost per commit; `push` sends them |
-| `-daily-budget`, `-monthly-budget` | none | Budget alerts in the UI and, with `-webhook-url`, by webhook |
+| `-daily-budget`, `-monthly-budget` | none | Budget alerts in the UI and, with `-webhook-url`, by webhook. Overrides the budget set in the [Admin view](#editing-budgets-in-the-dashboard) |
 | `-webhook-url`, `-digest-every` | none | Budget and plan-limit alerts and periodic digests to Slack/Discord-style webhooks |
 | `-limit-alerts` | `80,95,100` | With `-webhook-url` and `-limits-file`, the percentages at which a plan-limit window alerts; `off` disables |
 | `-tags-file` | none | JSON `{ "tag": ["/project/prefix", ...] }` for cost-centre reporting |
@@ -115,7 +115,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `-default-developer` | none | For a server: who usage belongs to when nothing names a developer, and who its own tokens sign in as (also `DASHD_DEFAULT_DEVELOPER`); see [Team features](#team-features) |
 | `-oidc-issuer`, `-oidc-client-id`, `-oidc-client-secret-file`, `-public-url` | none | Sign-in with OpenID Connect; see [Single sign-on](#single-sign-on-openid-connect) |
 | `-otel-every` | `0` | For `serve` and `serve-and-scan`, export new calls to an OpenTelemetry collector on this interval; see [OpenTelemetry export](#opentelemetry-export) |
-| `-budgets-file` | none | For `proxy`, budgets to alert on, throttle or block; see [Budget enforcement](#budget-enforcement) |
+| `-budgets-file` | none | For `proxy`, budgets to alert on, throttle or block; for a server, the same file, to edit in the Admin view. See [Budget enforcement](#budget-enforcement) |
 
 ## How it works
 
@@ -723,6 +723,23 @@ curl -H "Authorization: Bearer $ADMIN" http://127.0.0.1:8754/_dashd/budgets     
 curl -H "Authorization: Bearer $ADMIN" -d '{"budget":"daily cap","for":"2h","reason":"release"}' \
   http://127.0.0.1:8754/_dashd/budgets/override                                      # "*" for all; "for":"0" clears
 ```
+
+- **Changes:** the proxy re-reads its budgets file every 10 seconds, so an edit needs no restart. A file that is missing or not valid leaves the previous budgets in force and logs a warning. A budget that is new, or whose period, scope or match changed, starts from stored spend, or from zero with `-remote`.
+
+#### Editing budgets in the dashboard
+
+The Admin view adds, edits and deletes budgets, with each one's current use beside it. It needs admin access.
+
+- **Overall budgets** (daily and monthly) only alert. They are kept in the database. `-daily-budget` and `-monthly-budget` override them, and the page says so when they do.
+- **Proxy budgets** are edited in the server's own `-budgets-file`. Start the server and a proxy **on the same machine** with the same file:
+
+  ```bash
+  dashd serve -budgets-file /var/lib/dashd/budgets.json …
+  dashd proxy -budgets-file /var/lib/dashd/budgets.json -upstream …
+  ```
+
+  The server never sends budgets to a proxy. One on another machine reads its own file, which you edit there. The spend shown is what the server has recorded; a proxy with `-remote` counts only its own calls, so it can differ.
+- **Hand edits are safe:** a change keeps the file's permissions, owner, key order and any fields dashd does not know, and is refused if the file changed since the page read it. The server must be able to write to the file's directory; in a container, mount the directory, not the file alone.
 
 ## Team features
 

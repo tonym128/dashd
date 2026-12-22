@@ -116,8 +116,12 @@ func runDigest(ctx context.Context, o options, st *store.Store, out io.Writer) e
 		days = max(1, int(o.digestEvery.Hours()/24))
 	}
 	f.DateFrom, f.DateTo = nil, nil
+	daily, monthly, err := web.SoftBudgets(st, o.dailyBudget, o.monthlyBudget)
+	if err != nil {
+		return err
+	}
 	md, err := web.BuildDigest(ctx, st, web.DigestOptions{Filter: f, Days: days,
-		DailyBudget: o.dailyBudget, MonthlyBudget: o.monthlyBudget})
+		DailyBudget: daily, MonthlyBudget: monthly})
 	if err != nil {
 		return err
 	}

@@ -1978,6 +1978,22 @@ progress.budget-over::-moz-progress-bar { background: var(--accent-red); }
 .admin-secret p { flex-basis: 100%; margin: 0; }
 .admin-secret input { flex: 1; min-width: 260px; font-family: ui-monospace, monospace; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); }
 .admin-actions { white-space: nowrap; }
+.form-error { margin: 12px 16px 0; padding: 8px 12px; border: 1px solid var(--accent-red); border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.table-scroll { overflow-x: auto; }
+.admin-card progress { background: var(--bg-primary); }
+.admin-card progress::-webkit-progress-bar { background: var(--bg-primary); }
+.admin-card input:disabled { opacity: 0.6; }
+.form-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#proxy-budgets-note { padding-bottom: 12px; overflow-wrap: anywhere; }
+.budget-form { padding: 16px; font-size: 13px; display: grid; gap: 12px; }
+.budget-form h3 { font-size: 14px; }
+.budget-form .form-error { margin: 0; }
+.budget-form fieldset { border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; min-width: 0; }
+.budget-form legend { padding: 0 6px; color: var(--text-secondary); }
+.budget-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 12px; align-items: start; }
+.budget-fields label { display: block; margin-bottom: 4px; }
+.budget-fields input, .budget-fields select { font: inherit; width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); }
+.field-hint { margin-top: 4px; font-size: 12px; color: var(--text-secondary); }
 .signed-in-as { font-size: 13px; align-self: center; }
 /* Leaderboard */
 .leaderboard-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

@@ -379,6 +379,7 @@ func run(o options, command string, stdout io.Writer) error {
 	srv.ModelsPath = o.models
 	srv.DailyBudget = o.dailyBudget
 	srv.MonthlyBudget = o.monthlyBudget
+	srv.BudgetsFile = o.budgetsFile
 	srv.Version = version
 	srv.TrustProxy = o.trustProxy
 	srv.CachePayloads = true

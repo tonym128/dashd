@@ -361,7 +361,8 @@ func displayProject(p string) string {
 
 // NotifierConfig configures RunNotifier.
 type NotifierConfig struct {
-	WebhookURL    string
+	WebhookURL string
+	// The budgets set by flag; one of 0 uses the dashboard's, read each pass.
 	DailyBudget   float64
 	MonthlyBudget float64
 	// Tags resolves tag budgets.
@@ -419,6 +420,10 @@ func NotifyOnce(ctx context.Context, st *store.Store, cfg NotifierConfig) error 
 		cfg.Log = slog.Default()
 	}
 	now := cfg.Now()
+	var err error
+	if cfg.DailyBudget, cfg.MonthlyBudget, err = SoftBudgets(st, cfg.DailyBudget, cfg.MonthlyBudget); err != nil {
+		return err
+	}
 	daily, err := st.Daily(ctx, store.Filter{})
 	if err != nil {
 		return err
