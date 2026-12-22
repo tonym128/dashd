@@ -98,6 +98,7 @@ func tier1Scanner(t *testing.T, st *store.Store, home string, now func() time.Ti
 	return New(Config{
 		Store: st, Pricer: pricer, Logger: testLogger(), Sources: sources,
 		KiloDB: KiloDBPath(home), DBSources: DefaultDBSources(home), Now: now,
+		Unverified: AgentSet{all: true},
 	})
 }
 

@@ -1,7 +1,9 @@
 package web
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -229,5 +231,45 @@ func TestHomePathResolvesTheTilde(t *testing.T) {
 	}
 	if !strings.HasSuffix(resolved, filepath.Join(".pi", "agent", "sessions")) {
 		t.Errorf("homePath = %q, want it to end in the hint's own path", resolved)
+	}
+}
+
+// TestSkippedUnverifiedAgentSaysHowToEnableIt checks logs that were found and
+// not read are not presented as found, and that the row names the flag.
+func TestSkippedUnverifiedAgentSaysHowToEnableIt(t *testing.T) {
+	srv, st := newTestServer(t)
+	home := t.TempDir()
+	dir := filepath.Join(home, ".grok", "sessions", "s1")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "updates.jsonl"), []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sources, _ := scan.DefaultSources(home)
+	if err := scan.New(scan.Config{Store: st, Sources: sources}).RunOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	views, err := srv.scanViews(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := sourceViews(views)
+	for _, v := range rows {
+		if v.Agent == model.AgentGrok && (v.State != "skipped" || !v.Attention || !strings.Contains(v.Detail, "-unverified-agents=grok")) {
+			t.Errorf("grok's row does not explain the skip: %+v", v)
+		}
+		if v.Agent == model.AgentKiro && v.State != "empty" {
+			t.Errorf("kiro has no logs but its state is %q", v.State)
+		}
+	}
+	if got := sourceSummary(rows); !strings.Contains(got, "0 of") || !strings.Contains(got, "1 skipped as unverified") {
+		t.Errorf("summary %q", got)
+	}
+	body := get(t, srv, "/").Body.String()
+	for _, want := range []string{"source-skipped", "-unverified-agents=grok", "not scanned (unverified)"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %q", want)
+		}
 	}
 }
