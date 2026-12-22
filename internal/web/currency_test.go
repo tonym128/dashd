@@ -38,7 +38,7 @@ func TestDisplayCurrencyChangesOnlyWhatIsShown(t *testing.T) {
 	if doc := get("/api/line"); strings.Contains(doc, `"currency"`) {
 		t.Errorf("a US dollar line names a currency: %s", doc)
 	}
-	data := []string{"/api/sessions", "/api/leaderboard", "/api/export", "/metrics"}
+	data := []string{"/api/sessions", "/api/leaderboard", "/api/export?kind=sessions", "/metrics"}
 	before := map[string]string{}
 	for _, path := range data {
 		before[path] = get(path)
