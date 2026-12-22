@@ -25,7 +25,7 @@ import (
 // it. HTML escaping does nothing here — the two escapes are unrelated, and the
 // value is not being rendered as markup here.
 func TestJSResumeCommandIsQuotedForSh(t *testing.T) {
-	script := readAsset(t, assets, "assets/dashboard.js")
+	script := dashboardSource(t)
 
 	// The vulnerable construction, in any of the shapes it took.
 	for _, old := range []string{
