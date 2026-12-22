@@ -202,8 +202,10 @@ type Reading struct {
 type Status struct {
 	Account string `json:"account"`
 	Plan    string `json:"plan,omitempty"`
-	Window  string `json:"window"`
-	Kind    string `json:"kind"`
+	// Agents are the account's, so a client can pick windows by agent.
+	Agents []string `json:"agents,omitempty"`
+	Window string   `json:"window"`
+	Kind   string   `json:"kind"`
 	// Active is false for a block with no calls in it: nothing is counting.
 	Active bool      `json:"active"`
 	Start  time.Time `json:"start,omitzero"`
@@ -228,12 +230,20 @@ type Status struct {
 	// Provider is the provider's own reading of this window, when one is
 	// known; it is the authority where it disagrees with the derived figures.
 	Provider *Reading `json:"provider,omitempty"`
+	// StaleProvider is a reading too old to show, set only when there is no
+	// newer one and the window it describes has not reset. Usage in such a
+	// window has not fallen since, so the derived figure alone is not safe to
+	// act on.
+	StaleProvider *Reading `json:"stale_provider,omitempty"`
+	// DataAt is when the calls behind the derived figures were last known to
+	// be complete: the last clean scan or push. Zero when nothing says.
+	DataAt time.Time `json:"data_at,omitzero"`
 }
 
 // Compute measures one window from an account's calls. uses need not be
 // sorted; calls after now are ignored.
 func Compute(a Account, w Window, uses []Use, now time.Time) Status {
-	st := Status{Account: a.Name, Plan: a.Plan, Window: w.Name, Kind: w.Kind,
+	st := Status{Account: a.Name, Plan: a.Plan, Agents: a.Agents, Window: w.Name, Kind: w.Kind,
 		LimitTokens: w.LimitTokens, LimitUSD: w.LimitUSD}
 	sorted := make([]Use, 0, len(uses))
 	for _, u := range uses {

@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -53,6 +55,68 @@ func (s *Store) SetBudget(b Budget) error {
 		_, err := tx.Exec(`INSERT OR REPLACE INTO budget (scope, name, monthly) VALUES (?,?,?)`, b.Scope, b.Name, b.Monthly)
 		return err
 	})
+}
+
+// Soft budget periods.
+const (
+	SoftDay   = "day"
+	SoftMonth = "month"
+)
+
+// softMarks are the notifier's "already alerted" marks for each period. Its
+// other channels keep them as notify@<channel>.<rest of the mark>.
+var softMarks = map[string][]string{
+	SoftDay:   {"notify.daily_budget"},
+	SoftMonth: {"notify.monthly_budget", "notify.monthly_forecast"},
+}
+
+// SoftBudget is the budget over all spend set in the dashboard for a period,
+// or 0 when there is none.
+func (s *Store) SoftBudget(period string) (float64, error) {
+	v, err := s.Meta("soft_budget." + period)
+	if err != nil || v == "" {
+		return 0, err
+	}
+	n, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return 0, fmt.Errorf("soft %s budget: %w", period, err)
+	}
+	return n, nil
+}
+
+// SetSoftBudget changes a period's budget from was to limit, 0 removing it.
+// It reports false, and changes nothing, when the budget is no longer was. The
+// new amount may alert again in a period the old one already alerted in.
+func (s *Store) SetSoftBudget(period string, was, limit float64) (bool, error) {
+	marks, ok := softMarks[period]
+	if !ok {
+		return false, fmt.Errorf("no soft budget for period %q", period)
+	}
+	key, changed := "soft_budget."+period, false
+	err := s.InTx(func(tx *sql.Tx) error {
+		var v string
+		if err := tx.QueryRow(`SELECT value FROM meta WHERE key = ?`, key).Scan(&v); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		// An unreadable value counts as none, so it can be replaced.
+		if now, _ := strconv.ParseFloat(v, 64); now != was {
+			return nil
+		}
+		if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+			key, strconv.FormatFloat(limit, 'g', -1, 64)); err != nil {
+			return err
+		}
+		changed = true
+		for _, mark := range marks {
+			if _, err := tx.Exec(`DELETE FROM meta WHERE key = ?1
+				OR (substr(key, 1, 7) = 'notify@' AND substr(key, -length(?2)) = ?2)`,
+				mark, strings.TrimPrefix(mark, "notify")); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return changed && err == nil, err
 }
 
 // Plans lists the subscriptions.
@@ -182,6 +246,41 @@ func (s *Store) SpendSince(ctx context.Context, starts []time.Time) ([]SpendRow,
 			return nil, err
 		}
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// MonthUse is one month's usage by one agent, machine and developer.
+type MonthUse struct {
+	// Month is YYYY-MM in the timezone days are bucketed in; empty for calls
+	// with no timestamp.
+	Month                     string
+	Agent, Machine, Developer string
+	Calls, Unpriced           int
+	Cost                      float64
+	FirstTS                   int64
+}
+
+// MonthUses returns usage by month over all history, whatever dates the
+// filter names: the caller needs to know where history starts.
+func (s *Store) MonthUses(ctx context.Context, f Filter) ([]MonthUse, error) {
+	f.DateFrom, f.DateTo = nil, nil
+	where, args := f.where("", "ts")
+	rows, err := s.q.QueryContext(ctx, `
+		SELECT CASE WHEN ts > 0 THEN substr(day,1,7) ELSE '' END, agent, machine, developer, COUNT(*),
+		       COALESCE(SUM(CASE WHEN priced = 0 THEN 1 ELSE 0 END),0), COALESCE(SUM(cost_usd),0), COALESCE(MIN(NULLIF(ts,0)),0)
+		FROM call`+where+` GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("month uses: %w", err)
+	}
+	defer rows.Close()
+	var out []MonthUse
+	for rows.Next() {
+		var m MonthUse
+		if err := rows.Scan(&m.Month, &m.Agent, &m.Machine, &m.Developer, &m.Calls, &m.Unpriced, &m.Cost, &m.FirstTS); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
 	}
 	return out, rows.Err()
 }

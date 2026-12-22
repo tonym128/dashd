@@ -77,7 +77,7 @@ func TestPlanningTablesRoundTrip(t *testing.T) {
 	if _, err := st.PruneBefore(ctx, time.Now(), PruneOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if c, _ := st.CommitCosts(ctx, Filter{}, 5); len(c) != 0 {
+	if c, _ := st.AttributeSpend(ctx, Filter{}, func(Charge) {}); len(c) != 0 {
 		t.Errorf("prune kept %+v", c)
 	}
 }

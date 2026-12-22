@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -225,4 +227,58 @@ func (s *syncBuffer) String() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.b.String()
+}
+
+// Calls queued on disk by a proxy from before latency was recorded, and calls
+// queued since, both reach the upgraded server, and only the latter have one.
+func TestProxyOutboxFromBeforeLatency(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "remote.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv, err := web.New(st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := httptest.NewServer(web.WithAuth("tok", nil, srv.Handler()))
+	defer up.Close()
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	sink := newRemoteProxySink(down.URL, "tok", "box", log).withOutbox(filepath.Join(t.TempDir(), "proxy-outbox"))
+	// A batch as version 0.22 wrote it.
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	io.WriteString(zw, `{"machine":"box","sessions":[{"mode":"append","session":{"UID":"proxy:box:d","Agent":"proxy","Machine":"box","Title":"t","Calls":[{"SessionUID":"proxy:box:d","Agent":"proxy","Project":"","Machine":"box","Model":"m","CallKey":"p1-1","Time":"2026-11-28T12:00:00Z","Day":"2026-11-28","InputTokens":10,"OutputTokens":5,"CacheReadTokens":0,"CacheWriteTokens":0,"CacheWrite1hTokens":0,"ReasoningTokens":0,"TotalTokens":15,"LLMSeconds":4,"CostUSD":0,"Priced":true}],"ToolCalls":null}}],"version":"v0.22.0"}`)
+	zw.Close()
+	if err := sink.outbox.put(gz.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	response, first := 2.5, 0.5
+	call := model.Call{SessionUID: "proxy:box:d", Agent: "proxy", Machine: "box", Model: "m", CallKey: "p2-1",
+		Time: time.Date(2026, 11, 28, 13, 0, 0, 0, time.UTC), InputTokens: 10, OutputTokens: 5, TotalTokens: 15,
+		LLMSeconds: 2.5, ResponseSeconds: &response, FirstTokenSeconds: &first}
+	if err := sink.RecordCall(call, "t"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sink.Flush(context.Background()); err != nil {
+		t.Fatalf("Flush with the server down = %v, want nil (queued)", err)
+	}
+
+	sink.endpoint = up.URL + "/api/ingest"
+	if err := sink.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	tot, err := st.Totals(ctx, store.Filter{})
+	if err != nil || tot.Calls != 2 {
+		t.Fatalf("server has %d calls, want both: %v", tot.Calls, err)
+	}
+	lat, err := st.ModelLatencies(ctx, store.Filter{})
+	want := model.Latency{ResponseCalls: 1, ResponseP50: 2.5, ResponseP95: 2.5, FirstTokenCalls: 1, FirstTokenP50: 0.5, FirstTokenP95: 0.5}
+	if err != nil || lat["m"] != want {
+		t.Errorf("latency = %+v, %v; want %+v", lat["m"], err, want)
+	}
 }

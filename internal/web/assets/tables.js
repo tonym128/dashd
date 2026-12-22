@@ -113,4 +113,6 @@ import { dashdRefreshers } from './util.js';
     function enhanceAll() { document.querySelectorAll('table').forEach(enhance); }
     enhanceAll();
     dashdRefreshers.push(enhanceAll);
+    // A module that adds a table later says so with this event.
+    document.addEventListener('dashd:tables', enhanceAll);
 })();

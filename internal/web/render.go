@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"time"
 
@@ -71,7 +72,21 @@ func activityJSON(buckets []store.ActivityBucket) []map[string]any {
 	return out
 }
 
-func modelsJSON(models []store.ModelStat, totalCost float64) []map[string]any {
+// latencyJSON is one model's measured latency. A percentile with no measured
+// calls behind it is left out rather than sent as zero; the counts are always
+// there, so a reader can say how much of the traffic the figures cover.
+func latencyJSON(l model.Latency) map[string]any {
+	out := map[string]any{"response_calls": l.ResponseCalls, "first_token_calls": l.FirstTokenCalls}
+	if l.ResponseCalls > 0 {
+		out["response_p50"], out["response_p95"] = l.ResponseP50, l.ResponseP95
+	}
+	if l.FirstTokenCalls > 0 {
+		out["first_token_p50"], out["first_token_p95"] = l.FirstTokenP50, l.FirstTokenP95
+	}
+	return out
+}
+
+func modelsJSON(models []store.ModelStat, latencies map[string]model.Latency, totalCost float64) []map[string]any {
 	out := make([]map[string]any, 0, len(models))
 	for _, m := range models {
 		// The share bar is the model's slice of the whole view, so it has to be
@@ -82,7 +97,7 @@ func modelsJSON(models []store.ModelStat, totalCost float64) []map[string]any {
 		if totalCost > 0 {
 			pct = m.Cost / totalCost * 100
 		}
-		out = append(out, map[string]any{
+		row := map[string]any{
 			// The models table reads `name` and `tokens`; the store calls them
 			// `model` and `total_tokens`. Both spellings ship so the table needs no
 			// translation layer, and a duplicated string key is a few bytes.
@@ -107,7 +122,9 @@ func modelsJSON(models []store.ModelStat, totalCost float64) []map[string]any {
 			// Cost per thousand generated tokens (output plus reasoning), the
 			// figure that compares models' efficiency across workloads.
 			"per_1k_output": ratio(m.Cost*1000, float64(m.OutputTokens+m.ReasoningTokens)),
-		})
+		}
+		maps.Copy(row, latencyJSON(latencies[m.Model]))
+		out = append(out, row)
 	}
 	return out
 }

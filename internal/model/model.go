@@ -81,6 +81,16 @@ type Call struct {
 	// and throughput figures. Zero when the log has no usable timing.
 	LLMSeconds float64
 
+	// ResponseSeconds and FirstTokenSeconds are wall-clock latency that only
+	// `dashd proxy` can measure: from the moment it starts forwarding the
+	// request until the last byte of the response, and until the first
+	// generated content of a streamed one. Unlike LLMSeconds they never come
+	// from a log or from the engine's own timings. nil means not measured,
+	// which is every call read from a log, and must never be shown as zero.
+	// FirstTokenSeconds is set only alongside ResponseSeconds.
+	ResponseSeconds   *float64 `json:",omitempty"`
+	FirstTokenSeconds *float64 `json:",omitempty"`
+
 	// CostUSD is priced at scan time. `dashd reprice` recomputes it from the
 	// token columns after a pricing refresh, so old calls are not stuck at
 	// whatever the rates were when they were first seen.
@@ -97,6 +107,10 @@ type Call struct {
 	Subagent  string `json:",omitempty"`
 	ToolUses  int    `json:",omitempty"`
 	Compacted bool   `json:",omitempty"`
+
+	// Branch is the git branch the log says the call was made on, empty when
+	// it does not say. It is kept only when dashd runs with -git.
+	Branch string `json:",omitempty"`
 }
 
 // ToolCall is a single tool invocation.
@@ -186,8 +200,24 @@ type RateLimit struct {
 type Commit struct {
 	Project string `json:"project"`
 	Hash    string `json:"hash"`
-	TS      int64  `json:"ts"`
-	Subject string `json:"subject,omitempty"`
+	// TS is when it was committed; Authored when the change was first made,
+	// which a rebase or an amend keeps. 0 when not known.
+	TS       int64  `json:"ts"`
+	Authored int64  `json:"authored,omitempty"`
+	Subject  string `json:"subject,omitempty"`
+	// Branch is the branch it was made on and PR its pull request's number,
+	// as far as the local repository can tell.
+	Branch string `json:"branch,omitempty"`
+	PR     int    `json:"pr,omitempty"`
+	// Developer is who reported it. A server sets it from the ingest token,
+	// so it is never read from a request.
+	Developer string `json:"-"`
+}
+
+// MainlineBranch reports whether a branch name is one of the usual names of a
+// repository's main branch.
+func MainlineBranch(name string) bool {
+	return name == "main" || name == "master" || name == "trunk"
 }
 
 // ScanStatus is what one pass over one source produced. It is recorded so a
