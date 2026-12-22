@@ -85,6 +85,12 @@ func runCLI(argv []string, stdout, stderr io.Writer) int {
 }
 
 func run(o options, command string, stdout io.Writer) error {
+	if command == "config" {
+		return runConfig(o, stdout)
+	}
+	if _, err := applyConfig(&o, command); err != nil {
+		return err
+	}
 	if err := resolveSecrets(&o); err != nil {
 		return err
 	}
