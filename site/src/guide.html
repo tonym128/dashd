@@ -146,7 +146,7 @@ dashd token revoke -id tok_…</code></pre>
       <div class="table-scroll"><table>
         <thead><tr><th scope="col">View</th><th scope="col">What it shows</th></tr></thead>
         <tbody>
-          <tr><td>Overview</td><td>Spend today, over 7 and 30 days and the month, each against the period before; a month-end forecast; daily, weekly or monthly spending by model.</td></tr>
+          <tr><td>Overview</td><td>Spend today, over 7 and 30 days and the month, each against the period before; a month-end forecast; daily, weekly or monthly spending by model; a heatmap of usage by hour and weekday, in totals or averages.</td></tr>
           <tr><td>Insights</td><td>Plain-English findings: limits close to full, spikes, cache savings, models driving cost, tools that fail, and what to do about each.</td></tr>
           <tr><td>Sessions</td><td>Every session, searchable and sortable. Each has a page with its calls, context pressure (with compactions marked) and the subagents it started.</td></tr>
           <tr><td>Breakdowns</td><td>Models, providers, projects, tools, subagents, machines and tags, plus efficiency: cache hit rate, cache savings, cost per thousand output tokens and per call.</td></tr>
@@ -313,6 +313,7 @@ curl -fsSL https://raw.githubusercontent.com/tonym128/dashd/main/skills/dashd/SK
           <tr><td><code>GET /api/limits</code></td><td>Plan-limit windows.</td></tr>
           <tr><td><code>GET /api/line</code></td><td>The status line's figures; <code>fields</code>, <code>sep</code>, <code>format</code> and <code>output=text</code> render it.</td></tr>
           <tr><td><code>GET /api/leaderboard</code></td><td>A ranking (<code>by</code>, <code>metric</code>, <code>limit</code>).</td></tr>
+          <tr><td><code>GET /api/heatmap</code></td><td>Cost, calls and tokens by weekday and hour: totals, averages, and how often each hour occurred in the range.</td></tr>
           <tr><td><code>GET /api/analytics</code></td><td>Session analytics; with <code>session</code>, one session's context pressure.</td></tr>
           <tr><td><code>GET /api/sessions</code></td><td>Sessions, paged (<code>limit</code>, <code>offset</code>, <code>sort</code>, <code>q</code>).</td></tr>
           <tr><td><code>GET /api/digest</code></td><td>A digest, as JSON or <code>format=markdown</code>.</td></tr>

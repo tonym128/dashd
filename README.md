@@ -536,6 +536,14 @@ The same figures are at `GET /api/analytics`, through the `get_session_analytics
 
 Only counts, names and flags are stored: the subagent type, the number of tool calls a response asked for, and whether a call followed a compaction. No prompt or response text is read into the database. Subagents and compactions are recorded for Claude Code, which writes them to its logs; other agents' calls count as the main agent's. Upgrading re-reads Claude Code's logs still on disk once, to fill these in for past sessions.
 
+## Usage by hour and weekday
+
+The Overview has a heatmap of when usage happens: 24 hours by seven weekdays, for the page's range and filters, by cost, calls or tokens. Hours are in the server's timezone (`-tz`), the one days are bucketed in, and follow its clock changes.
+
+A range rarely holds equal numbers of each weekday, so **Average** divides each cell by how many times that hour of that weekday came round in the range, quiet ones included. Days before the first stored call and hours still to come are not counted. Point at a cell, tap it or move with the arrow keys to read its total, its average and how many days it covers. On a narrow screen the hours run down the page.
+
+The same grid is at `GET /api/heatmap?range=30d`. It does not show when plan limits ran high: dashd keeps only the latest provider reading of each limit window, not a history.
+
 ## Leaderboard
 
 The Leaderboard view ranks models, agents, projects, repositories, machines or developers by cost, tokens, output tokens, calls or speed (output tokens per second of model time). It follows the page's filters. With a date range such as Last 7 days, each entry shows how many places it moved against the period of the same length just before (▲ 2, ▼ 1, or *new*). The top three get medals, and each row has a bar scaled to the leader.
@@ -613,6 +621,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/analytics?session=<id>` | Session analytics: main agent vs subagents, tool follow-up costs, efficiency; with `session`, its context pressure and subagent sessions |
 | `GET /api/sessions` | Paginated sessions (`limit`, `offset`, `sort`, `q`) |
 | `GET /api/activity?range=86400&step=3600` | Activity buckets over the last `range` seconds, at `step`-second resolution |
+| `GET /api/heatmap` | Cost, calls and tokens by weekday and hour in the server's timezone: totals, averages, and how often each hour occurred in the range; takes the usual filters |
 | `GET /api/whatif?target=<model>` | The filtered calls re-costed as if another model had answered them |
 | `GET /api/team` | Developers and repositories, as this viewer may see them |
 | `GET /api/me` | Who the request is signed in as (token, single sign-on or open) |
