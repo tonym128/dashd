@@ -48,7 +48,7 @@ func TestJSEscaperNeutralisesQuotesAndBacktick(t *testing.T) {
 // the escaper. The title= attributes are the ones a crafted log reaches: the
 // project path, the session cwd and the model name all come out of the log.
 func TestJSAttributeSinksEscapeTheirValues(t *testing.T) {
-	script := readAsset(t, assets, "assets/dashboard.js")
+	script := dashboardSource(t)
 
 	for _, sink := range []string{
 		`title="${escapeHtml(`,
@@ -74,7 +74,7 @@ func TestJSAttributeSinksEscapeTheirValues(t *testing.T) {
 // The project and session names are the two title= sinks a log can reach. Both
 // must be escaped rather than sliced into the attribute raw.
 func TestJSProjectAndSessionNamesAreEscapedNotRaw(t *testing.T) {
-	script := readAsset(t, assets, "assets/dashboard.js")
+	script := dashboardSource(t)
 
 	for _, raw := range []string{
 		`title="${p.name}"`,
@@ -115,7 +115,7 @@ func stripLineComments(script string) string {
 // managed to add. Each one is therefore a data- attribute read by a delegated
 // listener instead, which is what lets the CSP drop 'unsafe-inline'.
 func TestJSHasNoInlineEventHandlers(t *testing.T) {
-	script := readAsset(t, assets, "assets/dashboard.js")
+	script := dashboardSource(t)
 	page := readAsset(t, templateFS, "templates/index.html")
 
 	code := stripLineComments(script)
@@ -155,7 +155,7 @@ func TestJSHasNoInlineEventHandlers(t *testing.T) {
 // "#id th[data-sort]" query setupSorting runs; the behavioural gap that leaves
 // is called out in the review.
 func TestJSSortableColumnsKeepTheirColumnHeaderRole(t *testing.T) {
-	script := readAsset(t, assets, "assets/dashboard.js")
+	script := dashboardSource(t)
 	if strings.Contains(script, "setAttribute('role', 'button')") {
 		t.Error("dashboard.js still sets role=button on a sortable heading, " +
 			"which removes the columnheader role and invalidates aria-sort")
@@ -170,7 +170,7 @@ func TestJSSortableColumnsKeepTheirColumnHeaderRole(t *testing.T) {
 // drill-down row was click-only, so its entire model/tool breakdown was
 // unreachable by keyboard (WCAG 2.1.1).
 func TestJSProjectDisclosureIsKeyboardOperable(t *testing.T) {
-	script := readAsset(t, assets, "assets/dashboard.js")
+	script := dashboardSource(t)
 	code := stripLineComments(script)
 	if !strings.Contains(script, `data-toggle-project="${rowId}" tabindex="0"`) {
 		t.Error("the project row carries no tabindex, so the drill-down cannot be " +

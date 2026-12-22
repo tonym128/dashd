@@ -26,9 +26,49 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
-      - name: Build the image for the host architecture
-        run: docker build -t dashd:verify .
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The image the release job would push, made the way it makes it: a
+      # snapshot builds everything, both platforms included, and pushes
+      # nothing. `docker build .` would test a different binary, compiled in
+      # the Dockerfile; CI's container job covers that path.
+      - name: Build the release without publishing it
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean --skip=publish,sign
+
+      # A snapshot tags one image per platform instead of a manifest list.
+      - name: Pick the host architecture's image
+        run: docker tag ghcr.io/tonym128/dashd:latest-amd64 dashd:verify
+
+      - name: The image holds the binary from the checksummed archive
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum --check --ignore-missing checksums.txt)
+          archived=$(tar -xzOf dist/dashd_*_linux_amd64.tar.gz --wildcards '*/dashd' | sha256sum | cut -d' ' -f1)
+          shipped=$(docker run --rm --entrypoint sha256sum dashd:verify /usr/local/lib/dashd/dashd | cut -d' ' -f1)
+          echo "archive: $archived"
+          echo "image:   $shipped"
+          if [ "$archived" != "$shipped" ]; then
+            echo "::error::the image's binary is not the one in the release archive"
+            exit 1
+          fi
 
       - name: The image finds its baked-in price dump
         # The failure this guards against is quiet. dashd carries a ~41-model
@@ -147,8 +187,9 @@ jobs:
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Set up QEMU
-        # dockers_v2 builds linux/arm64 too. Without an emulator the arm64 leg
-        # of the buildx run fails on an x86 runner.
+        # dockers_v2 builds linux/arm64 too. The binary is cross-compiled, but
+        # the runtime stage's RUN steps execute arm64 Alpine, so without an
+        # emulator the arm64 leg of the buildx run fails on an x86 runner.
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Set up Docker Buildx
@@ -234,10 +275,89 @@ jobs:
           go-version-file: tray/go.mod
           cache: true
           cache-dependency-path: tray/go.sum
+      # With the Developer ID certificate and App Store Connect key configured
+      # the macOS app is notarized; without them it is ad-hoc signed. The
+      # certificate goes in a throwaway keychain.
+      - name: macOS signing certificate
+        env:
+          P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          case "${P12:+1}${P12_PASSWORD:+1}${NOTARY_KEY:+1}${NOTARY_KEY_ID:+1}${NOTARY_ISSUER_ID:+1}" in
+            "") echo "::notice::no signing secrets: the macOS tray app is ad-hoc signed"; exit 0 ;;
+            11111) ;;
+            *) echo "::error::some MACOS_* signing secrets are missing; set all five or none"; exit 1 ;;
+          esac
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -hex 24)
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary_key.p8"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity=$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
+          if [ -z "$identity" ]; then
+            echo "::error::MACOS_CERTIFICATE_P12 has no valid Developer ID Application identity"
+            exit 1
+          fi
+          {
+            echo "MACOS_SIGN_IDENTITY=$identity"
+            echo "MACOS_NOTARY_KEY_FILE=$RUNNER_TEMP/notary_key.p8"
+            echo "MACOS_NOTARY_KEY_ID=$NOTARY_KEY_ID"
+            echo "MACOS_NOTARY_ISSUER_ID=$NOTARY_ISSUER_ID"
+            echo "NOTARIZED=1"
+          } >> "$GITHUB_ENV"
       - name: Build
         run: packaging/tray/build.sh "${GITHUB_REF_NAME#v}"
+      # Rendered on a dry run too, so a broken manifest shows before a tag.
+      - name: Homebrew cask and Scoop manifest
+        run: |
+          set -euo pipefail
+          packaging/tray/manifests.sh "${GITHUB_REF_NAME#v}" dist/tray/dashd-tray_checksums.txt "$RUNNER_TEMP/manifests"
+          ruby -c "$RUNNER_TEMP/manifests/dashd-tray.rb"
+          jq empty "$RUNNER_TEMP/manifests/dashd-tray.json"
+          cat "$RUNNER_TEMP/manifests/"*
       - name: Upload to the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$GITHUB_REF_NAME" dist/tray/* --clobber
+      # Last, so the manifests never point at files that aren't there yet.
+      # Each is pushed with the deploy key of its one repository, and skipped
+      # when that key isn't configured.
+      - name: Publish to Homebrew and Scoop
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          SCOOP_BUCKET_DEPLOY_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          # GitHub's published host key: https://api.github.com/meta
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/known_hosts"
+          publish() { # repository key manifest path-in-repository
+            local repo=$1 key=$2 manifest=$3 dest=$4
+            if [ -z "$key" ]; then echo "::notice::no deploy key for $repo; skipped"; return; fi
+            printf '%s\n' "$key" > "$RUNNER_TEMP/tray_deploy_key"
+            export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/tray_deploy_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+            git clone --depth 1 "git@github.com:tonym128/$repo.git" "$RUNNER_TEMP/$repo"
+            install -m 0644 "$RUNNER_TEMP/manifests/$manifest" "$RUNNER_TEMP/$repo/$dest"
+            git -C "$RUNNER_TEMP/$repo" add "$dest"
+            if git -C "$RUNNER_TEMP/$repo" diff --cached --quiet; then echo "$repo is up to date"; return; fi
+            git -C "$RUNNER_TEMP/$repo" -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Update dashd-tray to $GITHUB_REF_NAME"
+            git -C "$RUNNER_TEMP/$repo" push
+          }
+          publish homebrew-tap "$HOMEBREW_TAP_DEPLOY_KEY" dashd-tray.rb Casks/dashd-tray.rb
+          publish scoop-bucket "$SCOOP_BUCKET_DEPLOY_KEY" dashd-tray.json dashd-tray.json

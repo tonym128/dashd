@@ -27,6 +27,8 @@ func resolveSecrets(o *options) error {
 		{&o.adminToken, o.adminTokenFile, "DASHD_ADMIN_TOKEN", "-admin-token-file"},
 		{&o.oidcClientSecret, o.oidcClientSecretFile, "DASHD_OIDC_CLIENT_SECRET", "-oidc-client-secret-file"},
 		{&o.otelHeaders, o.otelHeadersFile, "OTEL_EXPORTER_OTLP_HEADERS", "-otel-headers-file"},
+		{&o.ntfyToken, o.ntfyTokenFile, "DASHD_NTFY_TOKEN", "-ntfy-token-file"},
+		{&o.smtpPassword, o.smtpPasswdFile, "DASHD_SMTP_PASSWORD", "-smtp-password-file"},
 	} {
 		if *t.val != "" {
 			continue
@@ -100,17 +102,23 @@ func loadMachineTokens(path string) (map[string]string, error) {
 	return out, sc.Err()
 }
 
-// warnInsecureRemote is loud about sending a bearer token in clear text.
-func warnInsecureRemote(remote string, log *slog.Logger) {
-	u, err := url.Parse(remote)
+// clearText reports whether requests to rawURL cross a network unencrypted.
+func clearText(rawURL string) bool {
+	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme != "http" {
-		return
+		return false
 	}
 	host := u.Hostname()
 	if host == "localhost" {
-		return
+		return false
 	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+	ip := net.ParseIP(host)
+	return ip == nil || !ip.IsLoopback()
+}
+
+// warnInsecureRemote is loud about sending a bearer token in clear text.
+func warnInsecureRemote(remote string, log *slog.Logger) {
+	if !clearText(remote) {
 		return
 	}
 	log.Warn("pushing over plain HTTP: the token and every session are sent unencrypted",

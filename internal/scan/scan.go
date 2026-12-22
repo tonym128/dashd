@@ -95,6 +95,9 @@ type Config struct {
 	Machine string
 	// Developer, when set, attributes every ingested session to this person.
 	Developer string
+	// Branches keeps the git branch each call was made on. Off, branch names
+	// are dropped before anything is stored or sent.
+	Branches bool
 
 	// OpenCodeDB, when set, adds OpenCode as a source. It is handled separately
 	// because every session lives in one shared database: the unit of work is a
@@ -105,6 +108,9 @@ type Config struct {
 	KiloDB string
 	// DBSources are agents that keep every session in one database.
 	DBSources []DBSource
+	// Unverified is the agents in source.Unverified to scan. Any other is
+	// skipped, and reported, unless Store has already read its logs.
+	Unverified AgentSet
 
 	// Now is injectable for tests.
 	Now func() time.Time
@@ -130,6 +136,15 @@ type Scanner struct {
 
 	// deferred holds cursors waiting on a BatchSink flush.
 	deferred []deferredState
+
+	// skipLogged is the skipped unverified agents already logged.
+	skipLogged map[string]bool
+
+	// OnStored, when set before the first pass, is called after a pass that
+	// wrote session data. An idle pass does not call it. It must not block.
+	OnStored func()
+	// stored is whether the current pass wrote session data, guarded by mu.
+	stored bool
 }
 
 // New builds a Scanner.
@@ -143,7 +158,7 @@ func New(cfg Config) *Scanner {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	return &Scanner{cfg: cfg, log: cfg.Logger}
+	return &Scanner{cfg: cfg, log: cfg.Logger, skipLogged: map[string]bool{}}
 }
 
 // RunOnce performs one full pass and returns what it did.
@@ -153,6 +168,8 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 	s.setRunning(true)
 	defer s.setRunning(false)
 
+	s.stored = false
+
 	start := s.cfg.Now()
 	s.log.Debug("scan starting",
 		"sources", len(s.cfg.Sources), "opencode", s.cfg.OpenCodeDB != "")
@@ -160,6 +177,10 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 	states, err := s.cfg.Store.LoadScanStates()
 	if err != nil {
 		return fmt.Errorf("load scan state: %w", err)
+	}
+	skip, err := skippedAgents(s.cfg.Unverified, s.cfg.Store, states)
+	if err != nil {
+		return fmt.Errorf("load scan status: %w", err)
 	}
 
 	changedFiles, changedSessions := 0, 0
@@ -200,7 +221,21 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", agent, err))
 	}
+	// A skipped agent is still looked for: its status says how many files are
+	// there, with none read.
+	skippedFound := map[string]bool{}
+	tallySkipped := func(agent string, seen int, err error) {
+		if seen > 0 {
+			skippedFound[agent] = true
+		}
+		tally(agent, seen, 0, 0, err)
+	}
 	for _, src := range s.cfg.Sources {
+		if skip[src.Agent] {
+			paths, err := discover(src)
+			tallySkipped(src.Agent, len(paths), err)
+			continue
+		}
 		found, ingested, err := s.scanSource(ctx, src, states)
 		tally(src.Agent, found.seen, found.changed, ingested, err)
 	}
@@ -208,11 +243,17 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 		seen, changed, ingested, err := s.scanOpenCode(ctx, states, source.NewOpenCodeParser(s.cfg.OpenCodeDB))
 		tally(model.AgentOpencode, seen, changed, ingested, err)
 	}
-	if s.cfg.KiloDB != "" {
+	if s.cfg.KiloDB != "" && skip[model.AgentKilo] {
+		tallySkipped(model.AgentKilo, countFiles(s.cfg.KiloDB), nil)
+	} else if s.cfg.KiloDB != "" {
 		seen, changed, ingested, err := s.scanOpenCode(ctx, states, source.NewKiloCLIParser(s.cfg.KiloDB))
 		tally(model.AgentKilo, seen, changed, ingested, err)
 	}
 	for _, src := range s.cfg.DBSources {
+		if skip[src.Agent] {
+			tallySkipped(src.Agent, countFiles(src.Paths...), nil)
+			continue
+		}
 		seen, changed, ingested, err := s.scanDB(ctx, src, states)
 		tally(src.Agent, seen, changed, ingested, err)
 	}
@@ -220,12 +261,16 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 		t := tallies[agent]
 		s.recordStatus(agent, t.seen, t.changed, t.ingested, errors.Join(t.errs...))
 	}
+	if err := s.noteSkipped(skippedFound); err != nil {
+		s.log.Warn("could not record skipped agents", "error", err)
+	}
 
 	// Flag sessions whose source file has vanished. The history is kept and only
 	// the transcript is withdrawn; see markVanished.
 	if vanished, err := s.markVanished(states); err != nil {
 		s.log.Warn("could not flag vanished sources", "error", err)
 	} else if vanished > 0 {
+		s.stored = true
 		s.log.Info("source logs no longer present; history kept, transcripts withdrawn",
 			"files", vanished)
 	}
@@ -242,6 +287,9 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 	s.statusMu.Lock()
 	s.lastDuration = lastRun.Sub(start)
 	s.statusMu.Unlock()
+	if s.stored && s.OnStored != nil {
+		s.OnStored()
+	}
 	// Quiet when idle. On a short interval a log line per pass buries anything
 	// that matters, and "nothing changed" is the expected case rather than an
 	// event worth reporting.
@@ -431,6 +479,7 @@ func (s *Scanner) ingest(path string, prev model.ScanState, parser source.Parser
 	if s.cfg.Developer != "" && sess.Developer == "" {
 		sess.Developer = s.cfg.Developer
 	}
+	s.dropBranches(&sess)
 	incremental := next.Offset > prev.Offset && prev.Offset > 0 && same
 	if incremental {
 		err = s.cfg.Sink.AppendSession(sess)
@@ -453,9 +502,20 @@ func (s *Scanner) ingest(path string, prev model.ScanState, parser source.Parser
 	return len(sess.Calls), nil
 }
 
+// dropBranches clears the branch names a parser read unless they were asked for.
+func (s *Scanner) dropBranches(sess *model.SessionWrite) {
+	if s.cfg.Branches {
+		return
+	}
+	for i := range sess.Calls {
+		sess.Calls[i].Branch = ""
+	}
+}
+
 // commitState saves a cursor now, or — for a BatchSink — once the batch that
 // carries its data has been flushed.
 func (s *Scanner) commitState(st model.ScanState, uid string) error {
+	s.stored = true
 	b, ok := s.cfg.Sink.(BatchSink)
 	if !ok {
 		if err := s.cfg.Store.SaveScanState(st); err != nil {
@@ -558,6 +618,7 @@ func (s *Scanner) scanOpenCode(ctx context.Context, states map[string]model.Scan
 		if s.cfg.Developer != "" && sess.Developer == "" {
 			sess.Developer = s.cfg.Developer
 		}
+		s.dropBranches(&sess)
 		commit := s.cfg.Sink.AppendSession
 		if prev[id].Offset == 0 {
 			commit = s.cfg.Sink.ReplaceSession

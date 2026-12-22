@@ -196,16 +196,7 @@ func runRemoteDigest(ctx context.Context, o options, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	md := string(data)
-	if o.webhookURL != "" {
-		if err := web.PostWebhook(ctx, &http.Client{Timeout: 20 * time.Second}, o.webhookURL, md); err != nil {
-			return err
-		}
-		fmt.Fprintln(out, "digest sent")
-		return nil
-	}
-	_, err = io.WriteString(out, md)
-	return err
+	return deliverDigest(ctx, o, string(data), out)
 }
 
 func runRemoteExport(ctx context.Context, o options, stdout io.Writer) error {

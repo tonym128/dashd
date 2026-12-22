@@ -15,9 +15,22 @@
 # returns the stored totals and last scan time.
 
 # ---------------------------------------------------------------------------
-# Stage 1: build the static binary.
+# Where the binary comes from. BINARY picks one of the two stages below, and
+# the runtime stage copies /out/dashd out of whichever it was, so there is one
+# definition of the user, volume, healthcheck and command for both:
+#
+#   source    (the default) compiles this checkout. It is what `docker build .`
+#             and docker compose use.
+#   prebuilt  takes the binary goreleaser already built, so the released image
+#             holds the very bytes that are in the release archives. Only
+#             .goreleaser.yml sets it.
 # ---------------------------------------------------------------------------
-FROM golang:1.27-alpine AS build
+ARG BINARY=source
+
+# ---------------------------------------------------------------------------
+# Stage 1a: compile the static binary from source.
+# ---------------------------------------------------------------------------
+FROM golang:1.27-alpine AS binary-source
 
 WORKDIR /src
 
@@ -44,6 +57,22 @@ RUN CGO_ENABLED=0 go build -trimpath \
           -X main.commit=${COMMIT} \
           -X main.date=${DATE}" \
         -o /out/dashd ./cmd/dashd
+
+# ---------------------------------------------------------------------------
+# Stage 1b: goreleaser's binary, which it stages as linux/<arch>/dashd.
+#
+# BuildKit skips whichever stage was not chosen, but Docker's classic builder
+# (still what `docker build` runs where buildx is not installed) runs every
+# stage. In a source checkout there is no staged binary, so it is matched with
+# a glob, which may match nothing, beside models.json, which always exists. A
+# prebuilt image with no binary still cannot be built: the runtime stage's COPY
+# of /out/dashd fails.
+# ---------------------------------------------------------------------------
+FROM scratch AS binary-prebuilt
+ARG TARGETPLATFORM
+COPY models.json ${TARGETPLATFORM}/dashd* /out/
+
+FROM binary-${BINARY} AS binary
 
 # ---------------------------------------------------------------------------
 # Stage 2: runtime.
@@ -141,7 +170,7 @@ RUN addgroup -g 10001 -S dashd \
 # -models is still passed in CMD as a second, explicit route, but it is the
 # colocation that is load-bearing.
 # ---------------------------------------------------------------------------
-COPY --from=build /out/dashd /usr/local/lib/dashd/dashd
+COPY --from=binary /out/dashd /usr/local/lib/dashd/dashd
 # The dump itself sits in a directory the dashd user owns, because
 # -models-refresh replaces it by renaming a temp file created next to it. The
 # binary's own directory stays root-owned; a symlink keeps the colocated path

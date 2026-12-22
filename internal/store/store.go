@@ -271,7 +271,7 @@ CREATE TABLE IF NOT EXISTS scan_status (
 	calls_ingested INTEGER NOT NULL DEFAULT 0,
 	error          TEXT NOT NULL DEFAULT ''
 ) WITHOUT ROWID;
-`
+` + chartNoteTable
 
 // v2RollupIndexes are the covering indexes for the dashboard's rollups.
 //
@@ -420,6 +420,8 @@ var migrations = []migration{
 	v16Developers,
 	v17SSO,
 	v18OTelLedger,
+	v19Latency,
+	v21Branches,
 }
 
 // execScript turns a multi-statement script into a migration step.
@@ -774,8 +776,9 @@ func insertSessionRows(tx *sql.Tx, sess model.SessionWrite) error {
 		                  input_tokens, output_tokens, cache_read_tokens,
 		                  cache_write_tokens, cache_write_1h_tokens, reasoning_tokens,
 		                  total_tokens, llm_seconds, cost_usd, priced, ingested_at,
-		                  subagent, tool_uses, compacted, developer)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		                  subagent, tool_uses, compacted, developer,
+		                  response_seconds, first_token_seconds, branch)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(session_uid, call_key) DO UPDATE SET
 			machine = CASE WHEN excluded.machine = '' THEN call.machine ELSE excluded.machine END,
 			model = excluded.model, ts = excluded.ts, day = excluded.day,
@@ -788,7 +791,12 @@ func insertSessionRows(tx *sql.Tx, sess model.SessionWrite) error {
 			cost_usd = excluded.cost_usd, priced = excluded.priced,
 			ingested_at = excluded.ingested_at,
 			subagent = excluded.subagent, tool_uses = excluded.tool_uses, compacted = excluded.compacted,
-			developer = CASE WHEN excluded.developer = '' THEN call.developer ELSE excluded.developer END`)
+			developer = CASE WHEN excluded.developer = '' THEN call.developer ELSE excluded.developer END,
+			-- A copy of the call without a measurement does not erase one.
+			first_token_seconds = CASE WHEN excluded.response_seconds IS NULL THEN call.first_token_seconds
+			                           ELSE excluded.first_token_seconds END,
+			response_seconds = COALESCE(excluded.response_seconds, call.response_seconds),
+			branch = CASE WHEN excluded.branch = '' THEN call.branch ELSE excluded.branch END`)
 	if err != nil {
 		return err
 	}
@@ -830,11 +838,13 @@ func insertSessionRows(tx *sql.Tx, sess model.SessionWrite) error {
 		if day == "" && !c.Time.IsZero() {
 			day = c.Time.Local().Format("2006-01-02")
 		}
+		response, firstToken := storedLatency(c)
 		if _, err := callStmt.Exec(
 			c.SessionUID, c.CallKey, c.Agent, rowProject(sess.Project, c.Project), rowProject(sess.Machine, c.Machine), c.Model, ts, day,
 			c.InputTokens, c.OutputTokens, c.CacheReadTokens, c.CacheWriteTokens,
 			c.CacheWrite1hTokens, c.ReasoningTokens, c.TotalTokens, c.LLMSeconds, c.CostUSD, boolInt(c.Priced), nowUnix,
 			c.Subagent, c.ToolUses, boolInt(c.Compacted), sess.Developer,
+			response, firstToken, c.Branch,
 		); err != nil {
 			return fmt.Errorf("insert call %s/%s: %w", c.SessionUID, c.CallKey, err)
 		}

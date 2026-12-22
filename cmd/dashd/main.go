@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -27,9 +28,11 @@ import (
 	"github.com/tonym128/dashd/internal/gitlog"
 	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/model"
+	"github.com/tonym128/dashd/internal/plans"
 	"github.com/tonym128/dashd/internal/scan"
 	"github.com/tonym128/dashd/internal/source"
 	"github.com/tonym128/dashd/internal/store"
+	"github.com/tonym128/dashd/internal/tui"
 	"github.com/tonym128/dashd/internal/web"
 )
 
@@ -63,6 +66,16 @@ func runCLI(argv []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
+	if command == "completion" {
+		// Before run: a script to source must not depend on token files or
+		// the database.
+		if err := writeCompletion(stdout, o.sub); err != nil {
+			fmt.Fprintln(stderr, "dashd:", err)
+			return 1
+		}
+		return 0
+	}
+
 	if err := run(o, command, stdout); err != nil {
 		if command == "line" && o.lineInstall == "" {
 			// A status line never puts an error where the prompt goes, even
@@ -78,6 +91,13 @@ func runCLI(argv []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "dashd: restarting into the updated binary")
 			return exitRestart
 		}
+		var exit exitError
+		if errors.As(err, &exit) {
+			if exit.msg != "" {
+				fmt.Fprintln(stderr, "dashd:", exit.msg)
+			}
+			return exit.code
+		}
 		fmt.Fprintln(stderr, "dashd:", err)
 		return 1
 	}
@@ -85,6 +105,12 @@ func runCLI(argv []string, stdout, stderr io.Writer) int {
 }
 
 func run(o options, command string, stdout io.Writer) error {
+	if command == "config" {
+		return runConfig(o, stdout)
+	}
+	if _, err := applyConfig(&o, command); err != nil {
+		return err
+	}
 	if err := resolveSecrets(&o); err != nil {
 		return err
 	}
@@ -94,11 +120,19 @@ func run(o options, command string, stdout io.Writer) error {
 	if o.webhookURL == "" {
 		o.webhookURL = os.Getenv("DASHD_WEBHOOK_URL")
 	}
+	notifyEnv(&o)
 	if o.tz == "" {
 		o.tz = os.Getenv("DASHD_TZ")
 	}
 	if o.defaultDeveloper == "" {
 		o.defaultDeveloper = os.Getenv("DASHD_DEFAULT_DEVELOPER")
+	}
+	if o.unverified == "" {
+		o.unverified = os.Getenv("DASHD_UNVERIFIED_AGENTS")
+	}
+	unverified, err := scan.ParseAgentSet(o.unverified)
+	if err != nil {
+		return err
 	}
 	if o.defaultDeveloper != "" && !store.ValidDeveloper(o.defaultDeveloper) {
 		return fmt.Errorf("-default-developer %q: use letters, digits, . _ @ - (max 64)", o.defaultDeveloper)
@@ -153,6 +187,14 @@ func run(o options, command string, stdout io.Writer) error {
 		// Before the store is opened: a status line must not create a
 		// database, and runs too often to pay for more than it reads.
 		return runLine(ctx, o, stdout)
+	case "wait":
+		// Likewise, and it opens the database afresh for each look, so a long
+		// wait does not hold one that is being upgraded or restored.
+		return runWait(ctx, o, stdout)
+	case "restore":
+		// Also before: opening the database would migrate it, and hold open
+		// the file about to be replaced.
+		return runRestore(ctx, o, os.Stdin, tui.IsTerminal(os.Stdin), stdout)
 	}
 
 	// Read-only commands with -remote talk to the central server over HTTP and
@@ -165,6 +207,8 @@ func run(o options, command string, stdout io.Writer) error {
 			return runRemoteInsights(ctx, o, stdout)
 		case "optimize":
 			return runRemoteOptimize(ctx, o, stdout)
+		case "plans":
+			return runPlans(ctx, o, nil, stdout)
 		case "top":
 			return runTop(ctx, o, nil, stdout, log)
 		case "digest":
@@ -224,6 +268,8 @@ func run(o options, command string, stdout io.Writer) error {
 		return runInsights(ctx, o, st, stdout)
 	case "optimize":
 		return runOptimize(ctx, o, st, stdout)
+	case "plans":
+		return runPlans(ctx, o, st, stdout)
 	case "top":
 		return runTop(ctx, o, st, stdout, log)
 	case "otel":
@@ -333,9 +379,11 @@ func run(o options, command string, stdout io.Writer) error {
 		Sources:    sources,
 		Machine:    o.machine,
 		Developer:  o.developer,
+		Branches:   o.git,
 		OpenCodeDB: openCodeDB,
 		KiloDB:     scan.KiloDBPath(o.home),
 		DBSources:  scan.DefaultDBSources(o.home),
+		Unverified: unverified,
 	})
 
 	switch command {
@@ -379,6 +427,7 @@ func run(o options, command string, stdout io.Writer) error {
 	srv.ModelsPath = o.models
 	srv.DailyBudget = o.dailyBudget
 	srv.MonthlyBudget = o.monthlyBudget
+	srv.BudgetsFile = o.budgetsFile
 	srv.Version = version
 	srv.TrustProxy = o.trustProxy
 	srv.CachePayloads = true
@@ -391,15 +440,20 @@ func run(o options, command string, stdout io.Writer) error {
 	if srv.Limits, err = limits.Load(o.limitsFile); err != nil {
 		return err
 	}
+	if srv.PlanCatalogue, err = plans.Load(o.plansFile); err != nil {
+		return err
+	}
 	srv.IngestEnabled = ingestEnabled(o, command)
 	srv.RepriceFunc = func(rctx context.Context) (int, error) { return st.Reprice(rctx, priceFn) }
 	srv.ScanInfo = scanner.Status
 	srv.ScanDuration = scanner.LastDuration
+	scanner.OnStored = srv.BumpGeneration
 	srv.AuthEnabled = o.authToken != "" || o.readToken != "" || o.oidcIssuer != ""
 	srv.PriceAdmin = priceAdmin{st, pricer}
 	srv.CatalogueModels = pricer.LiveModelKeys
 	srv.PriceStatus = &web.PriceStatus{}
 	srv.PriceStatus.Configure(o.modelsRefresh, pricer.LiveCatalogueSize())
+	srv.PriceStatus.OnReprice = srv.BumpGeneration
 	if command == "serve" {
 		// No local scanner: report the last ingest instead.
 		srv.ScanInfo = nil
@@ -414,7 +468,11 @@ func run(o options, command string, stdout io.Writer) error {
 	if o.backupEvery > 0 {
 		go runBackups(ctx, st, o.db, o.backupDir, o.backupEvery, o.backupKeep, log)
 	}
-	if o.webhookURL != "" {
+	channels, err := notifiers(o, log)
+	if err != nil {
+		return err
+	}
+	if len(channels) > 0 {
 		thresholds, err := web.ParseLimitThresholds(o.limitAlerts)
 		if err != nil {
 			return err
@@ -422,7 +480,7 @@ func run(o options, command string, stdout io.Writer) error {
 		go web.RunNotifier(ctx, st, web.NotifierConfig{
 			Limits:          srv.Limits,
 			LimitThresholds: thresholds,
-			WebhookURL:      o.webhookURL,
+			Notifiers:       channels,
 			DailyBudget:     o.dailyBudget,
 			MonthlyBudget:   o.monthlyBudget,
 			DigestEvery:     o.digestEvery,
@@ -458,13 +516,13 @@ func run(o options, command string, stdout io.Writer) error {
 			scanner.Run(ctx, o.interval)
 		}()
 		if o.git {
-			go runGitCollector(ctx, st, o.machine, log)
+			go runGitCollector(ctx, st, o.machine, o.developer, log)
 		}
 		if o.providerUsage {
 			go runProviderUsage(ctx, providerReader(o), func(rs []limits.Reading) error {
 				err := st.SaveProviderReadings(o.machine, rs)
 				if err == nil {
-					srv.BumpGeneration()
+					srv.ProviderReadingsSaved(o.machine, rs)
 				}
 				return err
 			}, log)
@@ -523,6 +581,8 @@ func run(o options, command string, stdout io.Writer) error {
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
+	// Open pages hold a live-update stream, which Shutdown would wait for.
+	httpSrv.RegisterOnShutdown(srv.CloseStreams)
 
 	ln, err := net.Listen("tcp", o.addr)
 	if err != nil {
@@ -608,10 +668,14 @@ func splitList(s string) []string {
 }
 
 // runGitCollector records local commits for serve-and-scan.
-func runGitCollector(ctx context.Context, st *store.Store, machine string, log *slog.Logger) {
+func runGitCollector(ctx context.Context, st *store.Store, machine, developer string, log *slog.Logger) {
 	for {
 		if _, _, projects, _, _, err := st.Facets(ctx); err == nil {
-			if err := st.SaveCommits(machine, gitlog.Collect(ctx, projects, time.Now().Add(-gitWindow))); err != nil {
+			commits := gitlog.Collect(ctx, projects, time.Now().Add(-gitWindow))
+			for i := range commits {
+				commits[i].Developer = developer
+			}
+			if err := st.SaveCommits(machine, commits); err != nil {
 				log.Warn("could not record commits", "error", err)
 			}
 			if err := st.SaveProjectRepos(machine, gitlog.Repos(ctx, projects)); err != nil {
@@ -672,6 +736,9 @@ func runModelsRefresher(ctx context.Context, path string, interval time.Duration
 				log.Warn("auto-reprice after models update failed", "error", err)
 			} else {
 				log.Info("auto-repriced calls", "calls", repriced)
+				if repriced > 0 && status != nil && status.OnReprice != nil {
+					status.OnReprice()
+				}
 			}
 		}
 	}
@@ -793,6 +860,7 @@ func printStats(st *store.Store, out io.Writer) error {
 		return err
 	}
 	statuses, _ := st.ScanStatuses()
+	skipped, _ := scan.SkippedUnverified(st)
 	fmt.Fprintf(out, "calls      %d\n", totals.Calls)
 	fmt.Fprintf(out, "sessions   %d\n", totals.Sessions)
 	fmt.Fprintf(out, "projects   %d\n", totals.Projects)
@@ -827,6 +895,8 @@ func printStats(st *store.Store, out io.Writer) error {
 		state := "ok"
 		if s.Error != "" {
 			state = s.Error
+		} else if slices.Contains(skipped, s.Agent) {
+			state = "not scanned (unverified); add " + scan.EnableUnverified(s.Agent)
 		}
 		fmt.Fprintf(out, "%-9s %6d files  %6d changed  %6d calls  %s\n",
 			s.Agent, s.FilesSeen, s.FilesChanged, s.CallsIngested, state)

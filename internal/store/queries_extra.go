@@ -141,6 +141,9 @@ type ExportCall struct {
 	CostUSD          float64 `json:"cost_usd"`
 	Priced           bool    `json:"priced"`
 	IngestedAt       int64   `json:"ingested_at"`
+	// Null unless `dashd proxy` measured the call; see model.Call.
+	ResponseSeconds   *float64 `json:"response_seconds"`
+	FirstTokenSeconds *float64 `json:"first_token_seconds"`
 }
 
 // ExportCalls streams every call matching f, oldest first, to fn.
@@ -149,7 +152,8 @@ func (s *Store) ExportCalls(ctx context.Context, f Filter, fn func(ExportCall) e
 	rows, err := s.q.QueryContext(ctx, `
 		SELECT session_uid, call_key, agent, project, machine, model, ts, day,
 		       input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-		       reasoning_tokens, total_tokens, llm_seconds, cost_usd, priced, ingested_at
+		       reasoning_tokens, total_tokens, llm_seconds, cost_usd, priced, ingested_at,
+		       response_seconds, first_token_seconds
 		FROM call`+where+` ORDER BY ts, session_uid, call_key`, args...)
 	if err != nil {
 		return fmt.Errorf("export calls: %w", err)
@@ -160,7 +164,8 @@ func (s *Store) ExportCalls(ctx context.Context, f Filter, fn func(ExportCall) e
 		var priced int
 		if err := rows.Scan(&c.SessionUID, &c.CallKey, &c.Agent, &c.Project, &c.Machine, &c.Model,
 			&c.TS, &c.Day, &c.InputTokens, &c.OutputTokens, &c.CacheReadTokens, &c.CacheWriteTokens,
-			&c.ReasoningTokens, &c.TotalTokens, &c.LLMSeconds, &c.CostUSD, &priced, &c.IngestedAt); err != nil {
+			&c.ReasoningTokens, &c.TotalTokens, &c.LLMSeconds, &c.CostUSD, &priced, &c.IngestedAt,
+			&c.ResponseSeconds, &c.FirstTokenSeconds); err != nil {
 			return err
 		}
 		c.Priced = priced != 0

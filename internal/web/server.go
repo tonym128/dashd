@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -27,10 +28,12 @@ import (
 
 	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/model"
+	"github.com/tonym128/dashd/internal/plans"
+	"github.com/tonym128/dashd/internal/scan"
 	"github.com/tonym128/dashd/internal/store"
 )
 
-//go:embed assets/dashboard.css assets/dashboard.js assets/app.js assets/session.js assets/tables.js assets/admin.js assets/util.js assets/favicon.svg
+//go:embed assets/*.css assets/*.js assets/*.svg assets/*.png assets/*.webmanifest
 var assets embed.FS
 
 //go:embed templates/*.html
@@ -63,8 +66,12 @@ type Server struct {
 	// RepriceFunc, when set, powers POST /api/reprice.
 	RepriceFunc func(context.Context) (int, error)
 	// Optional soft spending thresholds for burn-rate alerts & insights.
+	// Above 0 they come from a flag and override those set in the dashboard.
 	DailyBudget   float64
 	MonthlyBudget float64
+	// BudgetsFile is the proxy's budgets file, edited in the Admin view.
+	BudgetsFile   string
+	budgetsFileMu sync.Mutex
 
 	// AuthEnabled shows the Sign out control.
 	AuthEnabled bool
@@ -81,6 +88,9 @@ type Server struct {
 	// Limits are the subscription windows shown on the Planning view, served
 	// at /api/limits and by the get_limits MCP tool.
 	Limits limits.Config
+	// PlanCatalogue is the table of subscriptions and prices behind
+	// /api/plan-advice.
+	PlanCatalogue plans.Catalogue
 	// Pricer, when set, prices every ingested call on the server, ignoring
 	// whatever cost the client computed.
 	Pricer PriceFunc
@@ -107,16 +117,27 @@ type Server struct {
 	ingestRequests atomic.Int64
 	generation     atomic.Int64
 	cache          payloadCache
+	// feed tells open pages that stored data changed; see events.go.
+	feed       *changeFeed
+	readingsMu sync.Mutex
+	readings   map[string]float64
 }
 
 // PriceFunc prices one call from its token counts. out includes reasoning.
 type PriceFunc func(model string, in, out, cacheRead, cacheWrite, cacheWrite1h, ts int64) (float64, bool)
 
-// bumpGeneration invalidates cached page payloads after a write.
-func (s *Server) bumpGeneration() { s.generation.Add(1) }
+// dropCachedPayloads makes the next page load read the store.
+func (s *Server) dropCachedPayloads() { s.generation.Add(1) }
 
-// BumpGeneration invalidates cached page payloads after a write made outside
-// the server, such as a provider usage reading.
+// bumpGeneration invalidates cached page payloads after a write and tells open
+// pages about it.
+func (s *Server) bumpGeneration() {
+	s.dropCachedPayloads()
+	s.feed.publish()
+}
+
+// BumpGeneration does the same for a write made outside the server, such as a
+// scan pass.
 func (s *Server) BumpGeneration() { s.bumpGeneration() }
 
 // New builds a Server.
@@ -128,9 +149,9 @@ func New(st *store.Store, log *slog.Logger) (*Server, error) {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{store: st, log: log, tmpl: tmpl, Generated: time.Now,
+	return &Server{store: st, log: log, tmpl: tmpl, Generated: time.Now, PlanCatalogue: plans.Default(),
 		HealthCacheTTL: healthCacheTTL, IngestEnabled: true, startedAt: time.Now(),
-		ingestLimiter: rateLimiter{rate: 20, burst: 100}}, nil
+		ingestLimiter: rateLimiter{rate: 20, burst: 100}, feed: newChangeFeed()}, nil
 }
 
 // Handler returns the HTTP handler for the dashboard.
@@ -142,13 +163,20 @@ func (s *Server) Handler() http.Handler {
 	// Browsers ask for /favicon.ico unprompted; both names serve the SVG.
 	mux.HandleFunc("/favicon.svg", s.handleFavicon)
 	mux.HandleFunc("/favicon.ico", s.handleFavicon)
+	for path := range appFiles {
+		mux.HandleFunc(path, s.handleAppFile)
+	}
+	mux.HandleFunc("/limits", s.handleLimitsPage)
 	mux.HandleFunc("/api/activity", s.handleActivity)
+	mux.HandleFunc("/api/heatmap", s.handleHeatmapAPI)
 	mux.HandleFunc("/api/ingest", s.handleIngest)
+	mux.HandleFunc(eventsPath, s.handleEvents)
 	mux.HandleFunc("/api/models", s.handleModels)
 	mux.HandleFunc("/api/reprice", s.handleReprice)
 	mux.HandleFunc("/api/admin/price", s.handleAdminPrice)
 	mux.HandleFunc("/api/whatif", s.handleWhatIf)
 	mux.HandleFunc("/api/admin/budget", s.handleAdminBudget)
+	mux.HandleFunc("/api/admin/budgets", s.handleAdminBudgets)
 	mux.HandleFunc("/api/admin/plan", s.handleAdminPlan)
 	mux.HandleFunc("/api/admin/prune", s.handleAdminPrune)
 	mux.HandleFunc("/api/admin/forget-session", s.handleAdminForgetSession)
@@ -161,10 +189,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/digest", s.handleDigestAPI)
 	mux.HandleFunc("/api/stats", s.handleStatsAPI)
 	mux.HandleFunc("/api/limits", s.handleLimitsAPI)
+	mux.HandleFunc("/api/plan-advice", s.handlePlanAdviceAPI)
 	mux.HandleFunc("/api/line", s.handleLineAPI)
 	mux.HandleFunc("/api/analytics", s.handleAnalyticsAPI)
+	mux.HandleFunc("/api/commits", s.handleCommitsAPI)
 	mux.HandleFunc("/api/team", s.handleTeamAPI)
 	mux.HandleFunc("/api/leaderboard", s.handleLeaderboardAPI)
+	mux.HandleFunc("/api/compare", s.handleCompareAPI)
+	mux.HandleFunc("/api/notes", s.handleNotesAPI)
+	mux.HandleFunc("/api/admin/notes", s.handleAdminNotes)
 	mux.HandleFunc("/api/me/sharing", s.handleSharingAPI)
 	mux.HandleFunc("/api/me", s.handleMeAPI)
 	mux.HandleFunc("/api/admin/overview", s.handleAdminOverview)
@@ -219,22 +252,26 @@ func (s *Server) handleFavicon(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAsset(w http.ResponseWriter, r *http.Request) {
-	name := strings.TrimPrefix(r.URL.Path, "/assets/")
-	switch name {
-	case "dashboard.css":
-		w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	case "dashboard.js", "app.js", "session.js", "tables.js", "admin.js", "util.js":
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	case "favicon.svg":
-		w.Header().Set("Content-Type", "image/svg+xml")
-	default:
-		http.NotFound(w, r)
-		return
-	}
+	s.serveAsset(w, r, strings.TrimPrefix(r.URL.Path, "/assets/"))
+}
+
+func (s *Server) serveAsset(w http.ResponseWriter, r *http.Request, name string) {
 	data, err := assets.ReadFile("assets/" + name)
 	if err != nil {
 		http.NotFound(w, r)
 		return
+	}
+	switch path.Ext(name) {
+	case ".css":
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	case ".js":
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	case ".svg":
+		w.Header().Set("Content-Type", "image/svg+xml")
+	case ".png":
+		w.Header().Set("Content-Type", "image/png")
+	case ".webmanifest":
+		w.Header().Set("Content-Type", "application/manifest+json")
 	}
 	// A stale stylesheet is a confusing bug report, so the browser revalidates
 	// every time and an unchanged asset costs an empty 304.
@@ -382,10 +419,8 @@ type pageData struct {
 	Machines          []machineStatusView
 	Prices            priceView
 	Budgets           []budgetView
-	Commits           []commitView
 	RateLimits        []rateLimitView
 	RateLimitTotal    int
-	CommitTotal       int
 	Plans             []planView
 	Limits            []limitView
 	CatalogueModels   []string
@@ -433,12 +468,16 @@ type scanStatusView struct {
 	FilesChanged int
 	CallsAdded   int
 	Error        string
+	// Skipped is set for an unverified agent whose logs were found and not
+	// read.
+	Skipped bool
 }
 
 func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query url.Values) (pageData, error) {
 	var totals store.Totals
 	var daily, burnDaily []store.DayBucket
 	var models []store.ModelStat
+	var latencies map[string]model.Latency
 	var projects []store.ProjectStat
 	var machines []store.MachineStat
 	var tools []store.ToolStat
@@ -450,6 +489,10 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	var signals store.InsightSignals
 	var comparison map[string]any
 	var yesterdayByNow *store.Totals
+
+	// Read before the data: a change that lands in between is then announced
+	// as newer than this payload, never missed.
+	dataVersion := s.feed.version()
 
 	// A ?tag= filter expands into the projects the tag covers.
 	s.applyTagFilter(ctx, &filter, query)
@@ -477,17 +520,16 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 			}
 		}
 		{
-			at := s.Generated()
-			from, to := localDay(at).AddDate(0, 0, -1), at.AddDate(0, 0, -1)
-			yf := filter
-			yf.DateFrom, yf.DateTo = &from, &to
-			t, err := st.Totals(ctx, yf)
+			t, err := yesterdayTotals(ctx, st, filter, s.Generated())
 			if err != nil {
 				return err
 			}
 			yesterdayByNow = &t
 		}
 		if models, err = st.Models(ctx, filter); err != nil {
+			return err
+		}
+		if latencies, err = st.ModelLatencies(ctx, filter); err != nil {
 			return err
 		}
 		if projects, err = st.Projects(ctx, filter); err != nil {
@@ -524,8 +566,7 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	now := s.Generated()
 	burn := burnWindows(burnDaily, now)
 	if yesterdayByNow != nil {
-		// A part day against a whole one always looks like a saving.
-		burn[0].PriorCost, burn[0].PriorLabel = yesterdayByNow.Cost, "yesterday by this time"
+		burn[0].comparePartDay(*yesterdayByNow)
 	}
 	fc := monthForecast(burn, now)
 	savings := cacheSavings(models, s.Pricer)
@@ -542,8 +583,9 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	provStats := model.RollupProviders(models, totals.Cost)
 	payload := map[string]any{
 		"generatedEpoch":  now.Unix(),
+		"dataVersion":     dataVersion,
 		"dailyStats":      dailyJSON(daily),
-		"models":          modelsJSON(models, totals.Cost),
+		"models":          modelsJSON(models, latencies, totals.Cost),
 		"providers":       providersJSON(provStats),
 		"projects":        projectsJSON(projects, projectModels, projectTools),
 		"machines":        machinesJSON(machines, totals.Cost),
@@ -599,10 +641,6 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	if err != nil {
 		return pageData{}, err
 	}
-	commits, err := s.store.CommitCosts(ctx, filter, 0)
-	if err != nil {
-		return pageData{}, err
-	}
 	limits, limitTotal, err := s.store.RateLimits(ctx, filter, 50)
 	if err != nil {
 		return pageData{}, err
@@ -624,15 +662,19 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 	if err != nil {
 		return pageData{}, err
 	}
+	dailyBudget, monthlyBudget, err := s.softBudgets()
+	if err != nil {
+		return pageData{}, err
+	}
 	insights := BuildInsightsFull(InsightInputs{
 		Signals: signals, Totals: totals, Burn: burn, Forecast: fc,
-		DailyBudget: s.DailyBudget, MonthlyBudget: s.MonthlyBudget,
+		DailyBudget: dailyBudget, MonthlyBudget: monthlyBudget,
 		CacheSavings: savings, Machines: machineViews, PriceError: prices.LastError,
 		Extra: slices.Concat(budgetInsights(budgets), spikeInsights(dimDays, now, query), rateLimitInsights(limitsWeek), limitInsights(windows)), Query: query, Now: now,
 	})
 	cards := burnCards(burn)
 	if fc.OK {
-		cards = append(cards, forecastCard(fc, s.MonthlyBudget))
+		cards = append(cards, forecastCard(fc, monthlyBudget))
 	}
 	stat := statCards(totals)
 	if savings > 0 {
@@ -662,8 +704,6 @@ func (s *Server) buildPayload(ctx context.Context, filter store.Filter, query ur
 		SourcesSummary:  sourceSummary(sources),
 		Machines:        machineViews,
 		Prices:          prices,
-		Commits:         commitViews(topCommits(commits)),
-		CommitTotal:     len(commits),
 		RateLimits:      rateLimitViews(limits),
 		RateLimitTotal:  limitTotal,
 		Budgets:         budgets,
@@ -759,6 +799,10 @@ func (s *Server) scanViews(ctx context.Context) ([]scanStatusView, error) {
 	if err != nil {
 		return nil, err
 	}
+	skipped, err := scan.SkippedUnverified(s.store)
+	if err != nil {
+		return nil, err
+	}
 	now := s.Generated()
 	out := make([]scanStatusView, 0, len(statuses))
 	for _, st := range statuses {
@@ -768,6 +812,7 @@ func (s *Server) scanViews(ctx context.Context) ([]scanStatusView, error) {
 			FilesChanged: st.FilesChanged,
 			CallsAdded:   st.CallsIngested,
 			Error:        st.Error,
+			Skipped:      slices.Contains(skipped, st.Agent),
 		}
 		if !st.LastScanAt.IsZero() {
 			views.LastScan = st.LastScanAt.Format("15:04:05")

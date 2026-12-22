@@ -1,9 +1,9 @@
 package web
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/limits"
+	"github.com/tonym128/dashd/internal/notify"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -266,6 +267,7 @@ func BuildDigest(ctx context.Context, st *store.Store, o DigestOptions) (string,
 		models        []store.ModelStat
 		daily         []store.DayBucket
 		sig           store.InsightSignals
+		notes         []store.ChartNote
 	)
 	err := st.ReadTx(ctx, func(tx *store.Store) error {
 		var err error
@@ -282,6 +284,9 @@ func BuildDigest(ctx context.Context, st *store.Store, o DigestOptions) (string,
 			return err
 		}
 		if daily, err = tx.Daily(ctx, undated); err != nil {
+			return err
+		}
+		if notes, err = tx.ChartNotes(ctx); err != nil {
 			return err
 		}
 		sig, err = tx.InsightSignals(ctx, cur, tot)
@@ -343,6 +348,7 @@ func BuildDigest(ctx context.Context, st *store.Store, o DigestOptions) (string,
 			fmt.Fprintf(&b, "- **%s** — %s\n", in.Headline, in.Detail)
 		}
 	}
+	b.WriteString(digestNotes(notes, cur))
 	return b.String(), nil
 }
 
@@ -361,7 +367,11 @@ func displayProject(p string) string {
 
 // NotifierConfig configures RunNotifier.
 type NotifierConfig struct {
-	WebhookURL    string
+	// WebhookURL and Notifiers are where alerts and digests go; any mix will
+	// do. Client is the webhook's.
+	WebhookURL string
+	Notifiers  []notify.Notifier
+	// The budgets set by flag; one of 0 uses the dashboard's, read each pass.
 	DailyBudget   float64
 	MonthlyBudget float64
 	// Tags resolves tag budgets.
@@ -379,19 +389,44 @@ type NotifierConfig struct {
 	Now    func() time.Time
 }
 
+// channels are the configured destinations.
+func (cfg NotifierConfig) channels() []notify.Notifier {
+	var out []notify.Notifier
+	if cfg.WebhookURL != "" {
+		out = append(out, notify.Webhook{URL: cfg.WebhookURL, Client: cfg.Client})
+	}
+	return append(out, cfg.Notifiers...)
+}
+
+// channelKey is where a channel keeps its own copy of a last-sent mark, so
+// one that failed is retried without repeating the others. The webhook keeps
+// the plain key it has always used; "notify@" cannot collide with one.
+func channelKey(channel, key string) string {
+	if channel == "webhook" {
+		return key
+	}
+	return "notify@" + channel + strings.TrimPrefix(key, "notify")
+}
+
+// alert is something to tell every channel that has not heard it yet.
+type alert struct {
+	key, mark string
+	msg       notify.Message
+	// heard reports whether a channel whose last mark was prev already knows;
+	// nil means only the same mark counts.
+	heard func(prev string) bool
+}
+
 // RunNotifier checks budgets and sends digests until ctx is done. Each alert
-// fires at most once per day (daily budget) or month (monthly budget and
-// forecast); the last-sent marks live in the database so a restart does not
-// repeat them.
+// fires at most once per channel per day (daily budget) or month (monthly
+// budget and forecast); the last-sent marks live in the database so a restart
+// does not repeat them.
 func RunNotifier(ctx context.Context, st *store.Store, cfg NotifierConfig) {
 	if cfg.Every <= 0 {
 		cfg.Every = 5 * time.Minute
 	}
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
-	}
-	if cfg.Client == nil {
-		cfg.Client = &http.Client{Timeout: 20 * time.Second}
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -410,7 +445,8 @@ func RunNotifier(ctx context.Context, st *store.Store, cfg NotifierConfig) {
 	}
 }
 
-// NotifyOnce runs one notifier check.
+// NotifyOnce runs one notifier check. A channel that fails is left for the
+// next pass and the rest still get everything; the error joins the failures.
 func NotifyOnce(ctx context.Context, st *store.Store, cfg NotifierConfig) error {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -419,6 +455,10 @@ func NotifyOnce(ctx context.Context, st *store.Store, cfg NotifierConfig) error 
 		cfg.Log = slog.Default()
 	}
 	now := cfg.Now()
+	var err error
+	if cfg.DailyBudget, cfg.MonthlyBudget, err = SoftBudgets(st, cfg.DailyBudget, cfg.MonthlyBudget); err != nil {
+		return err
+	}
 	daily, err := st.Daily(ctx, store.Filter{})
 	if err != nil {
 		return err
@@ -428,22 +468,25 @@ func NotifyOnce(ctx context.Context, st *store.Store, cfg NotifierConfig) error 
 	dayKey := localDay(now).Format("2006-01-02")
 	monthKey := localDay(now).Format("2006-01")
 
-	type alert struct{ key, mark, text string }
 	var alerts []alert
+	add := func(key, mark string, sev notify.Severity, title, text string) *alert {
+		alerts = append(alerts, alert{key: key, mark: mark, msg: notify.Message{Title: "dashd: " + title, Text: text, Severity: sev}})
+		return &alerts[len(alerts)-1]
+	}
 	for _, b := range burn {
 		if cfg.DailyBudget > 0 && b.Label == "Today" && b.Cost > cfg.DailyBudget {
-			alerts = append(alerts, alert{"notify.daily_budget", dayKey,
-				fmt.Sprintf("⚠️ dashd: today's spend $%.2f is over the $%.2f daily budget.", b.Cost, cfg.DailyBudget)})
+			add("notify.daily_budget", dayKey, notify.Warning, "over the daily budget",
+				fmt.Sprintf("⚠️ dashd: today's spend $%.2f is over the $%.2f daily budget.", b.Cost, cfg.DailyBudget))
 		}
 		if cfg.MonthlyBudget > 0 && b.Label == "Month to date" && b.Cost > cfg.MonthlyBudget {
-			alerts = append(alerts, alert{"notify.monthly_budget", monthKey,
-				fmt.Sprintf("⚠️ dashd: month-to-date spend $%.2f is over the $%.2f monthly budget.", b.Cost, cfg.MonthlyBudget)})
+			add("notify.monthly_budget", monthKey, notify.Warning, "over the monthly budget",
+				fmt.Sprintf("⚠️ dashd: month-to-date spend $%.2f is over the $%.2f monthly budget.", b.Cost, cfg.MonthlyBudget))
 		}
 	}
 	if cfg.MonthlyBudget > 0 && fc.OK && fc.Projected > cfg.MonthlyBudget {
-		alerts = append(alerts, alert{"notify.monthly_forecast", monthKey,
+		add("notify.monthly_forecast", monthKey, notify.Info, "on track to pass the monthly budget",
 			fmt.Sprintf("📈 dashd: this month is projected at $%.2f (range $%.2f–$%.2f), over the $%.2f budget.",
-				fc.Projected, fc.Low, fc.High, cfg.MonthlyBudget)})
+				fc.Projected, fc.Low, fc.High, cfg.MonthlyBudget))
 	}
 	budgets, err := budgetViews(ctx, st, cfg.Tags, now)
 	if err != nil {
@@ -452,90 +495,117 @@ func NotifyOnce(ctx context.Context, st *store.Store, cfg NotifierConfig) error 
 	for _, b := range budgets {
 		switch b.State {
 		case "over":
-			alerts = append(alerts, alert{"notify.budget." + b.Scope + "." + b.Name, monthKey + ".over",
-				fmt.Sprintf("⚠️ dashd: %s %s has spent %s of its %s monthly budget.", b.Scope, b.Label, b.SpentText, b.MonthlyText)})
+			add("notify.budget."+b.Scope+"."+b.Name, monthKey+".over", notify.Warning,
+				fmt.Sprintf("%s %s is over its monthly budget", b.Scope, b.Label),
+				fmt.Sprintf("⚠️ dashd: %s %s has spent %s of its %s monthly budget.", b.Scope, b.Label, b.SpentText, b.MonthlyText))
 		case "forecast":
+			a := add("notify.budget."+b.Scope+"."+b.Name, monthKey+".forecast", notify.Info,
+				fmt.Sprintf("%s %s is on track to pass its monthly budget", b.Scope, b.Label),
+				fmt.Sprintf("📈 dashd: %s %s is projected at %s this month, over its %s budget.", b.Scope, b.Label, b.ProjectedText, b.MonthlyText))
 			// Once a budget has gone over, a later dip back under is not news.
-			if prev, _ := st.Meta("notify.budget." + b.Scope + "." + b.Name); prev != monthKey+".over" {
-				alerts = append(alerts, alert{"notify.budget." + b.Scope + "." + b.Name, monthKey + ".forecast",
-					fmt.Sprintf("📈 dashd: %s %s is projected at %s this month, over its %s budget.", b.Scope, b.Label, b.ProjectedText, b.MonthlyText)})
-			}
+			a.heard = func(prev string) bool { return prev == monthKey+".forecast" || prev == monthKey+".over" }
 		}
 	}
-	limitAlerts, err := limitAlerts(ctx, st, cfg, now)
+	limitAlerts, rearmed, err := limitAlerts(ctx, st, cfg, now)
 	if err != nil {
 		return err
 	}
-	for _, a := range limitAlerts {
-		alerts = append(alerts, alert(a))
-	}
-	for _, a := range alerts {
-		if prev, _ := st.Meta(a.key); prev == a.mark {
-			continue
+	alerts = append(alerts, limitAlerts...)
+
+	// The digest is the same for every channel that is due one, so it is
+	// built at most once a pass.
+	var digest string
+	days := max(1, int(cfg.DigestEvery.Hours()/24))
+	buildDigest := func() (string, error) {
+		if digest != "" {
+			return digest, nil
 		}
-		if err := PostWebhook(ctx, cfg.Client, cfg.WebhookURL, a.text); err != nil {
-			return err
-		}
-		_ = st.SetMeta(a.key, a.mark)
-		cfg.Log.Info("sent budget alert", "alert", a.key)
+		var err error
+		digest, err = BuildDigest(ctx, st, DigestOptions{Days: days, DailyBudget: cfg.DailyBudget,
+			MonthlyBudget: cfg.MonthlyBudget, Now: now})
+		return digest, err
 	}
 
-	if cfg.DigestEvery > 0 {
-		last, _ := st.Meta("notify.digest_at")
-		var lastAt time.Time
-		if last != "" {
-			lastAt, _ = time.Parse(time.RFC3339, last)
+	var errs []error
+	for _, n := range cfg.channels() {
+		if err := notifyChannel(ctx, st, cfg, n, alerts, rearmed); err != nil {
+			errs = append(errs, err)
+			continue
 		}
-		if lastAt.IsZero() || now.Sub(lastAt) >= cfg.DigestEvery {
-			days := int(cfg.DigestEvery.Hours() / 24)
-			if days < 1 {
-				days = 1
-			}
-			md, err := BuildDigest(ctx, st, DigestOptions{Days: days, DailyBudget: cfg.DailyBudget,
-				MonthlyBudget: cfg.MonthlyBudget, Now: now})
-			if err != nil {
+		if cfg.DigestEvery <= 0 {
+			continue
+		}
+		key := channelKey(n.Name(), "notify.digest_at")
+		last, err := st.Meta(key)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if lastAt, _ := time.Parse(time.RFC3339, last); !lastAt.IsZero() && now.Sub(lastAt) < cfg.DigestEvery {
+			continue
+		}
+		md, err := buildDigest()
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if err := n.Send(ctx, DigestMessage(md)); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if err := st.SetMeta(key, now.Format(time.RFC3339)); err != nil {
+			errs = append(errs, fmt.Errorf("digest sent by %s but not recorded: %w", n.Name(), err))
+			continue
+		}
+		cfg.Log.Info("sent usage digest", "channel", n.Name(), "days", days)
+	}
+	return errors.Join(errs...)
+}
+
+// notifyChannel sends n the alerts it has not had. It stops at the first
+// failure: a service that is down should cost a pass one timeout, not one per
+// alert.
+func notifyChannel(ctx context.Context, st *store.Store, cfg NotifierConfig, n notify.Notifier, alerts []alert, rearmed []string) error {
+	for _, k := range rearmed {
+		key := channelKey(n.Name(), k)
+		if prev, err := st.Meta(key); err != nil {
+			return err
+		} else if prev != "" {
+			if err := st.SetMeta(key, ""); err != nil {
 				return err
 			}
-			if err := PostWebhook(ctx, cfg.Client, cfg.WebhookURL, md); err != nil {
-				return err
-			}
-			_ = st.SetMeta("notify.digest_at", now.Format(time.RFC3339))
-			cfg.Log.Info("sent usage digest", "days", days)
 		}
+	}
+	for _, a := range alerts {
+		key := channelKey(n.Name(), a.key)
+		// Without the mark there is no telling whether this is a repeat.
+		prev, err := st.Meta(key)
+		if err != nil {
+			return err
+		}
+		if prev == a.mark || (a.heard != nil && a.heard(prev)) {
+			continue
+		}
+		if err := n.Send(ctx, a.msg); err != nil {
+			return err
+		}
+		if err := st.SetMeta(key, a.mark); err != nil {
+			return fmt.Errorf("alert sent by %s but not recorded: %w", n.Name(), err)
+		}
+		cfg.Log.Info("sent budget alert", "channel", n.Name(), "alert", a.key)
 	}
 	return nil
 }
 
-// PostWebhook sends text as JSON with both "text" (Slack, Mattermost,
-// Google Chat) and "content" (Discord) set, which covers the common chat
-// webhooks without per-service configuration.
-func PostWebhook(ctx context.Context, client *http.Client, url, text string) error {
-	if url == "" {
-		return fmt.Errorf("no webhook URL configured")
+// DigestMessage wraps a digest from BuildDigest for delivery. The title is
+// the digest's own heading, which names the period.
+func DigestMessage(md string) notify.Message {
+	title, _, _ := strings.Cut(md, "\n")
+	title = strings.TrimSpace(strings.TrimLeft(title, "# "))
+	if title == "" {
+		title = "dashd digest"
 	}
-	if client == nil {
-		client = &http.Client{Timeout: 20 * time.Second}
-	}
-	content := text
-	if len(content) > 1900 {
-		content = content[:1900] + "…"
-	}
-	body, _ := json.Marshal(map[string]string{"text": text, "content": content})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "dashd")
-	resp, err := client.Do(req)
-	if err != nil {
-		return fmt.Errorf("webhook: %w", err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("webhook: status %d", resp.StatusCode)
-	}
-	return nil
+	return notify.Message{Title: title, Text: md, Markdown: true}
 }
 
 // ---------------------------------------------------------------- comparison

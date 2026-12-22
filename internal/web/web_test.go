@@ -507,7 +507,7 @@ func TestActivityAPIRejectsAnUnboundedStep(t *testing.T) {
 // check that used to sit next to it *could* be observed that way, and now is —
 // see TestFilterFormIsPrefilledFromTheQueryString.
 func TestJSHasNoSubAgentGrouping(t *testing.T) {
-	script := readAsset(t, assets, "assets/dashboard.js")
+	script := dashboardSource(t)
 	for _, dead := range []string{"subagent_sessions", "aggregateTokenCounts"} {
 		if strings.Contains(script, dead) {
 			t.Errorf("dashboard.js still contains %q, which no Go code emits", dead)
@@ -676,7 +676,7 @@ func TestEmptyDatabaseExplainsItselfRatherThanRenderingNothing(t *testing.T) {
 
 	// The daily chart's message is written by the script, so it is asserted
 	// there rather than in the served markup.
-	script := readAsset(t, assets, "assets/dashboard.js")
+	script := dashboardSource(t)
 	if !strings.Contains(script, "No spending recorded yet") {
 		t.Error("the daily chart renders nothing at all when there is no data")
 	}
@@ -833,7 +833,7 @@ func TestSourceStateIsUsableAsACSSClass(t *testing.T) {
 		}
 	}
 	css := readAsset(t, assets, "assets/dashboard.css")
-	for _, state := range []string{"found", "empty", "error", "not-scanned"} {
+	for _, state := range []string{"found", "empty", "error", "skipped", "not-scanned"} {
 		if !strings.Contains(css, ".source-state.source-"+state) {
 			t.Errorf("no style for source state %q", state)
 		}

@@ -1,9 +1,11 @@
-// tables.js — sorting for every table dashboard.js does not sort itself.
+// tables.js — sorting for every table datatable.js does not sort.
 //
 // Those tables are drawn from data and sort it (th[data-sort]); the rest are
 // rows already on the page, so they are sorted as rows. A cell is compared by
 // its data-sort-value when it has one, otherwise by what its text means: money,
 // 12.3k, 1h02m, "5m ago" and 41% as quantities, everything else as text.
+// A table marked data-sortable="none" is left alone: the Compare view's rows are
+// different figures, so there is no column to sort them by.
 import { dashdRefreshers } from './util.js';
 
 (function () {
@@ -111,4 +113,6 @@ import { dashdRefreshers } from './util.js';
     function enhanceAll() { document.querySelectorAll('table').forEach(enhance); }
     enhanceAll();
     dashdRefreshers.push(enhanceAll);
+    // A module that adds a table later says so with this event.
+    document.addEventListener('dashd:tables', enhanceAll);
 })();

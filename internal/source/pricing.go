@@ -240,6 +240,11 @@ func parseOpenRouterFile(path string) (map[string]Rates, []string, map[string]in
 				contexts[key] = m.ContextLength
 			}
 		}
+		// The catalogue writes -1 for a router whose price depends on where it
+		// sends the call. That is an unknown price, not a free model.
+		if m.Pricing.varies() {
+			continue
+		}
 		entry := m.Pricing.rates(Rates{})
 		// A long-prompt override lists only the rates that change; the rest
 		// carry over from the base price.
@@ -286,6 +291,12 @@ type openRouterPrice struct {
 	Completion *string `json:"completion"`
 	CacheRead  *string `json:"input_cache_read"`
 	CacheWrite *string `json:"input_cache_write"`
+}
+
+// varies reports a price the catalogue marks as not fixed.
+func (o openRouterPrice) varies() bool {
+	negative := func(v *string) bool { return v != nil && strings.HasPrefix(*v, "-") }
+	return negative(o.Prompt) || negative(o.Completion)
 }
 
 // rates converts a catalogue price to per-million rates, taking any field the
@@ -415,11 +426,25 @@ func (p *Pricer) resolveUncached(model string) resolved {
 	// 3. Fallback table, most specific substring.
 	norm := NormalizeModel(model)
 	for _, pattern := range p.manualKeys {
-		if strings.Contains(norm, pattern) {
+		if strings.Contains(norm, pattern) && !otherClaudeVersion(norm, pattern) {
 			return resolved{rates: p.manual[pattern], ok: true}
 		}
 	}
 	return resolved{}
+}
+
+var minorVersion = regexp.MustCompile(`^-\d{1,2}(\D|$)`)
+
+// otherClaudeVersion reports that a Claude row matched only the major version
+// of a model it does not name: "claude-opus-5" in "claude-opus-5-7". Minor
+// versions have had different prices, so such a model stays unpriced until its
+// rates are known.
+func otherClaudeVersion(norm, pattern string) bool {
+	if !strings.HasPrefix(pattern, "claude-") {
+		return false
+	}
+	_, rest, _ := strings.Cut(norm, pattern)
+	return minorVersion.MatchString(rest)
 }
 
 // freeModels are ids, compared exactly, of models with no price: ones served

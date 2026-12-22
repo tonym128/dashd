@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/tonym128/dashd/internal/limits"
+	"github.com/tonym128/dashd/internal/model"
 )
 
 // LimitUses returns the calls an account's windows are measured from: every
@@ -114,7 +116,24 @@ func (s *Store) LimitStatuses(ctx context.Context, cfg limits.Config, now time.T
 	if len(cfg.Accounts) == 0 {
 		return nil, nil
 	}
-	readings, err := s.ProviderReadings(ctx, now.Add(-24*time.Hour))
+	all, err := s.ProviderReadings(ctx, time.Unix(0, 0))
+	if err != nil {
+		return nil, err
+	}
+	var readings, lapsed []limits.Reading
+	for _, r := range all {
+		switch {
+		case !r.ObservedAt.Before(now.Add(-24 * time.Hour)):
+			readings = append(readings, r)
+		case r.ResetsAt.After(now):
+			lapsed = append(lapsed, r)
+		}
+	}
+	scans, err := s.ScanStatuses()
+	if err != nil {
+		return nil, fmt.Errorf("scan statuses: %w", err)
+	}
+	machines, err := s.MachineStatuses(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -124,13 +143,59 @@ func (s *Store) LimitStatuses(ctx context.Context, cfg limits.Config, now time.T
 		if err != nil {
 			return nil, err
 		}
+		dataAt := limitDataAt(a, uses, scans, machines, now)
 		for _, w := range a.Windows {
 			st := limits.Compute(a, w, uses, now)
+			st.DataAt = dataAt
 			limits.Attach(a, w, &st, readings)
+			if st.Provider == nil {
+				var old limits.Status
+				limits.Attach(a, w, &old, lapsed)
+				st.StaleProvider = old.Provider
+			}
 			out = append(out, st)
 		}
 	}
 	return out, nil
+}
+
+// limitDataAt is when an account's calls were last known to be complete: its
+// machines' last healthy push, a clean local scan of its agents, or failing
+// those its newest call. An idle machine still checks in, so an old time means
+// collection stopped, not that nothing was used. With several machines the
+// newest counts, because one that is switched off is not a fault.
+func limitDataAt(a limits.Account, uses []limits.Use, scans []model.ScanStatus, machines []MachineStatus, now time.Time) time.Time {
+	var at time.Time
+	newer := func(t time.Time) {
+		if t.Unix() > 0 && t.After(at) {
+			at = t.UTC()
+		}
+	}
+	pushed := false
+	for _, m := range machines {
+		if len(a.Machines) > 0 && !slices.Contains(a.Machines, m.Machine) {
+			continue
+		}
+		pushed = true
+		if m.LastError == "" {
+			newer(time.Unix(m.LastSeenAt, 0))
+		}
+	}
+	// A server's own scans say nothing about an account kept to machines
+	// that push to it.
+	if len(a.Machines) == 0 || !pushed {
+		for _, sc := range scans {
+			if sc.Error == "" && slices.Contains(a.Agents, sc.Agent) {
+				newer(sc.LastScanAt)
+			}
+		}
+	}
+	for _, u := range uses {
+		if !u.Time.After(now) {
+			newer(u.Time)
+		}
+	}
+	return at
 }
 
 // SessionCost is one session's cost, found by the id the agent knows it by.
