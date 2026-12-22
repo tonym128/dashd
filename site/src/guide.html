@@ -86,6 +86,12 @@ scoop install dashd</code></pre>
       <pre><code>go install github.com/tonym128/dashd/cmd/dashd@latest
 dashd doctor            <span class="c"># what it can find on this machine</span>
 dashd serve-and-scan    <span class="c"># http://127.0.0.1:8753</span></code></pre>
+
+      <h3 id="completion">Shell completion</h3>
+      <p>The <code>.deb</code>, <code>.rpm</code> and Arch packages and the Homebrew cask install completion for bash, zsh and fish. Otherwise, load it yourself:</p>
+      <pre><code>source &lt;(dashd completion bash)    <span class="c"># in ~/.bashrc</span>
+source &lt;(dashd completion zsh)     <span class="c"># in ~/.zshrc, after compinit</span>
+dashd completion fish &gt; ~/.config/fish/completions/dashd.fish</code></pre>
     </section>
 
     <section id="modes" aria-labelledby="modes-h">
