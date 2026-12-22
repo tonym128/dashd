@@ -231,12 +231,30 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+      # goreleaser builds the arm64 image too, and its RUN steps need an emulator.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # Catches a Dockerfile or .dockerignore regression (for example dropping
-      # models.json) before a tag rather than at release time.
-      - run: docker build -t dashd:ci .
-      - run: docker run --rm dashd:ci -version
+      # models.json) before a tag rather than at release time. Both ways to
+      # build the image are covered: from a source checkout, which compiles...
+      - run: docker build --load -t dashd:ci-source .
+      # ...and the way a release does, copying goreleaser's binary out of a
+      # staging directory that holds only what .goreleaser.yml puts there.
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean --skip=publish,sign,archive,nfpm,homebrew,scoop,winget
+      - run: docker tag ghcr.io/tonym128/dashd:latest-amd64 dashd:ci-release
+      - run: for i in source release; do docker run --rm "dashd:ci-$i" -version; done
       # -models-refresh replaces the price dump as the service user.
-      - run: docker run --rm --entrypoint sh dashd:ci -c 'test -w "$(dirname "$(readlink -f /usr/local/lib/dashd/models.json)")"'
+      - run: for i in source release; do docker run --rm --entrypoint sh "dashd:ci-$i" -c 'test -w "$(dirname "$(readlink -f /usr/local/lib/dashd/models.json)")"'; done
 
   installers:
     name: installers (shellcheck, PSScriptAnalyzer, smoke)

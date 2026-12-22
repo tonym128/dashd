@@ -52,7 +52,7 @@
     <ul class="agents" aria-label="Agents read from their documentation, not yet tested against a real install">
       <li class="unverified">Cursor</li><li class="unverified">GitHub Copilot CLI</li><li class="unverified">Cline</li><li class="unverified">Roo Code</li><li class="unverified">Kilo Code</li><li class="unverified">Goose</li><li class="unverified">Factory Droid</li><li class="unverified">Kiro CLI</li><li class="unverified">Qwen Code</li><li class="unverified">Kimi Code</li><li class="unverified">Grok Build</li><li class="unverified">DeepSeek Harness</li><li class="unverified">OpenClaw</li><li class="unverified">Hermes Agent</li><li class="unverified">ZCode</li>
     </ul>
-    <p class="fine">Dashed outlines are agents whose formats came from public documentation and haven't been checked against a real install yet. <code>dashd doctor -probe &lt;agent&gt;</code> shows what dashd finds without storing anything. Local models and direct API calls go through <a href="guide.html#proxy">the proxy</a>.</p>
+    <p class="fine">Dashed outlines are agents whose formats came from public documentation and haven't been checked against a real install yet. They're read only with <code>-unverified-agents</code>; <code>dashd doctor -probe &lt;agent&gt;</code> shows what dashd finds without storing anything. Local models and direct API calls go through <a href="guide.html#proxy">the proxy</a>.</p>
   </div>
 </section>
 
@@ -199,7 +199,7 @@ dashd-tray -autostart on</code></pre>
       </div>
       <div class="feature">
         <h3>Alerts and digests</h3>
-        <p>Budget and plan-limit alerts, and a daily or weekly usage digest, posted to any Slack-, Discord- or ntfy-style webhook.</p>
+        <p>Budget and plan-limit alerts, and a daily or weekly usage digest, sent to a Slack- or Discord-style webhook, an ntfy topic or by email.</p>
         <a class="more" href="guide.html#alerts">Alerts guide</a>
       </div>
     </div>

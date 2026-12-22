@@ -9,6 +9,7 @@ import (
 
 	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/line"
+	"github.com/tonym128/dashd/internal/notify"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -44,8 +45,6 @@ func ParseLimitThresholds(v string) ([]float64, error) {
 	return out, nil
 }
 
-type limitAlert struct{ key, mark, text string }
-
 // limitReading is the figure an alert is about: the provider's where known.
 func limitReading(s limits.Status) (pct float64, reset time.Time, provider, ok bool) {
 	if s.Provider != nil {
@@ -61,27 +60,27 @@ func limitReading(s limits.Status) (pct float64, reset time.Time, provider, ok b
 	return 0, time.Time{}, false, false
 }
 
-func limitAlerts(ctx context.Context, st *store.Store, cfg NotifierConfig, now time.Time) ([]limitAlert, error) {
+// limitAlerts returns an alert for each window past a threshold, and the keys
+// of the windows that have re-armed. Which of the alerts are news depends on
+// what each channel last sent, so that is left to the sender.
+func limitAlerts(ctx context.Context, st *store.Store, cfg NotifierConfig, now time.Time) (out []alert, rearmed []string, err error) {
 	if len(cfg.LimitThresholds) == 0 || len(cfg.Limits.Accounts) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	statuses, err := st.LimitStatuses(ctx, cfg.Limits, now)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []limitAlert
 	for _, s := range statuses {
 		pct, reset, provider, ok := limitReading(s)
 		if !ok {
 			continue
 		}
 		key := "notify.limit." + s.Account + "." + s.Window
-		prev, _ := st.Meta(key)
-		prevT, _ := strconv.ParseFloat(prev, 64)
-		if prev != "" && pct < cfg.LimitThresholds[0]-limitRearmGap {
+		if pct < cfg.LimitThresholds[0]-limitRearmGap {
 			// Back well under the first threshold, such as after a reset:
 			// the next crossing is news again.
-			_ = st.SetMeta(key, "")
+			rearmed = append(rearmed, key)
 			continue
 		}
 		crossed := 0.0
@@ -90,12 +89,22 @@ func limitAlerts(ctx context.Context, st *store.Store, cfg NotifierConfig, now t
 				crossed = t
 			}
 		}
-		if crossed == 0 || crossed <= prevT {
+		if crossed == 0 {
 			continue
 		}
-		out = append(out, limitAlert{key, strconv.FormatFloat(crossed, 'f', -1, 64), limitAlertText(s, pct, reset, provider, now)})
+		msg := notify.Message{Severity: notify.Warning, Text: limitAlertText(s, pct, reset, provider, now),
+			Title: fmt.Sprintf("dashd: %s %s window is at %.0f%%", s.Account, s.Window, pct)}
+		if pct >= 100 {
+			msg.Severity = notify.Critical
+			msg.Title = fmt.Sprintf("dashd: %s %s window has reached its limit", s.Account, s.Window)
+		}
+		out = append(out, alert{key: key, mark: strconv.FormatFloat(crossed, 'f', -1, 64), msg: msg,
+			heard: func(prev string) bool {
+				t, _ := strconv.ParseFloat(prev, 64)
+				return crossed <= t
+			}})
 	}
-	return out, nil
+	return out, rearmed, nil
 }
 
 func limitAlertText(s limits.Status, pct float64, reset time.Time, provider bool, now time.Time) string {

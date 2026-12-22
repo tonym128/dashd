@@ -226,6 +226,13 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	p.proxied.Add(1)
 
+	// Without this, an HTTP/1 server closes the request body as the response
+	// starts. When the upstream answers quickly, the transport may not have
+	// seen the end of that body yet; its read then fails and it drops the
+	// upstream connection, cutting the response short. Writers that cannot do
+	// it return an error and behave as before.
+	_ = http.NewResponseController(w).EnableFullDuplex()
+
 	kind := detectEndpoint(r.Method, r.URL.Path)
 	if kind == endpointNone {
 		p.reverse.ServeHTTP(w, r)

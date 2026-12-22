@@ -447,11 +447,15 @@ func (s *Server) callMCPTool(ctx context.Context, name string, args map[string]a
 		if days < 1 || days > 3650 {
 			return mcpErrorResult("days must be between 1 and 3650"), nil
 		}
+		daily, monthly, err := s.softBudgets()
+		if err != nil {
+			return mcpErrorResult(err.Error()), nil
+		}
 		md, err := BuildDigest(ctx, s.store, DigestOptions{
 			Filter:        filter,
 			Days:          days,
-			DailyBudget:   s.DailyBudget,
-			MonthlyBudget: s.MonthlyBudget,
+			DailyBudget:   daily,
+			MonthlyBudget: monthly,
 			Now:           s.Generated(),
 		})
 		if err != nil {
