@@ -102,7 +102,7 @@ func fixture(t *testing.T, at time.Time) []model.SessionWrite {
 // schema, no user_version, none of the version 2 indexes — populated with the
 // fixture through the ordinary ingestion path, and leaves it closed.
 // addedColumns are the `call` columns migrations have added since v0.
-var addedColumns = []string{"cache_write_1h_tokens", "subagent", "tool_uses", "compacted", "developer"}
+var addedColumns = []string{"cache_write_1h_tokens", "subagent", "tool_uses", "compacted", "developer", "branch"}
 
 // addedSessionColumns are the `session` columns migrations have added since
 // v0, besides machine and ingested_at.

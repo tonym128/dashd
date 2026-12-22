@@ -108,7 +108,7 @@ docker compose up -d</code></pre>
       <p><strong>2. Each machine.</strong> Give it the ingest token, never the dashboard token, and install the push agent with the installer above. Or run it directly:</p>
       <pre><code>dashd push -remote https://dashd.example.com -ingest-token-file ~/.config/dashd/ingest.token
 dashd status       <span class="c"># last push, last error, cursors and limit windows</span></code></pre>
-      <p>Each call records its machine (<code>-machine</code>, the hostname by default). The System tab shows each machine's last push, version and errors. To send less, <code>-redact-paths home|basename|hash</code> changes how project paths are sent and <code>-redact-titles</code> leaves out session titles.</p>
+      <p>Each call records its machine (<code>-machine</code>, the hostname by default). The System tab shows each machine's last push, version and errors. To send less, <code>-redact-paths home|basename|hash</code> changes how project paths are sent and <code>-redact-titles</code> leaves out session titles and, with <code>-git</code>, commit subjects and branch names.</p>
 
       <h3 id="team">A team</h3>
       <p>Several people can push to one server. Usage is attributed to each person, checkouts of the same repository are combined by git remote, and each developer decides whether others see their figures.</p>
@@ -151,7 +151,7 @@ dashd token revoke -id tok_…</code></pre>
           <tr><td>Sessions</td><td>Every session, searchable and sortable. Each has a page with its calls, context pressure (with compactions marked) and the subagents it started.</td></tr>
           <tr><td>Breakdowns</td><td>Models, providers, projects, tools, subagents, machines and tags, plus efficiency: cache hit rate, cache savings, cost per thousand output tokens and per call.</td></tr>
           <tr><td>Leaderboard</td><td>Models, agents, projects, repositories, machines or developers ranked by cost, tokens, output, calls or speed, with movement since the previous period.</td></tr>
-          <tr><td>Planning</td><td>Budgets, <a href="#limits">plan-limit windows</a>, what a flat-fee plan bought you, and what your calls would have cost on another model.</td></tr>
+          <tr><td>Planning</td><td>Budgets, <a href="#limits">plan-limit windows</a>, what a flat-fee plan bought you, what your calls would have cost on another model, and, with <code>-git</code>, an estimate of what each commit, branch and pull request cost.</td></tr>
           <tr><td>Team</td><td>Developers and repositories, as you're allowed to see them. Shown on servers with developers.</td></tr>
           <tr><td>System</td><td>Scan status per agent, each machine's health, prices, and maintenance: reprice, prune, rename a machine.</td></tr>
           <tr><td>Admin</td><td>Tokens, sign-in users and developer sharing. Shown to admins.</td></tr>
@@ -313,6 +313,7 @@ curl -fsSL https://raw.githubusercontent.com/tonym128/dashd/main/skills/dashd/SK
           <tr><td><code>GET /api/limits</code></td><td>Plan-limit windows.</td></tr>
           <tr><td><code>GET /api/line</code></td><td>The status line's figures; <code>fields</code>, <code>sep</code>, <code>format</code> and <code>output=text</code> render it.</td></tr>
           <tr><td><code>GET /api/leaderboard</code></td><td>A ranking (<code>by</code>, <code>metric</code>, <code>limit</code>).</td></tr>
+          <tr><td><code>GET /api/commits</code></td><td>Estimated spend by commit, branch or pull request (<code>by</code>, <code>sort</code>, <code>limit</code>), with what is unattributed.</td></tr>
           <tr><td><code>GET /api/analytics</code></td><td>Session analytics; with <code>session</code>, one session's context pressure.</td></tr>
           <tr><td><code>GET /api/sessions</code></td><td>Sessions, paged (<code>limit</code>, <code>offset</code>, <code>sort</code>, <code>q</code>).</td></tr>
           <tr><td><code>GET /api/digest</code></td><td>A digest, as JSON or <code>format=markdown</code>.</td></tr>
@@ -363,7 +364,7 @@ dashd proxy -upstream http://127.0.0.1:11434 -listen 127.0.0.1:8754 -free \
     <section id="security" aria-labelledby="security-h">
       <h2 id="security-h">Security</h2>
       <ul>
-        <li><strong>What's stored.</strong> Token counts, cost, model, timing, tool names and flags. The only free text is each session's title, which can quote the start of a conversation. Push agents can leave titles out (<code>-redact-titles</code>) and shorten or hash paths (<code>-redact-paths</code>).</li>
+        <li><strong>What's stored.</strong> Token counts, cost, model, timing, tool names and flags. The only free text is each session's title, which can quote the start of a conversation, and with <code>-git</code>, commit subjects and branch names. Push agents can leave these out (<code>-redact-titles</code>) and shorten or hash paths (<code>-redact-paths</code>).</li>
         <li><strong>Local by default.</strong> dashd listens on <code>127.0.0.1</code>, refuses cross-site writes and DNS-rebinding requests, and doesn't accept pushes. A network address without a token is refused at startup unless you pass <code>-insecure-no-auth</code>.</li>
         <li><strong>Tokens by job.</strong> <code>-ingest-token</code> can only push. <code>-read-token</code> can read the dashboard, APIs, SQL and MCP. <code>-auth-token</code> is for people. <code>-admin-token</code> runs maintenance. Issued tokens add per-developer and per-machine binding. Browsers sign in at <code>/login</code> with a cookie; API clients send a bearer token.</li>
         <li><strong>Keep secrets out of argv.</strong> Every token has a <code>-…-file</code> flag and an environment variable, so it doesn't appear in <code>ps</code>.</li>

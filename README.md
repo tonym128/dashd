@@ -104,7 +104,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `-models` | next to the binary, `~/.local/share/dashd`, `/usr/share/dashd` | OpenRouter price dump |
 | `-models-refresh` | `0` | Auto-update `models.json` on this interval (e.g. `24h`) and reprice |
 | `-backup-every`, `-backup-keep`, `-backup-dir` | off, `7`, beside the database | Rotating automatic backups |
-| `-git` | off | Read commit hashes, times and subjects in the projects agents worked in, for cost per commit; `push` sends them |
+| `-git` | off | Read commit hashes, times, subjects, branches and pull request numbers in the projects agents worked in, and the branch each call was made on, for [cost by commit](#cost-by-commit-branch-and-pull-request); `push` sends them |
 | `-daily-budget`, `-monthly-budget` | none | Budget alerts in the UI and, with `-webhook-url`, by webhook |
 | `-webhook-url`, `-digest-every` | none | Budget and plan-limit alerts and periodic digests to Slack/Discord-style webhooks |
 | `-limit-alerts` | `80,95,100` | With `-webhook-url` and `-limits-file`, the percentages at which a plan-limit window alerts; `off` disables |
@@ -546,6 +546,24 @@ Developers follow the Team view's rule. Those who keep their usage private are f
 
 The same board is at `GET /api/leaderboard?by=model&metric=cost&limit=10&range=7d` and through the `get_leaderboard` MCP tool.
 
+## Cost by commit, branch and pull request
+
+With `-git` on `serve-and-scan` or `push`, the Planning view ranks commits, branches or pull requests by what they cost. It follows the page's filters, sorts by any column, and links each commit and pull request to its page on github.com, gitlab.com, bitbucket.org or codeberg.org.
+
+**It is an estimate.** No log says which commit a call led to. Each call is charged, whole, to at most one commit:
+
+1. Claude Code records the git branch on every call. A call on a feature branch goes to the next commit on that branch within 14 days, and work after the last commit goes to the pull request until it is merged.
+2. A call on `main`, `master` or `trunk` goes to the branch the same session went on to create, or else to the next commit made on that branch directly.
+3. Other agents' calls, and those from before `-git` was on, go to the project's next commit within 3 days. The *By branch* column shows how much of each figure rests on a recorded branch rather than on time.
+
+What matches nothing (work never committed, or not yet) is listed as *Unattributed*, so the parts add up to the same total as the rest of the dashboard. A rebased or amended commit is counted once. Commits with no recorded usage are counted, not listed. The branch view reports the branch the log recorded, so work started on `main` stays under `main` there.
+
+Pull request numbers come only from the local repository: merge commits (`Merge pull request #12 from ...`), squash merges (`Title (#12)`) and pull request refs you have already fetched. dashd never contacts the host, and runs no git command that writes or fetches. A pull request merged by rebase leaves no number behind, and a commit is only on the host once it is pushed.
+
+Commit subjects and branch names can be sensitive. Nothing of them is recorded without `-git`. With `-redact-titles`, `push` leaves subjects out and sends branch names other than `main`, `master` and `trunk` as hashes; `-redact-paths` covers the project paths. Developers who keep their usage private have their work counted in one unnamed *Private* row, as on the Team view.
+
+The same ranking is at `GET /api/commits?by=commit&sort=cost&limit=100&range=30d`.
+
 ## Cost-saving recommendations
 
 `dashd optimize` reads the stored calls and suggests changes that would have cost less, each with the spend it applies to and the savings it could bring. It covers the last 30 days unless you pass `-since`/`-until` or other filter flags. Findings come in three groups:
@@ -610,6 +628,7 @@ All endpoints accept `Authorization: Bearer <token>` and the standard filter que
 | `GET /api/limits` | Plan-limit windows: usage, share of the limit, reset, burn rate, projected limit time, provider reading |
 | `GET /api/line?session=<id>` | The status-line summary: today's, the week's and the month's spend, tokens, speed and top model, a session's cost, the tightest limit window. `fields`, `sep`, `format` and `output=text` render the line |
 | `GET /api/leaderboard?by=&metric=&limit=` | Ranks `model`, `agent`, `project`, `repo`, `machine` or `developer` by `cost`, `tokens`, `output`, `calls` or `tps`, with each entry's rank in the previous period; takes the usual filters |
+| `GET /api/commits?by=&sort=&limit=` | Spend by `commit`, `branch` or `pr` (an estimate), sorted by `cost`, `tokens`, `calls` or `recent`, with what is unattributed; takes the usual filters |
 | `GET /api/analytics?session=<id>` | Session analytics: main agent vs subagents, tool follow-up costs, efficiency; with `session`, its context pressure and subagent sessions |
 | `GET /api/sessions` | Paginated sessions (`limit`, `offset`, `sort`, `q`) |
 | `GET /api/activity?range=86400&step=3600` | Activity buckets over the last `range` seconds, at `step`-second resolution |

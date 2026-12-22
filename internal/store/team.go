@@ -269,6 +269,9 @@ func (s *Store) AssignDeveloper(name string) (calls, sessions int64, err error) 
 		if sessions, err = res.RowsAffected(); err != nil {
 			return err
 		}
+		if _, err = tx.Exec(`UPDATE commit_log SET developer = ?`+where, name); err != nil {
+			return err
+		}
 		_, err = tx.Exec(`INSERT OR IGNORE INTO developer (name, created_at) VALUES (?, ?)`, name, time.Now().Unix())
 		return err
 	})

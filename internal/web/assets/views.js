@@ -1,5 +1,6 @@
 // The view tabs and the Breakdown view's sub-tabs.
 
+import { loadCommits } from './commits.js';
 import { loadLeaderboard } from './leaderboard.js';
 import { loadTeam } from './team.js';
 
@@ -33,6 +34,7 @@ export function setActiveView(view) {
     if (view === 'team' || view === 'all') loadTeam();
     if ((view === 'admin' || view === 'all') && typeof window.dashdLoadAdmin === 'function') window.dashdLoadAdmin();
     if (view === 'leaderboard' || view === 'all') loadLeaderboard();
+    if (view === 'planning' || view === 'all') loadCommits();
     try { localStorage.setItem('dashd:view', view); } catch (_) {}
     if (typeof history !== 'undefined' && history.replaceState) {
         history.replaceState(null, '', '#' + view);

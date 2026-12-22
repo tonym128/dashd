@@ -97,6 +97,10 @@ type Call struct {
 	Subagent  string `json:",omitempty"`
 	ToolUses  int    `json:",omitempty"`
 	Compacted bool   `json:",omitempty"`
+
+	// Branch is the git branch the log says the call was made on, empty when
+	// it does not say. It is kept only when dashd runs with -git.
+	Branch string `json:",omitempty"`
 }
 
 // ToolCall is a single tool invocation.
@@ -186,8 +190,24 @@ type RateLimit struct {
 type Commit struct {
 	Project string `json:"project"`
 	Hash    string `json:"hash"`
-	TS      int64  `json:"ts"`
-	Subject string `json:"subject,omitempty"`
+	// TS is when it was committed; Authored when the change was first made,
+	// which a rebase or an amend keeps. 0 when not known.
+	TS       int64  `json:"ts"`
+	Authored int64  `json:"authored,omitempty"`
+	Subject  string `json:"subject,omitempty"`
+	// Branch is the branch it was made on and PR its pull request's number,
+	// as far as the local repository can tell.
+	Branch string `json:"branch,omitempty"`
+	PR     int    `json:"pr,omitempty"`
+	// Developer is who reported it. A server sets it from the ingest token,
+	// so it is never read from a request.
+	Developer string `json:"-"`
+}
+
+// MainlineBranch reports whether a branch name is one of the usual names of a
+// repository's main branch.
+func MainlineBranch(name string) bool {
+	return name == "main" || name == "master" || name == "trunk"
 }
 
 // ScanStatus is what one pass over one source produced. It is recorded so a

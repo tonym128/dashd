@@ -508,6 +508,7 @@ func (r *remoteSink) sendCommits(ctx context.Context) error {
 		commits[i].Project = r.redactPath(commits[i].Project)
 		if r.redactTitles {
 			commits[i].Subject = ""
+			commits[i].Branch = r.redactBranch(commits[i].Branch)
 		}
 	}
 	return r.postIngest(model.IngestRequest{Machine: r.machine, Version: version, Commits: commits, ProjectRepos: repos})
@@ -538,6 +539,12 @@ func (r *remoteSink) redacted(sess model.SessionWrite) model.SessionWrite {
 			limits[i] = model.RateLimit{Time: l.Time}
 		}
 		sess.RateLimits = limits
+		calls := make([]model.Call, len(sess.Calls))
+		for i, c := range sess.Calls {
+			c.Branch = r.redactBranch(c.Branch)
+			calls[i] = c
+		}
+		sess.Calls = calls
 	}
 	if r.redact == redactNone {
 		return sess
@@ -559,6 +566,17 @@ func (r *remoteSink) redacted(sess model.SessionWrite) model.SessionWrite {
 	}
 	sess.ToolCalls = tools
 	return sess
+}
+
+// redactBranch replaces a branch name with a hash, so work on one branch still
+// adds up without its name being sent. The usual names of a main branch say
+// nothing and are kept.
+func (r *remoteSink) redactBranch(b string) string {
+	if b == "" || b == "HEAD" || model.MainlineBranch(b) {
+		return b
+	}
+	sum := sha256.Sum256([]byte(r.machine + "\x00branch\x00" + b))
+	return "h:" + hex.EncodeToString(sum[:6])
 }
 
 func (r *remoteSink) redactPath(p string) string {

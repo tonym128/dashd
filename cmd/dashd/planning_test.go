@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,7 +38,7 @@ func gitRepo(t *testing.T) string {
 	}
 	dir := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"config", "user.email", "me@example.com"}, {"config", "user.name", "me"},
-		{"config", "commit.gpgsign", "false"}, {"commit", "-q", "--allow-empty", "-m", "secret subject"}} {
+		{"config", "commit.gpgsign", "false"}, {"switch", "-q", "-c", "secret-branch"}, {"commit", "-q", "--allow-empty", "-m", "secret subject"}} {
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -62,7 +63,7 @@ func TestPushSendsCommitsOnlyWhenAskedAndRedacts(t *testing.T) {
 		_, _ = io.WriteString(w, `{"ok":true}`)
 	}))
 	defer srv.Close()
-	sess := model.SessionWrite{Session: model.Session{UID: "u", Project: dir}, RateLimits: []model.RateLimit{{Time: time.Now(), Detail: "text"}}}
+	sess := model.SessionWrite{Session: model.Session{UID: "u", Project: dir}, Calls: []model.Call{{CallKey: "k", Branch: "secret-branch"}, {CallKey: "l", Branch: "main"}}, RateLimits: []model.RateLimit{{Time: time.Now(), Detail: "text"}}}
 
 	off := newRemoteSink(srv.URL, "", "box").withState(tempStore(t))
 	_ = off.ReplaceSession(sess)
@@ -79,6 +80,13 @@ func TestPushSendsCommitsOnlyWhenAskedAndRedacts(t *testing.T) {
 	}
 	if len(got) != 1 || len(got[0].Commits) != 1 || got[0].Commits[0].Subject != "" || got[0].Commits[0].Project == dir {
 		t.Fatalf("%+v", got)
+	}
+	calls := on.pending["u"].Session.Calls
+	if len(calls) == 0 || !strings.HasPrefix(calls[0].Branch, "h:") || calls[1].Branch != "main" || sess.Calls[0].Branch != "secret-branch" {
+		t.Errorf("branches not redacted, or redacted in the caller's copy: %+v", calls)
+	}
+	if b := got[0].Commits[0].Branch; b != on.redactBranch("secret-branch") {
+		t.Errorf("the commit's branch %q does not match its calls'", b)
 	}
 	if err := on.sendCommits(context.Background()); err != nil || len(got) != 1 {
 		t.Error("sent again before the interval")
@@ -128,14 +136,14 @@ func TestBackgroundLoopsStop(t *testing.T) {
 	defer cancel()
 	out := t.TempDir()
 	done := make(chan struct{}, 2)
-	go func() { runGitCollector(ctx, st, "box", log); done <- struct{}{} }()
+	go func() { runGitCollector(ctx, st, "box", "", log); done <- struct{}{} }()
 	go func() { runBackups(ctx, st, st.Path, out, time.Hour, 2, log); done <- struct{}{} }()
 	<-done
 	<-done
 	if n := len(autoBackups(st.Path, out)); n != 1 {
 		t.Errorf("%d backups, want 1", n)
 	}
-	if c, err := st.CommitCosts(context.Background(), store.Filter{}, 0); err != nil || len(c) != 1 {
+	if c, err := st.AttributeSpend(context.Background(), store.Filter{}, func(store.Charge) {}); err != nil || len(c) != 1 {
 		t.Errorf("%+v %v", c, err)
 	}
 }

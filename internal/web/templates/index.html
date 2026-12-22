@@ -686,18 +686,31 @@
     <div class="section-note" id="whatif-result" role="status"></div>
   </div>
 
-  <div class="section" data-view-section="planning">
-    <div class="section-header"><span>Cost per commit</span><span class="badge">spend in the project since the commit before</span></div>
-    <div data-swap="commits">
-    {{if .Commits}}
-    {{if gt .CommitTotal (len .Commits)}}<p class="section-note">Showing {{len .Commits}} of {{.CommitTotal}}: the most expensive and the newest.</p>{{end}}
+  <div class="section" data-view-section="planning" id="commits-section">
+    <div class="section-header"><span>Cost by commit, branch and pull request</span><span class="badge">estimate</span></div>
+    <div class="inline-form">
+      <label for="commits-by">Show</label>
+      <select id="commits-by">
+        <option value="commit">Commits</option>
+        <option value="branch">Branches</option>
+        <option value="pr">Pull requests</option>
+      </select>
+      <label for="commits-sort">ranked by</label>
+      <select id="commits-sort">
+        <option value="cost">Cost</option>
+        <option value="recent">Newest</option>
+        <option value="tokens">Tokens</option>
+        <option value="calls">Calls</option>
+      </select>
+    </div>
+    <p class="section-note">No log says which commit a call led to. A call is charged to the next commit on the branch its log names (Claude Code records it), or where no branch is known, to the project's next commit within 3 days. What matches nothing is shown as unattributed, so the total is the same as everywhere else.</p>
+    <p class="section-note" id="commits-note" role="status"></p>
     <div class="activity-table-wrap">
     <table id="commits-table">
-      <thead><tr><th>Commit</th><th>When</th><th>Project</th><th class="numeric">Calls</th><th class="numeric">Cost</th></tr></thead>
-      <tbody>{{range .Commits}}<tr><td class="project-name" data-sort-value="{{.Subject}}"><code>{{.Hash}}</code> {{.Subject}}</td><td>{{.When}}</td><td title="{{.Project}}">{{.ProjectName}}</td><td class="numeric">{{.Calls}}</td><td class="numeric">{{.Cost}}</td></tr>{{end}}</tbody>
+      <thead><tr><th><span id="commits-name-head">Commit</span></th><th>When</th><th>Repository</th><th class="numeric">Calls</th><th class="numeric">Cost</th><th class="numeric">Share</th><th class="numeric"><span title="How much of the cost was matched by a branch the log recorded, rather than by project and time alone">By branch</span></th></tr></thead>
+      <tbody id="commits-tbody"></tbody>
+      <tfoot id="commits-tfoot"></tfoot>
     </table>
-    </div>
-    {{else}}<div class="empty-state"><strong>No commits in this view.</strong><span>Run <code>dashd push</code> or <code>serve-and-scan</code> with <code>-git</code> to match commits with sessions. It is off by default because it sends commit subjects.</span></div>{{end}}
     </div>
   </div>
 

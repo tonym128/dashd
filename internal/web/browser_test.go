@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/model"
-	"github.com/tonym128/dashd/internal/store"
 )
 
 // Browser tests: the real page, laid out by a real browser.
@@ -337,6 +336,7 @@ func TestBrowserEveryColumnSorts(t *testing.T) {
 	}
 	probe(t, h, 1440, "/?view=all&range=all", `
 		const out = {};
+		await sleep(900);
 		out.Dead = [...doc.querySelectorAll('table thead th')].filter(th => {
 		  const s = th.textContent.trim();
 		  return s && s !== 'Actions' && !th.querySelector('button.sort-btn');
@@ -359,16 +359,5 @@ func TestBrowserEveryColumnSorts(t *testing.T) {
 	probe(t, h, 1440, "/session?uid=a", `return [...doc.querySelectorAll('table thead th')].filter(th => th.textContent.trim() && !th.querySelector('button.sort-btn')).map(th => th.textContent);`, &dead)
 	if len(dead) > 0 {
 		t.Errorf("session page: %q", dead)
-	}
-}
-
-func TestTopCommitsKeepsDearestAndNewest(t *testing.T) {
-	in := make([]store.CommitCost, 2000)
-	for i := range in {
-		in[i].Cost = float64(i) // the oldest are the dearest
-	}
-	out := topCommits(in)
-	if len(out) != maxCommitRows || out[0].Cost != 0 || out[len(out)-1].Cost != 1999 {
-		t.Errorf("%d rows, %v..%v", len(out), out[0].Cost, out[len(out)-1].Cost)
 	}
 }

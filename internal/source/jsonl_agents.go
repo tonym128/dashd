@@ -517,7 +517,7 @@ func consumeClaude(b *sessionBuilder, rec record, ctx *parseCtx) error {
 	ctx.lastRequest = time.Time{}
 
 	c := model.Call{Model: modelName, Time: ts, LLMSeconds: llmSeconds,
-		ToolUses: countToolUses(content), Compacted: ctx.compacted}
+		ToolUses: countToolUses(content), Compacted: ctx.compacted, Branch: str(d, "gitBranch")}
 	ctx.compacted = false
 	generated := fillClaudeUsage(&c, usage, content)
 	// Keyed by the response, not the line: every content block of one response
