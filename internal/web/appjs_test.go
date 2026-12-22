@@ -56,7 +56,7 @@ func TestAppJSRendersComparisonAndTagsEscaped(t *testing.T) {
 
 func TestNewScriptsHaveNoInlineHandlersAndAreServed(t *testing.T) {
 	srv, _ := newTestServer(t)
-	for _, name := range []string{"app.js", "session.js", "tables.js", "admin.js", "util.js"} {
+	for _, name := range scriptNames(t) {
 		script := stripLineComments(readAsset(t, assets, "assets/"+name))
 		for _, h := range []string{" onclick=", " onerror=", " onload=", "javascript:"} {
 			if strings.Contains(script, h) {
@@ -66,6 +66,18 @@ func TestNewScriptsHaveNoInlineHandlersAndAreServed(t *testing.T) {
 		rec := get(t, srv, "/assets/"+name)
 		if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") {
 			t.Errorf("/assets/%s = %d %q", name, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		if rec.Header().Get("Cache-Control") != "no-cache" || rec.Header().Get("ETag") == "" {
+			t.Errorf("/assets/%s is not revalidated: %v", name, rec.Header())
+		}
+	}
+}
+
+func TestAssetsServeOnlyEmbeddedFiles(t *testing.T) {
+	srv, _ := newTestServer(t)
+	for _, path := range []string{"/assets/", "/assets/nope.js", "/assets/nope"} {
+		if rec := get(t, srv, path); rec.Code != 404 {
+			t.Errorf("%s = %d, want 404", path, rec.Code)
 		}
 	}
 }

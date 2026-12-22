@@ -54,8 +54,8 @@ func TestCSPAllowsNoInlineStyles(t *testing.T) {
 	if !strings.Contains(csp, "style-src 'self';") || strings.Contains(csp, "unsafe-inline") {
 		t.Errorf("CSP = %q, want style-src 'self' and no 'unsafe-inline'", csp)
 	}
-	for _, name := range []string{"dashboard.js", "app.js", "tables.js", "admin.js", "session.js"} {
-		if strings.Contains(readAsset(t, assets, "assets/"+name), `style="`) {
+	for _, name := range scriptNames(t) {
+		if strings.Contains(stripLineComments(readAsset(t, assets, "assets/"+name)), `style="`) {
 			t.Errorf("%s writes a style=\"\" attribute, which the CSP ignores; use a data- style (util.js)", name)
 		}
 	}
