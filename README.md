@@ -12,7 +12,12 @@ A long-running cost dashboard for coding agents, written in Go.
 
 Claude Code's logs are read from `~/.claude/projects`, `~/.config/claude/projects`, and each directory `CLAUDE_CONFIG_DIR` names (comma-separated), so a moved or custom config directory is still found. Directories that are the same tree, through a link, are read once.
 
-It also reads fifteen more agents, marked **unverified** because their parsers were written from public documentation and other trackers' source rather than tested against a real install: **Cursor**, **GitHub Copilot CLI**, **Factory Droid**, **Kiro CLI**, **Goose**, **Roo Code**, **Kilo Code** (extension and CLI), **OpenClaw**, **Hermes Agent**, **Grok Build**, **Kimi Code**, **Qwen Code**, **DeepSeek Harness**, **Cline** (extension and CLI) and **ZCode**. If you use one, `dashd doctor -probe <agent>` parses its logs without storing anything and prints what it found; compare that with the agent's own usage view and open an issue if they disagree.
+It also reads fifteen more agents, marked **unverified** because their parsers were written from public documentation and other trackers' source rather than tested against a real install: **Cursor**, **GitHub Copilot CLI**, **Factory Droid**, **Kiro CLI**, **Goose**, **Roo Code**, **Kilo Code** (extension and CLI), **OpenClaw**, **Hermes Agent**, **Grok Build**, **Kimi Code**, **Qwen Code**, **DeepSeek Harness**, **Cline** (extension and CLI) and **ZCode**. These are read only when you ask, so an unchecked parser can't put wrong figures on your dashboard:
+
+1. `dashd doctor` lists the ones with logs on this machine, and `dashd doctor -probe <agent>` parses one's logs without storing anything and prints what it found. Compare that with the agent's own usage view and open an issue if they disagree.
+2. Add `-unverified-agents` to `serve-and-scan`, `scan` or `push`, with `all` or a list: `-unverified-agents cursor,goose` (or `DASHD_UNVERIFIED_AGENTS=cursor,goose`).
+
+The names are `cursor`, `copilot`, `droid`, `kiro`, `goose`, `roo`, `kilo`, `openclaw`, `hermes`, `grok`, `kimi`, `qwen`, `dsh`, `cline` and `zcode`. When logs are found but skipped, dashd says so in its log, in `dashd doctor`, in `dashd status` and in the dashboard's Sources panel (which covers the server's own scans; for a push agent, look at `dashd status` on that machine). Once a database, or a push agent's state, has read an agent's sessions, that agent stays on without the flag, so upgrading from a version that always read them loses nothing.
 
 The scanner and web server are cleanly split: a background scanner owns writes while the HTTP server only reads. SQLite runs in WAL mode, so page loads see a consistent snapshot even while a scan is in progress, and either half can be run independently.
 
@@ -77,6 +82,7 @@ Check your setup with `dashd doctor`, and see what was found with `dashd stats`.
 | `doctor` | Check agent logs, pricing, the database and the remote server; `-probe <agent>` dry-runs one agent's parser |
 | `stats` | Print a summary of the database and the last scan of each source (supports `-remote`) |
 | `line` | Print one status line for Claude Code, tmux or a prompt: spend, tokens, speed, top model, plan limit (`-fields`, `-template`; supports `-remote`); see [Status line](#status-line) |
+| `wait` | Block until plan-limit windows are at or below `-until-limit` percent, then exit 0, for scripts and batch jobs (local DB or `-remote`); see [Waiting for room](#waiting-for-room) |
 | `token` | `create`, `list` or `revoke` issued tokens (`-role ingest\|read\|admin`, `-developer`, `-machine`, `-label`); see [Team features](#team-features) |
 | `developer` | `list` developers, `share` / `unshare` one's usage with the team, or `assign` usage that names nobody to `-developer` |
 | `user` | `list`, `add`, `remove` or `signout` single sign-on users (`-email`, `-role`, `-developer`, `-disabled`); see [Single sign-on](#single-sign-on-openid-connect) |
@@ -115,8 +121,9 @@ dashd completion fish > ~/.config/fish/completions/dashd.fish
 | `-tz` | host zone | Timezone used to bucket calls into days (also `DASHD_TZ`) |
 | `-interval` | `30s` | How often to scan or push |
 | `-home` | `$HOME` | Where to look for agent logs |
+| `-unverified-agents` | none | For `serve-and-scan`, `scan` and `push`: also read agents with unverified parsers, `all` or a comma-separated list (also `DASHD_UNVERIFIED_AGENTS`) |
 | `-machine` | hostname | Machine name attached to scanned sessions and calls |
-| `-remote` | none | Server URL for `push`, `stats`, `insights`, `optimize`, `digest`, `export`, `query`, `mcp` and `top` (also `DASHD_REMOTE`) |
+| `-remote` | none | Server URL for `push`, `stats`, `insights`, `optimize`, `digest`, `export`, `query`, `mcp`, `top` and `wait` (also `DASHD_REMOTE`) |
 | `-redact-paths` | `none` | For `push`: `home`, `basename` or `hash` project paths before sending |
 | `-models` | next to the binary, `~/.local/share/dashd`, `/usr/share/dashd` | OpenRouter price dump |
 | `-models-refresh` | `0` | Auto-update `models.json` on this interval (e.g. `24h`) and reprice |
@@ -460,6 +467,46 @@ While the weekly limit is spent, agy turns that group's 5-hour limit off, and da
 dashd push -remote https://dashd.example.com -ingest-token-file ~/.config/dashd/ingest.token -provider-usage
 dashd status -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token   # shows the windows
 ```
+
+### Waiting for room
+
+`dashd wait` holds a script back until a plan has room, so a batch job doesn't spend the allowance you need for the day:
+
+```bash
+dashd wait -limits-file ~/.config/dashd/limits.json -until-limit 50 && ./run-my-batch-job
+dashd wait -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token \
+  -account "Claude Max" -window 5-hour -until-limit 30 -max-wait 6h && ./run-my-batch-job
+```
+
+It exits 0 once every chosen window is at or below `-until-limit` percent. It reads the local database with `-limits-file`, or a server's own limits with `-remote` and a read token.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-until-limit` | `50` | The percentage to wait for, from 0 up to (not including) 100 |
+| `-account`, `-agent`, `-window` | all | Which windows count: comma-separated account names, agents and window names from the limits file. A name that picks nothing is an error |
+| `-max-wait` | `0` (no limit) | Give up after this long, such as `6h` |
+| `-check` | off | Look once and exit with a code, without waiting |
+| `-max-age` | `15m` | How old a figure may be and still count |
+| `-quiet` | off | Print nothing but errors (and the `-json` result) |
+| `-json` | off | Print the result as JSON: `result`, `until_percent`, `waited_seconds`, `error`, and each window's `state`, `percent`, `source`, `reset` and `reason` |
+
+| Exit code | Meaning |
+|---|---|
+| `0` | There is room |
+| `1` | It cannot run: no database or limits, a name that picks no window, or a refused token |
+| `2` | Bad command line |
+| `4` | `-max-wait` passed first |
+| `5` | `-check` only: a window is above the level |
+| `6` | `-check` only: a window's usage is unknown, or the server could not be reached |
+| `130` | Interrupted by Ctrl-C or SIGTERM |
+
+**Unknown is never room.** A window counts only on a figure that is known and current:
+
+- While the provider's window is running, its own reading decides. If that reading is older than `-max-age`, the window is unknown, even when dashd's estimate is low: the estimate can't see usage outside dashd.
+- With no reading, or once the window has reset since the last one, dashd's estimate decides. It needs a `limit_tokens` or `limit_usd`, and a clean scan, a healthy push or a new call within `-max-age`. If you scan from cron, set `-max-age` above the cron interval.
+- With several machines pushing, one recent push is enough, because a machine that is switched off is not a fault. Usage on a machine that has stopped reporting is not seen.
+
+It looks every minute, or sleeps towards the reset when that is all that can help, looking at least every 15 minutes. Server outages are retried and never count as room. Progress goes to stderr when the situation changes, and the result to stdout. The wait survives clock changes and suspend, and time spent suspended may not count towards `-max-wait`. A server older than this command does not say how recent its estimates are, so with one only provider readings count.
 
 ## Status line
 

@@ -114,10 +114,10 @@ type sourceView struct {
 	// Hint is the default log location, resolved to an absolute path so it can
 	// be pasted into a shell.
 	Hint string
-	// State is a slug used for the row's CSS class: found, empty, error or
-	// not-scanned. It is a slug rather than a phrase because the template puts
-	// it straight into a class attribute, where "not scanned" is two classes
-	// and one that matches nothing.
+	// State is a slug used for the row's CSS class: found, empty, error,
+	// skipped or not-scanned. It is a slug rather than a phrase because the
+	// template puts it straight into a class attribute, where "not scanned" is
+	// two classes and one that matches nothing.
 	State string
 	// Status is the same thing written out for the reader.
 	Status string
@@ -131,9 +131,9 @@ type sourceView struct {
 	FilesSeen  int
 	CallsAdded int
 	Error      string
-	// Attention marks a source the reader can act on: it failed, or it was
-	// walked and nothing was there. It is a field rather than a method because
-	// the template reads it.
+	// Attention marks a source the reader can act on: it failed, it was
+	// walked and nothing was there, or its logs are there and not read. It
+	// is a field rather than a method because the template reads it.
 	Attention bool
 }
 
@@ -173,6 +173,11 @@ func sourceViews(statuses []scanStatusView) []sourceView {
 			v.State = "error"
 			v.Status = "error"
 			v.Detail = "The scan failed: " + st.Error
+		case st.Skipped:
+			v.State = "skipped"
+			v.Status = "not scanned"
+			v.Detail = "Logs found but not read, because this agent's parser is unverified. To include its usage, " +
+				"start dashd with " + scan.EnableUnverified(k.Agent) + " (or all). To check the figures first, run dashd doctor -probe " + k.Agent + "."
 		case st.FilesSeen > 0:
 			v.State = "found"
 			v.Status = "found"
@@ -183,7 +188,7 @@ func sourceViews(statuses []scanStatusView) []sourceView {
 			v.Status = "no logs"
 			v.Detail = "No log files found under " + k.Hint + ". " + k.Note
 		}
-		v.Attention = v.State == "error" || v.State == "empty"
+		v.Attention = v.State == "error" || v.State == "empty" || v.State == "skipped"
 		out = append(out, v)
 	}
 	return out
@@ -194,7 +199,7 @@ func sourceSummary(views []sourceView) string {
 	if len(views) == 0 {
 		return "No sources are configured."
 	}
-	var found, empty, failed, unscanned int
+	var found, empty, failed, skipped, unscanned int
 	for _, v := range views {
 		switch v.State {
 		case "found":
@@ -203,6 +208,8 @@ func sourceSummary(views []sourceView) string {
 			empty++
 		case "error":
 			failed++
+		case "skipped":
+			skipped++
 		case "not-scanned":
 			unscanned++
 		}
@@ -213,6 +220,9 @@ func sourceSummary(views []sourceView) string {
 	}
 	if failed > 0 {
 		parts = append(parts, fmt.Sprintf("%d failing", failed))
+	}
+	if skipped > 0 {
+		parts = append(parts, fmt.Sprintf("%d skipped as unverified", skipped))
 	}
 	if unscanned > 0 {
 		parts = append(parts, fmt.Sprintf("%d not scanned", unscanned))

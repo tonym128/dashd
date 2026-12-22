@@ -26,7 +26,7 @@ const defaultCommand = "serve-and-scan"
 // commands is the complete set. It is a slice rather than inline cases in a
 // switch so that the same list can be printed in the error message and the
 // usage text, which is the only way those two stay in agreement.
-var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "restore", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "otel", "top", "stats", "query", "mcp", "proxy", "line", "token", "developer", "user", "completion"}
+var commands = []string{"serve-and-scan", "serve", "scan", "push", "status", "reprice", "prune", "backup", "restore", "export", "digest", "update-models", "self-update", "doctor", "insights", "optimize", "otel", "top", "stats", "query", "mcp", "proxy", "line", "wait", "token", "developer", "user", "completion"}
 
 // subcommands are the commands that take a second word: `dashd token create`.
 var subcommands = map[string][]string{
@@ -45,6 +45,9 @@ type options struct {
 	models        string
 	modelsRefresh time.Duration
 	opencode      string
+	// unverified opts in to agents whose parsers are unverified: all, or a
+	// comma-separated list.
+	unverified    string
 	probe         string
 	machine       string
 	remote        string
@@ -169,6 +172,15 @@ type options struct {
 	lineFields string
 	lineSep    string
 	yes        bool
+	// wait: the level to wait for, which windows (with agent), how long, and
+	// how old a figure may be. See wait.go.
+	untilLimit float64
+	account    string
+	window     string
+	maxWait    time.Duration
+	maxAge     time.Duration
+	check      bool
+	quiet      bool
 	// budgetsFile configures the proxy's enforced budgets.
 	budgetsFile   string
 	providerUsage bool
@@ -208,6 +220,8 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 		"auto-update models.json from OpenRouter on this interval (e.g. 24h); 0 disables")
 	fs.StringVar(&o.opencode, "opencode", "",
 		"path to the OpenCode database (default: inside -home)")
+	fs.StringVar(&o.unverified, "unverified-agents", "",
+		"for 'serve-and-scan', 'scan' and 'push', also read agents whose parsers are unverified: all, or a comma-separated list (e.g. cursor,goose); one this database has already read stays on without it (also DASHD_UNVERIFIED_AGENTS)")
 	fs.StringVar(&o.probe, "probe", "",
 		"for 'doctor', parse one agent's logs without storing anything and report what was found")
 	fs.StringVar(&o.machine, "machine", defaultHostname(),
@@ -296,10 +310,10 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.since, "since", "", "for insights/optimize/export/digest, only calls on or after YYYY-MM-DD")
 	fs.StringVar(&o.until, "until", "", "for insights/optimize/export/digest, only calls on or before YYYY-MM-DD")
 	fs.StringVar(&o.project, "project", "", "for insights/optimize/export/digest/top, comma-separated projects")
-	fs.StringVar(&o.agent, "agent", "", "for insights/optimize/export/digest/top, comma-separated agents")
+	fs.StringVar(&o.agent, "agent", "", "for insights/optimize/export/digest/top, comma-separated agents; for 'wait', only accounts these agents belong to")
 	fs.StringVar(&o.modelFilter, "model", "", "for insights/optimize/export/digest/top, comma-separated models")
 	fs.StringVar(&o.onlyMachine, "only-machine", "", "for insights/optimize/export/digest/top, comma-separated machines")
-	fs.BoolVar(&o.jsonOut, "json", false, "for insights/optimize/status, print JSON")
+	fs.BoolVar(&o.jsonOut, "json", false, "for insights/optimize/status/wait, print JSON")
 	fs.StringVar(&o.format, "format", "csv", "for 'export', csv or json")
 	fs.StringVar(&o.out, "out", "", "for 'export'/'backup', the output file (export defaults to stdout); for 'otel', write the first batch's requests here instead of sending them")
 	fs.StringVar(&o.webhookURL, "webhook-url", "",
@@ -353,6 +367,17 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.lineSep, "separator", " · ", "for 'line' with -fields, what goes between segments")
 	fs.DurationVar(&o.lineTTL, "line-ttl", 15*time.Second,
 		"for 'line', how long a computed line is reused from the cache")
+	fs.Float64Var(&o.untilLimit, "until-limit", 50,
+		"for 'wait', the percentage every chosen plan-limit window must be at or below")
+	fs.StringVar(&o.account, "account", "", "for 'wait', comma-separated accounts from the limits file (default: all)")
+	fs.StringVar(&o.window, "window", "", "for 'wait', comma-separated window names from the limits file, such as 5-hour or weekly (default: all)")
+	fs.DurationVar(&o.maxWait, "max-wait", 0,
+		"for 'wait', give up after this long and exit 4 (e.g. 6h); 0 waits as long as it takes")
+	fs.DurationVar(&o.maxAge, "max-age", 15*time.Minute,
+		"for 'wait', treat a provider reading or usage data older than this as unknown, which never counts as room")
+	fs.BoolVar(&o.check, "check", false,
+		"for 'wait', look once and exit: 0 room, 5 above the level, 6 unknown")
+	fs.BoolVar(&o.quiet, "quiet", false, "for 'wait', print nothing but errors (and the -json result)")
 	fs.BoolVar(&o.yes, "yes", false, "answer yes to a confirmation (line -install, restore)")
 	fs.BoolVar(&o.showVer, "version", false, "print the version, commit and build date, then exit")
 	return fs
@@ -481,6 +506,7 @@ Commands:
   mcp             run a read-only Model Context Protocol (MCP) server over stdio (local DB or -remote)
   proxy           transparent HTTP proxy for ollama, llama-server, OpenAI and Anthropic APIs
   line            print one status line (spend, tokens, speed, model, limit %; -fields) for Claude Code, tmux or a prompt
+  wait            block until plan-limit windows are at or below -until-limit percent, then exit 0: dashd wait -until-limit 50 && ./job (local DB with -limits-file, or -remote)
   token           issue, list or revoke tokens: token create -role ingest -developer alice
   developer       list developers, share / unshare one's usage, or assign usage that names nobody: developer assign -developer alice
   user            single sign-on users: user add -email alice@example.com -role admin; list, remove, signout

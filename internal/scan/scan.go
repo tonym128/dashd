@@ -105,6 +105,9 @@ type Config struct {
 	KiloDB string
 	// DBSources are agents that keep every session in one database.
 	DBSources []DBSource
+	// Unverified is the agents in source.Unverified to scan. Any other is
+	// skipped, and reported, unless Store has already read its logs.
+	Unverified AgentSet
 
 	// Now is injectable for tests.
 	Now func() time.Time
@@ -130,6 +133,9 @@ type Scanner struct {
 
 	// deferred holds cursors waiting on a BatchSink flush.
 	deferred []deferredState
+
+	// skipLogged is the skipped unverified agents already logged.
+	skipLogged map[string]bool
 }
 
 // New builds a Scanner.
@@ -143,7 +149,7 @@ func New(cfg Config) *Scanner {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	return &Scanner{cfg: cfg, log: cfg.Logger}
+	return &Scanner{cfg: cfg, log: cfg.Logger, skipLogged: map[string]bool{}}
 }
 
 // RunOnce performs one full pass and returns what it did.
@@ -160,6 +166,10 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 	states, err := s.cfg.Store.LoadScanStates()
 	if err != nil {
 		return fmt.Errorf("load scan state: %w", err)
+	}
+	skip, err := skippedAgents(s.cfg.Unverified, s.cfg.Store, states)
+	if err != nil {
+		return fmt.Errorf("load scan status: %w", err)
 	}
 
 	changedFiles, changedSessions := 0, 0
@@ -200,7 +210,21 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 		}
 		errs = append(errs, fmt.Errorf("%s: %w", agent, err))
 	}
+	// A skipped agent is still looked for: its status says how many files are
+	// there, with none read.
+	skippedFound := map[string]bool{}
+	tallySkipped := func(agent string, seen int, err error) {
+		if seen > 0 {
+			skippedFound[agent] = true
+		}
+		tally(agent, seen, 0, 0, err)
+	}
 	for _, src := range s.cfg.Sources {
+		if skip[src.Agent] {
+			paths, err := discover(src)
+			tallySkipped(src.Agent, len(paths), err)
+			continue
+		}
 		found, ingested, err := s.scanSource(ctx, src, states)
 		tally(src.Agent, found.seen, found.changed, ingested, err)
 	}
@@ -208,17 +232,26 @@ func (s *Scanner) RunOnce(ctx context.Context) error {
 		seen, changed, ingested, err := s.scanOpenCode(ctx, states, source.NewOpenCodeParser(s.cfg.OpenCodeDB))
 		tally(model.AgentOpencode, seen, changed, ingested, err)
 	}
-	if s.cfg.KiloDB != "" {
+	if s.cfg.KiloDB != "" && skip[model.AgentKilo] {
+		tallySkipped(model.AgentKilo, countFiles(s.cfg.KiloDB), nil)
+	} else if s.cfg.KiloDB != "" {
 		seen, changed, ingested, err := s.scanOpenCode(ctx, states, source.NewKiloCLIParser(s.cfg.KiloDB))
 		tally(model.AgentKilo, seen, changed, ingested, err)
 	}
 	for _, src := range s.cfg.DBSources {
+		if skip[src.Agent] {
+			tallySkipped(src.Agent, countFiles(src.Paths...), nil)
+			continue
+		}
 		seen, changed, ingested, err := s.scanDB(ctx, src, states)
 		tally(src.Agent, seen, changed, ingested, err)
 	}
 	for _, agent := range agentOrder {
 		t := tallies[agent]
 		s.recordStatus(agent, t.seen, t.changed, t.ingested, errors.Join(t.errs...))
+	}
+	if err := s.noteSkipped(skippedFound); err != nil {
+		s.log.Warn("could not record skipped agents", "error", err)
 	}
 
 	// Flag sessions whose source file has vanished. The history is kept and only
