@@ -536,7 +536,7 @@ func statCards(t store.Totals) []statCard {
 			Label: "Unpriced Calls",
 			Value: groupInt64(int64(t.UnpricedCalls)),
 			Detail: []statDetail{{
-				Label: "tokens counted, cost $0 — no rate found for these models",
+				Label: "tokens counted, cost unknown: no rate found for these models",
 			}},
 			DetailClass: "stat-note",
 			Class:       "unpriced",
