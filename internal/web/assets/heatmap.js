@@ -10,25 +10,41 @@ import { currentFilterParams } from './links.js';
 
 const HEAT_LEVELS = 5;
 // Below this width 24 columns do not fit, so hours run down the page instead.
-const HEAT_NARROW = '(max-width: 1000px)';
+const HEAT_NARROW = '(max-width: 1100px)';
 const heatState = { metric: 'cost', per: 'total', row: 0, col: 0 };
 
 const HEAT_METRICS = {
-    cost: { key: 'cost_usd', short: heatMoney },
-    calls: { key: 'calls', short: heatCount },
-    tokens: { key: 'total_tokens', short: heatCount },
+    cost: { key: 'cost_usd', short: heatMoney, unit: '$' },
+    calls: { key: 'calls', short: heatCount, unit: '' },
+    tokens: { key: 'total_tokens', short: heatCount, unit: '' },
 };
 
-// Figures short enough for a cell. A small amount never reads as nothing.
+// Figures short enough for a cell on a phone, whatever font it has: at most
+// three digits and a point or a suffix. Cells carry no $ for the same reason;
+// the scale under them does. A small amount never reads as nothing.
+function heatShort(v) {
+    let n = v;
+    let suffix = '';
+    for (const next of ['k', 'M', 'B', 'T']) {
+        if (n < 999.5) break;
+        n /= 1000;
+        suffix = next;
+    }
+    return (n < 9.95 ? trimOneDecimal(n) : String(Math.round(n))) + suffix;
+}
+
 function heatMoney(v) {
     if (v > 0 && v < 0.01) return '<1¢';
-    if (v >= 1000) return '$' + formatCompactNumber(v);
-    return v >= 9.995 ? '$' + Math.round(v) : '$' + v.toFixed(2);
+    return v < 9.995 ? v.toFixed(2) : heatShort(v);
 }
 
 function heatCount(v) {
-    if (v > 0 && v < 0.05) return '<0.1';
-    return v < 10 ? trimOneDecimal(v) : formatCompactNumber(v);
+    return v > 0 && v < 0.05 ? '<0.1' : heatShort(v);
+}
+
+function heatKey(metric, v) {
+    const text = metric.short(v);
+    return text.startsWith('<') ? text : metric.unit + text;
 }
 
 function heatFigures(f) {
@@ -50,7 +66,7 @@ function heatLabel(name, weekday, times, cell) {
 
 // The grid as rows of cells, turned on its side for a narrow page.
 function heatRows(doc, narrow) {
-    const rows = [[{ head: narrow ? 'Hour' : 'Day' }]];
+    const rows = [[narrow ? { head: 'Hr', title: 'Hour' } : { head: 'Day' }]];
     for (let h = 0; h < 24; h++) {
         rows[0].push({ head: String(h).padStart(2, '0'), title: heatHourName(h) + ' to ' + heatHourName(h + 1) });
     }
@@ -93,7 +109,7 @@ function heatTable(doc, narrow) {
 
     let key = '';
     for (let l = 1; l <= HEAT_LEVELS && max > 0; l++) {
-        key += '<span class="heat-key heat-' + l + '">≤ ' + escapeHtml(metric.short(max * l / HEAT_LEVELS)) + '</span>';
+        key += '<span class="heat-key heat-' + l + '">≤ ' + escapeHtml(heatKey(metric, max * l / HEAT_LEVELS)) + '</span>';
     }
     return '<table class="heat-table" role="grid" aria-readonly="true" aria-labelledby="heatmap-title" aria-describedby="heatmap-note">' +
         '<tbody>' + body + '</tbody></table>' +

@@ -2044,5 +2044,13 @@ progress.budget-over::-moz-progress-bar { background: var(--accent-red); }
 .heat-table td.heat-3, .heat-key.heat-3 { background: var(--heat-3); color: var(--heat-ink-3); }
 .heat-table td.heat-4, .heat-key.heat-4 { background: var(--heat-4); color: var(--heat-ink-4); }
 .heat-table td.heat-5, .heat-key.heat-5 { background: var(--heat-5); color: var(--heat-ink-5); }
+/* A phone gives each cell about 30px: the space goes to the figures. */
+@media (max-width: 480px) {
+    .heat-grid { padding: 8px 3px 0; }
+    .heat-table th:first-child { width: 22px; }
+    .heat-table { border-spacing: 1px; }
+    .heat-table th, .heat-table td { padding: 0; font-size: 10px; }
+    .heat-table td.heat-sum { font-weight: 400; }
+}
 .heat-legend { display: flex; flex-wrap: wrap; gap: 2px; padding-top: 10px; }
 .heat-key { padding: 2px 8px; border-radius: 3px; font-size: 11px; font-variant-numeric: tabular-nums; }

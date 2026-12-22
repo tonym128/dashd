@@ -148,14 +148,16 @@ func TestHeatmapCellsSayWhatTheyMean(t *testing.T) {
 			heatLabel('Monday 09:00–10:00', 'Monday', 0, { total: fig(0, 0, 0), average: null }),
 			heatLabel('Monday 09:00–10:00', 'Monday', 1, { total: fig(0, 0, 0), average: fig(0, 0, 0) }),
 			heatLabel('Monday 09:00–10:00', 'Monday', 4, { total: fig(6, 2, 4000), average: fig(1.5, 0.5, 1000) }),
-			heatMoney(0.004), heatMoney(0), heatMoney(9.999), heatMoney(999.7), heatMoney(12345), heatCount(0.01), heatCount(2),
+			heatMoney(0.004), heatMoney(0), heatMoney(9.999), heatMoney(999.7), heatMoney(12345), heatMoney(999999),
+			heatCount(0.01), heatCount(2), heatCount(9.97), heatCount(1234), heatCount(645.3e6),
 		];
 	}`, &got)
 	want := []string{
 		"Monday 09:00–10:00: not in this range",
 		"Monday 09:00–10:00: no calls on 1 Monday",
 		"Monday 09:00–10:00: $6.00, 2 calls, 4k tokens in total; $1.50, 0.5 calls, 1k tokens on average over 4 Mondays",
-		"<1¢", "$0.00", "$10", "$1000", "$12.3k", "<0.1", "2",
+		"<1¢", "0.00", "10", "1k", "12k", "1M",
+		"<0.1", "2", "10", "1.2k", "645M",
 	}
 	assertStringSlice(t, "cells", got, want)
 }
@@ -208,13 +210,40 @@ func TestBrowserHeatmap(t *testing.T) {
 	if wide.Busy == wide.Averaged || wide.Busy == wide.Filtered {
 		t.Errorf("the busiest cell reads %q, averaged %q, filtered %q: want three different figures", wide.Busy, wide.Averaged, wide.Filtered)
 	}
-	var phone struct{ Rows, Cols, Spill, Clipped int }
-	probe(t, h, 375, "/?view=overview&range=30d", `
+	// Fonts differ from one device to the next, so the figures have to fit with
+	// room to spare: letters set wide stand in for a wide font.
+	for _, tc := range []struct{ width, rows, cols int }{{320, 26, 8}, {375, 26, 8}, {1101, 8, 26}} {
+		var bad []string
+		probe(t, h, tc.width, "/?view=overview&range=30d", `
 		`+showHeatmap+`
-		const table = doc.querySelector('.heat-table'), box = table.parentNode;
-		return { Rows: table.rows.length, Cols: table.rows[0].cells.length, Spill: box.scrollWidth - box.clientWidth,
-		  Clipped: [...table.querySelectorAll('td')].filter(e => e.scrollWidth > e.clientWidth).length };`, &phone)
-	if phone.Rows != 26 || phone.Cols != 8 || phone.Spill > 0 || phone.Clipped > 0 {
-		t.Errorf("phone: %+v, want 26 rows of 8 that fit", phone)
+		const out = [];
+		for (const font of ['default', 'DejaVu Sans, Verdana, sans-serif', 'wide']) {
+		  // Through the CSSOM: the CSP ignores an added <style>.
+		  const clipped = (table, at) => out.push(...[...table.querySelectorAll('td, th')].filter(e => e.scrollWidth > e.clientWidth)
+		    .map(e => at + 'clips ' + e.textContent + ' ' + e.scrollWidth + '>' + e.clientWidth).slice(0, 3));
+		  const sheet = doc.styleSheets[0], at0 = sheet.cssRules.length;
+		  const plain = win.getComputedStyle(doc.body);
+		  if (font === 'wide') sheet.insertRule('body, body * { letter-spacing: 0.12em !important; }', at0);
+		  else if (font !== 'default') sheet.insertRule('body, body * { font-family: ' + font + ' !important; }', at0);
+		  if (font === 'wide' ? plain.letterSpacing === 'normal' : font !== 'default' && !plain.fontFamily.includes('Verdana')) out.push(font + ' was not applied');
+		  for (const metric of ['cost', 'calls', 'tokens']) for (const per of ['total', 'average']) {
+		    doc.querySelector('[data-heat-metric="' + metric + '"]').click();
+		    doc.querySelector('[data-heat-per="' + per + '"]').click();
+		    const table = doc.querySelector('.heat-table'), box = table.parentNode, at = [win.innerWidth, font, metric, per].join(' ') + ': ';
+		    clipped(table, at);
+		    if (box.scrollWidth > box.clientWidth) out.push(at + 'spills');
+		    out.push(...(table.rows.length === `+strconv.Itoa(tc.rows)+` && table.rows[0].cells.length === `+strconv.Itoa(tc.cols)+` ? [] : [at + 'wrong shape']));
+		  }
+		  // The widest figures the cells are ever given.
+		  for (const text of ['888M', '8.8M', '8.88', '<0.1', '<1¢']) {
+		    doc.querySelectorAll('.heat-table td').forEach(e => { e.textContent = text; });
+		    clipped(doc.querySelector('.heat-table'), win.innerWidth + ' ' + font + ' widest: ');
+		  }
+		  if (sheet.cssRules.length > at0) sheet.deleteRule(at0);
+		}
+		return out;`, &bad)
+		if len(bad) > 0 {
+			t.Errorf("at %dpx: %q", tc.width, bad)
+		}
 	}
 }
