@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/model"
-	"github.com/tonym128/dashd/internal/store"
 )
 
 // Browser tests: the real page, laid out by a real browser.
@@ -77,6 +76,13 @@ f.onload = async () => {
 			fmt.Fprint(w, page)
 			return
 		}
+		if r.URL.Path == eventsPath {
+			// Virtual time stands still while a request is open, and this one
+			// never ends. The page falls back to polling; see live_browser_test.go
+			// for the stream.
+			http.Error(w, "no streams in a probe", http.StatusServiceUnavailable)
+			return
+		}
 		h.ServeHTTP(&framable{ResponseWriter: w}, r)
 	}))
 	defer srv.Close()
@@ -126,6 +132,11 @@ func (f *framable) Write(b []byte) (int, error) {
 	return f.ResponseWriter.Write(b)
 }
 
+// Flush and Unwrap let the event stream send at once and set its deadlines.
+func (f *framable) Flush() { _ = http.NewResponseController(f.ResponseWriter).Flush() }
+
+func (f *framable) Unwrap() http.ResponseWriter { return f.ResponseWriter }
+
 func browserServer(t *testing.T) http.Handler {
 	t.Helper()
 	srv, st := newTestServer(t)
@@ -156,7 +167,7 @@ func browserServer(t *testing.T) http.Handler {
 
 func TestBrowserTabsShowOnlyTheirOwnSections(t *testing.T) {
 	h := browserServer(t)
-	for _, view := range []string{"overview", "insights", "sessions", "breakdown", "planning", "system"} {
+	for _, view := range []string{"overview", "insights", "sessions", "breakdown", "compare", "planning", "system"} {
 		var stray []string
 		probe(t, h, 1440, "/?view="+view, `
 			return [...doc.querySelectorAll('[data-view-section]')]
@@ -337,7 +348,9 @@ func TestBrowserEveryColumnSorts(t *testing.T) {
 	}
 	probe(t, h, 1440, "/?view=all&range=all", `
 		const out = {};
-		out.Dead = [...doc.querySelectorAll('table thead th')].filter(th => {
+		await sleep(900);
+		// #compare-table's rows are different figures, so it has no column to sort by.
+		out.Dead = [...doc.querySelectorAll('table:not(#compare-table) thead th')].filter(th => {
 		  const s = th.textContent.trim();
 		  return s && s !== 'Actions' && !th.querySelector('button.sort-btn');
 		}).map(th => th.closest('table').id + ': ' + th.textContent.trim());
@@ -359,16 +372,5 @@ func TestBrowserEveryColumnSorts(t *testing.T) {
 	probe(t, h, 1440, "/session?uid=a", `return [...doc.querySelectorAll('table thead th')].filter(th => th.textContent.trim() && !th.querySelector('button.sort-btn')).map(th => th.textContent);`, &dead)
 	if len(dead) > 0 {
 		t.Errorf("session page: %q", dead)
-	}
-}
-
-func TestTopCommitsKeepsDearestAndNewest(t *testing.T) {
-	in := make([]store.CommitCost, 2000)
-	for i := range in {
-		in[i].Cost = float64(i) // the oldest are the dearest
-	}
-	out := topCommits(in)
-	if len(out) != maxCommitRows || out[0].Cost != 0 || out[len(out)-1].Cost != 1999 {
-		t.Errorf("%d rows, %v..%v", len(out), out[0].Cost, out[len(out)-1].Cost)
 	}
 }

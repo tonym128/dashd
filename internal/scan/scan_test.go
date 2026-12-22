@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1567,4 +1568,52 @@ func TestIncrementalScanRowIDAppendsWithoutPrefixHash(t *testing.T) {
 	if totals3.Calls != 2 {
 		t.Fatalf("pass 3 with no new calls: %d calls, want 2", totals3.Calls)
 	}
+}
+
+// Open dashboards refresh when OnStored is called, so a pass that stored
+// nothing must not call it, and one that did must call it once, after the data
+// can be read.
+func TestOnStoredFollowsOnlyPassesThatWrote(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "s.jsonl")
+	line := func(id string) string {
+		return `{"type":"message","timestamp":"2026-05-01T00:00:05Z","id":"` + id + `","message":{"role":"assistant","model":"gemini-2.5-pro","usage":{"input":100,"output":50}}}`
+	}
+	head := `{"type":"session","id":"sess-1","cwd":"/tmp/p"}`
+	writeJSONL(t, path, head, line("m1"))
+	st := newTestStore(t)
+	sc := newScanner(t, st, root)
+	ctx := context.Background()
+	var calls []int
+	sc.OnStored = func() {
+		totals, err := st.Totals(ctx, store.Filter{})
+		if err != nil {
+			t.Error(err)
+		}
+		calls = append(calls, totals.Calls)
+	}
+	pass := func(what string, want ...int) {
+		t.Helper()
+		calls = nil
+		if err := sc.RunOnce(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(calls, want) {
+			t.Errorf("%s: OnStored saw %v calls, want %v", what, calls, want)
+		}
+	}
+	pass("first pass", 1)
+	pass("idle pass")
+	writeJSONL(t, path, head, line("m1"), line("m2"))
+	pass("a grown log", 2)
+	now := time.Now().Add(time.Hour)
+	if err := os.Chtimes(path, now, now); err != nil {
+		t.Fatal(err)
+	}
+	pass("a touched log")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	pass("a deleted log", 2)
+	pass("idle again")
 }

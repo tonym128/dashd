@@ -62,6 +62,12 @@ async function loadSessions() {
         if (id !== sessionsRequest) return;
         sessionsRows = data.sessions || [];
         sessionsTotal = data.total || 0;
+        if (!sessionsRows.length && sessionsTotal && sessionsPage) {
+            // The page being looked at is gone, after a prune for instance.
+            sessionsPage = Math.ceil(sessionsTotal / SESSIONS_PAGE_SIZE) - 1;
+            loadSessions();
+            return;
+        }
     } catch (err) {
         if (id !== sessionsRequest) return;
         sessionsRows = [];
@@ -122,6 +128,11 @@ let sessionsGrouped = false;
 
 function renderSessionGroups() {
     const tbody = document.getElementById('sessions-tbody');
+    // Open groups stay open, showing their old rows until the new ones are here.
+    const open = new Map();
+    tbody.querySelectorAll('[data-group-project][aria-expanded="true"]').forEach(row => {
+        open.set(row.dataset.groupProject, sessionGroupRows(row));
+    });
     const query = (document.getElementById('sessions-search')?.value || '').trim().toLowerCase();
     const rows = projects.filter(p => !query || String(p.name).toLowerCase().includes(query))
         .sort((a, b) => b.last_activity - a.last_activity);
@@ -144,6 +155,19 @@ function renderSessionGroups() {
             <td class="cost numeric">${formatMoney(p.cost)}</td>
             <td></td>
         </tr>`).join('') : emptyRow(SESSIONS_COLUMNS, 'No projects in this view.');
+    tbody.querySelectorAll('[data-group-project]').forEach(row => {
+        const old = open.get(row.dataset.groupProject);
+        if (!old) return;
+        row.after(...old);
+        toggleSessionGroup(row);
+    });
+}
+
+// The session rows under an opened project.
+function sessionGroupRows(row) {
+    const rows = [];
+    for (let r = row.nextElementSibling; r && !r.dataset.groupProject; r = r.nextElementSibling) rows.push(r);
+    return rows;
 }
 
 export async function toggleSessionGroup(row) {
@@ -151,7 +175,7 @@ export async function toggleSessionGroup(row) {
     row.setAttribute('aria-expanded', open ? 'false' : 'true');
     row.classList.toggle('expanded', !open);
     if (open) {
-        while (row.nextElementSibling && !row.nextElementSibling.dataset.groupProject) row.nextElementSibling.remove();
+        sessionGroupRows(row).forEach(r => r.remove());
         return;
     }
     const params = currentFilterParams();
@@ -166,6 +190,7 @@ export async function toggleSessionGroup(row) {
         if (row.getAttribute('aria-expanded') !== 'true') return;
         const more = data.total > data.sessions.length
             ? `<tr><td colspan="${SESSIONS_COLUMNS}" class="empty-row">Showing the newest ${data.sessions.length} of ${data.total}. <a href="${filterLink('project', row.dataset.groupProject)}">Show only this project</a></td></tr>` : '';
+        sessionGroupRows(row).forEach(r => r.remove());
         row.insertAdjacentHTML('afterend', data.sessions.map(sessionRowHtml).join('') + more);
     } catch (_) {
         row.setAttribute('aria-expanded', 'false');
@@ -259,8 +284,8 @@ export function setupSessions() {
     setupSessionsToolbar();
     setupSorting('sessions-table', sessionsSort, () => { sessionsPage = 0; loadSessions(); });
     sortFromQuery();
-    dashdRefreshers.push(() => {
-        sessionsPage = 0;
+    dashdRefreshers.push(quiet => {
+        if (!quiet) sessionsPage = 0;
         loadSessions();
     });
     loadSessions();

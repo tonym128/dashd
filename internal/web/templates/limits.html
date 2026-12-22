@@ -1,0 +1,58 @@
+{{define "app-links"}}<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#0d1117">{{end}}
+
+{{define "limits.html"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plan limits · dashd</title>
+<link rel="stylesheet" href="/assets/dashboard.css">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+{{template "app-links"}}
+</head>
+<body class="phone-page">
+<header class="phone-head">
+  <a href="/" class="brand-link" title="Open the full dashboard">
+    <span class="brand-icon" aria-hidden="true">{{.IconSVG}}</span>
+    <span class="brand-name">dashd</span>
+  </a>
+  <div class="topbar-actions">
+    <button type="button" id="phone-refresh" class="btn btn-secondary">Refresh</button>
+    <button type="button" id="theme-toggle" class="btn btn-icon" aria-label="Toggle light/dark theme" title="Toggle light/dark theme">&#9788;</button>
+  </div>
+</header>
+<p class="phone-stale" id="phone-stale" role="status" hidden></p>
+<main id="phone-figures" data-updated="{{.Generated}}">
+  <h1 class="visually-hidden">Plan limits and today's spend</h1>
+  <section class="phone-today" aria-label="Today's spend">
+    <div class="burn-label">Today{{if .Team}} <span class="muted">· everyone on this server</span>{{end}}</div>
+    <div class="phone-spend">{{.Today.Value}}</div>
+    <div class="burn-detail"><span class="burn-delta {{.Today.DeltaClass}}">{{.Today.Delta}}</span> · {{.Yesterday}} yesterday by this time</div>
+  </section>
+  {{if .Limits}}
+  <ul class="phone-limits" aria-label="Plan limits, tightest first">
+    {{range .Limits}}
+    <li class="phone-limit" data-state="{{.State}}">
+      <div class="phone-limit-top">
+        <span class="phone-limit-name"><strong>{{.Window}}</strong> <span class="muted">{{.Account}}</span></span>
+        <span class="phone-limit-pct{{if eq .State "over"}} c-red{{else if eq .State "warn"}} c-yellow{{end}}">{{if .PctText}}{{.PctText}}{{else}}&ndash;{{end}}</span>
+      </div>
+      {{if .PctText}}<progress class="budget-{{if eq .State "over"}}over{{else if eq .State "warn"}}forecast{{else}}ok{{end}}" max="100" value="{{printf "%.0f" .Pct}}" aria-label="{{.Account}} {{.Window}} used"></progress>
+      {{else}}<div>{{.Used}}, no limit set</div>{{end}}
+      {{if .Reset}}<div class="muted">{{if eq .Reset "no block running"}}No block running{{else}}Resets {{.Reset}}{{end}}</div>{{end}}
+      {{if and .Active .LimitAt}}<div class="c-yellow">Reaches the limit {{.LimitAt}} at this pace</div>{{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="section empty-state"><strong>No plan limits configured.</strong><span>Start dashd with <code>-limits-file</code> to see how much of each window you have used.</span></div>
+  {{end}}
+  <p class="phone-foot muted">Updated {{.Generated}}. Times are in {{.Timezone}}.</p>
+</main>
+<p class="phone-foot"><a href="/">Full dashboard</a></p>
+<script type="module" src="/assets/phone.js"></script>
+</body>
+</html>
+{{end}}

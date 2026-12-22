@@ -241,6 +241,9 @@ func (a *authHandler) unprotected(ctx context.Context) bool {
 }
 
 func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == eventsPath {
+		r = a.withStreamCheck(r)
+	}
 	// /healthz stays open on purpose. A healthcheck is a process supervisor
 	// asking whether the thing is up; making it carry a secret means the token
 	// ends up in the container healthcheck command, in the compose file and in
@@ -251,6 +254,12 @@ func (a *authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			r = r.WithContext(context.WithValue(r.Context(), authCtxKey{},
 				authInfo{open: true, viewAs: a.cfg.DefaultDeveloper}))
 		}
+		a.next.ServeHTTP(w, r)
+		return
+	}
+	if _, ok := appFiles[r.URL.Path]; ok {
+		// The web app manifest and its icons, which a browser fetches without
+		// cookies. They are the same bytes for everyone; see appFiles.
 		a.next.ServeHTTP(w, r)
 		return
 	}
@@ -539,6 +548,10 @@ var loginTmpl = template.Must(template.New("login").Parse(`<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sign in · dashd</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f6f8">
+<meta name="theme-color" content="#0f1115">
 <style>` + loginCSS + `</style></head><body>
 <form method="post" action="/login">
 <h1>dashd</h1>

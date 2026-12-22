@@ -127,9 +127,9 @@ func TestIngestStoresCommits(t *testing.T) {
 			t.Errorf("%s accepted: %d", bad, rec.Code)
 		}
 	}
-	body := get(t, srv, "/?view=planning").Body.String()
-	if !strings.Contains(body, "abcdef12") || !strings.Contains(body, "&lt;b&gt;fix") || !strings.Contains(body, "$5.00") {
-		t.Error("the commit is not on the page, or is not escaped")
+	body := get(t, srv, "/api/commits").Body.String()
+	if !strings.Contains(body, "abcdef123456") || !strings.Contains(body, `"cost_usd":5`) {
+		t.Errorf("the commit is not ranked: %s", body)
 	}
 }
 
@@ -140,9 +140,6 @@ func TestRateLimitsReachThePage(t *testing.T) {
 	v := rateLimitViews([]store.RateLimitRow{{SessionUID: "a b", TS: 1, Agent: "claude"}})
 	if len(v) != 1 || v[0].URL != "/session?uid=a+b" {
 		t.Errorf("%+v", v)
-	}
-	if c := commitViews([]store.CommitCost{{}}); c[0].Subject == "" {
-		t.Error("a redacted subject is blank")
 	}
 }
 

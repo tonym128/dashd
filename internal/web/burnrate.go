@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -106,6 +107,19 @@ func burnWindows(daily []store.DayBucket, now time.Time) []burnWindow {
 		window("Last 30 days", 30),
 		mtd,
 	}
+}
+
+// yesterdayTotals is yesterday's usage up to the time of day now is.
+func yesterdayTotals(ctx context.Context, st *store.Store, f store.Filter, now time.Time) (store.Totals, error) {
+	from, to := localDay(now).AddDate(0, 0, -1), now.AddDate(0, 0, -1)
+	f.DateFrom, f.DateTo = &from, &to
+	return st.Totals(ctx, f)
+}
+
+// comparePartDay sets today's window against yesterday by this time: a part day
+// against a whole one always looks like a saving.
+func (w *burnWindow) comparePartDay(yesterday store.Totals) {
+	w.PriorCost, w.PriorLabel = yesterday.Cost, "yesterday by this time"
 }
 
 func priorSpanLabel(n int) string {

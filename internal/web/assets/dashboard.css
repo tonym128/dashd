@@ -1074,9 +1074,10 @@ footer {
     color: var(--accent-green);
 }
 
-/* Nothing found, and a source that was never walked, are both things the
-   reader may be able to act on, so both are amber rather than neutral. */
+/* Nothing found, a source that was never walked and one that was skipped are
+   all things the reader may be able to act on, so all are amber rather than neutral. */
 .source-state.source-empty,
+.source-state.source-skipped,
 .source-state.source-not-scanned {
     background: rgba(210, 153, 34, 0.15);
     color: var(--accent-yellow);
@@ -1602,7 +1603,9 @@ tbody tr:hover {
         flex-direction: column;
         align-items: stretch;
     }
+    /* In a column the 240px flex basis would be the box's height. */
     .table-search {
+        flex: none;
         width: 100%;
     }
     .daily-label {
@@ -1969,6 +1972,16 @@ progress.budget-forecast::-moz-progress-bar { background: var(--accent-yellow); 
 progress.budget-over::-webkit-progress-value { background: var(--accent-red); }
 progress.budget-over::-moz-progress-bar { background: var(--accent-red); }
 
+
+/* Plan advisor */
+.plan-advice { border-top: 1px solid var(--border-color); padding: 12px 0; overflow-x: auto; }
+.plan-advice h3, .plan-advice p, .plan-advice ul { margin: 0; padding: 0 16px 8px; font-size: 13px; }
+.plan-advice .plan-verdict { font-size: 15px; font-weight: 600; padding-bottom: 4px; }
+.plan-advice .source-detail { white-space: normal; max-width: none; }
+.plan-advice td .source-detail { max-width: 46ch; }
+.plan-advice table + ul { padding-top: 8px; }
+.plan-advice-notes { list-style: none; color: var(--text-secondary); margin: 0; padding: 0 16px 12px; font-size: 12px; }
+
 .admin-card label { font-size: 13px; }
 .admin-card input, .admin-card select { font-size: 13px; }
 .empty-state span { font-size: 13px; }
@@ -1978,6 +1991,22 @@ progress.budget-over::-moz-progress-bar { background: var(--accent-red); }
 .admin-secret p { flex-basis: 100%; margin: 0; }
 .admin-secret input { flex: 1; min-width: 260px; font-family: ui-monospace, monospace; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); }
 .admin-actions { white-space: nowrap; }
+.form-error { margin: 12px 16px 0; padding: 8px 12px; border: 1px solid var(--accent-red); border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.table-scroll { overflow-x: auto; }
+.admin-card progress { background: var(--bg-primary); }
+.admin-card progress::-webkit-progress-bar { background: var(--bg-primary); }
+.admin-card input:disabled { opacity: 0.6; }
+.form-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#proxy-budgets-note { padding-bottom: 12px; overflow-wrap: anywhere; }
+.budget-form { padding: 16px; font-size: 13px; display: grid; gap: 12px; }
+.budget-form h3 { font-size: 14px; }
+.budget-form .form-error { margin: 0; }
+.budget-form fieldset { border: 1px solid var(--border-color); border-radius: 8px; padding: 12px; min-width: 0; }
+.budget-form legend { padding: 0 6px; color: var(--text-secondary); }
+.budget-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 12px; align-items: start; }
+.budget-fields label { display: block; margin-bottom: 4px; }
+.budget-fields input, .budget-fields select { font: inherit; width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); }
+.field-hint { margin-top: 4px; font-size: 12px; color: var(--text-secondary); }
 .signed-in-as { font-size: 13px; align-self: center; }
 /* Leaderboard */
 .leaderboard-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -2003,6 +2032,105 @@ progress.budget-over::-moz-progress-bar { background: var(--accent-red); }
 
 /* The provider's note wraps rather than widening the table past its card. */
 #limits-table .source-detail { white-space: normal; }
+
+/* Compare */
+.compare-picker { flex: 1 1 260px; max-width: 460px; }
+/* In the flow, because the card clips anything that overhangs it. */
+.compare-picker .multi-picker-menu { position: static; margin-top: 4px; box-shadow: none; }
+.compare-option { flex: 1; overflow-wrap: anywhere; }
+#compare-note { padding-bottom: 12px; }
+#compare-table th, #compare-table td { vertical-align: top; min-width: 140px; }
+#compare-table thead th { white-space: normal; text-transform: none; }
+#compare-table tbody th[scope="row"] { min-width: 110px; background: var(--bg-secondary); color: var(--text-primary); font-size: 13px; font-weight: 500; text-transform: none; white-space: normal; }
+#compare-table tbody tr:hover, #compare-table .compare-group th { background: var(--bg-tertiary); }
+.compare-name { color: var(--text-primary); font-size: 13px; overflow-wrap: anywhere; }
+.compare-path { display: block; font-weight: 400; font-size: 11px; overflow-wrap: anywhere; }
+.compare-delta { color: var(--text-secondary); font-size: 12px; }
+.compare-top { list-style: none; display: grid; gap: 4px; }
+.compare-top li { display: flex; justify-content: space-between; gap: 8px; }
+.compare-top-name { white-space: normal; overflow-wrap: anywhere; }
+.compare-top-cost { font-variant-numeric: tabular-nums; }
+.compare-day { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.compare-bar { flex: 1; min-width: 30px; height: 8px; border-radius: 4px; background: var(--bg-tertiary); overflow: hidden; }
+.compare-bar span { display: block; height: 100%; background: var(--accent-blue); }
+/* Two columns fit a phone; more scroll beside the figures' names. */
+@media (max-width: 700px) {
+    #compare-table th, #compare-table td { min-width: 122px; padding: 8px 6px; }
+    #compare-table thead th:first-child, #compare-table tbody th[scope="row"] { min-width: 76px; }
+    #compare-table .compare-group th { position: static; }
+    .compare-top li { display: block; }
+    .compare-top-cost { display: block; }
+}
+
+/* The small-screen limits page (/limits) */
+body.phone-page { max-width: 480px; margin: 0 auto; padding: 12px 16px 24px; }
+.phone-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.phone-stale { margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--accent-yellow); border-radius: 8px; font-size: 13px; }
+.phone-today { margin-bottom: 20px; }
+.phone-spend { font-size: 40px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.phone-today .burn-detail { font-size: 13px; }
+.phone-limits { list-style: none; border-top: 1px solid var(--border-color); }
+.phone-limit { padding: 12px 0; border-bottom: 1px solid var(--border-color); font-size: 13px; }
+.phone-limit .muted { font-size: 13px; }
+.phone-limit-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.phone-limit-name { min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.phone-limit-pct { flex-shrink: 0; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.phone-limit progress { display: block; width: 100%; margin: 4px 0 6px; }
+.phone-foot { margin-top: 16px; font-size: 13px; }
+
+/* Usage by hour and weekday. One hue, stepped separately for each theme so the
+   busiest cells stand furthest from the page; the ink of each step is chosen
+   with it (heatmap_test.go holds every pair to 4.5:1). */
+:root {
+    --heat-1: #14305a; --heat-ink-1: #e6edf3;
+    --heat-2: #17498c; --heat-ink-2: #ffffff;
+    --heat-3: #1b64be; --heat-ink-3: #ffffff;
+    --heat-4: #6aabf1; --heat-ink-4: #0d1117;
+    --heat-5: #cce3fd; --heat-ink-5: #0d1117;
+}
+:root[data-theme="light"] {
+    --heat-1: #dcebfd; --heat-ink-1: #1f2328;
+    --heat-2: #a9cef8; --heat-ink-2: #1f2328;
+    --heat-3: #6aabf1; --heat-ink-3: #0d1117;
+    --heat-4: #1b64be; --heat-ink-4: #ffffff;
+    --heat-5: #0b2f63; --heat-ink-5: #ffffff;
+}
+.heat-controls { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 16px 16px 0; }
+.heat-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.heat-buttons [aria-pressed="true"] { border-color: var(--accent-blue); color: var(--text-primary); background: var(--bg-tertiary); }
+/* Two lines are kept free, so a longer description does not move the grid. */
+.heat-detail { padding: 10px 16px 0; min-height: calc(3em + 10px); font-size: 13px; color: var(--text-secondary); }
+#heatmap-note { min-height: 0; padding-bottom: 16px; }
+.heat-grid { padding: 8px 16px 0; overflow-x: auto; }
+.heat-table { table-layout: fixed; border-collapse: separate; border-spacing: 2px; }
+.heat-table tr:hover { background: none; }
+.heat-table th, .heat-table td {
+    padding: 0 1px; height: 30px; border: 0; border-radius: 3px; text-align: center;
+    font: 11px var(--font-sans); font-variant-numeric: tabular-nums; overflow: hidden;
+}
+.heat-table th { background: none; font-weight: 600; text-transform: none; }
+.heat-table td { background: var(--bg-tertiary); color: var(--text-secondary); cursor: default; }
+.heat-table td:focus-visible { outline-offset: 0; }
+.heat-table td.heat-na { background: none; border: 1px dashed var(--border-color); }
+.heat-table td.heat-sum { background: none; color: var(--text-primary); }
+.heat-table td.heat-1, .heat-key.heat-1 { background: var(--heat-1); color: var(--heat-ink-1); }
+.heat-table td.heat-2, .heat-key.heat-2 { background: var(--heat-2); color: var(--heat-ink-2); }
+.heat-table td.heat-3, .heat-key.heat-3 { background: var(--heat-3); color: var(--heat-ink-3); }
+.heat-table td.heat-4, .heat-key.heat-4 { background: var(--heat-4); color: var(--heat-ink-4); }
+.heat-table td.heat-5, .heat-key.heat-5 { background: var(--heat-5); color: var(--heat-ink-5); }
+/* A phone gives each cell about 30px: the space goes to the figures. */
+@media (max-width: 480px) {
+    .heat-grid { padding: 8px 3px 0; }
+    .heat-table th:first-child { width: 22px; }
+    .heat-table { border-spacing: 1px; }
+    .heat-table th, .heat-table td { padding: 0; font-size: 10px; }
+}
+/* The narrowest phones leave a cell too small for 10px figures in a wide font. */
+@media (max-width: 359px) {
+    .heat-table th, .heat-table td { font-size: 9px; }
+}
+.heat-legend { display: flex; flex-wrap: wrap; gap: 2px; padding-top: 10px; }
+.heat-key { padding: 2px 8px; border-radius: 3px; font-size: 11px; font-variant-numeric: tabular-nums; }
 
 /* Notes on the spending chart */
 .note-cell { width: 40px; flex-shrink: 0; }

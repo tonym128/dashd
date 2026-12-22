@@ -46,7 +46,9 @@ func (g *gzipWriter) start(code int) {
 	g.started = true
 	h := g.Header()
 	ct := h.Get("Content-Type")
-	text := strings.HasPrefix(ct, "text/") || strings.Contains(ct, "json") || strings.Contains(ct, "javascript")
+	// An event stream is a few bytes at a time for as long as a page is open:
+	// nothing to save, and a compressor's buffers held for every page.
+	text := strings.HasPrefix(ct, "text/") && !strings.HasPrefix(ct, "text/event-stream") || strings.Contains(ct, "json") || strings.Contains(ct, "javascript")
 	if text {
 		h.Add("Vary", "Accept-Encoding")
 	}

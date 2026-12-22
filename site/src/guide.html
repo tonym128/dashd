@@ -16,7 +16,7 @@
         <ol><li><a href="#standalone">On your machine</a></li><li><a href="#server">Server and push agents</a></li><li><a href="#team">A team</a></li><li><a href="#sso">Single sign-on</a></li></ol></li>
       <li><a href="#dashboard">The dashboard</a></li>
       <li><a href="#limits">Plan limits</a>
-        <ol><li><a href="#limits-file">The limits file</a></li><li><a href="#provider">Provider readings</a></li></ol></li>
+        <ol><li><a href="#limits-file">The limits file</a></li><li><a href="#provider">Provider readings</a></li><li><a href="#wait">Waiting for room</a></li><li><a href="#plan-advisor">Plan advisor</a></li></ol></li>
       <li><a href="#alerts">Alerts and digests</a></li>
       <li><a href="#line">Status line</a></li>
       <li><a href="#top">Terminal view</a></li>
@@ -104,6 +104,10 @@ dashd scan                    <span class="c"># or one pass, for cron, then</spa
 dashd serve                   <span class="c"># serve from the same database</span></code></pre>
       <p>The database is <code>~/.local/share/dashd/dashboard.db</code> on Linux (<code>-db</code> to change it). Nothing is sent anywhere, and the dashboard needs no sign-in on loopback. Agents' logs are found under your home folder (<code>-home</code>).</p>
 
+      <h3 id="unverified">Unverified agents</h3>
+      <p>Cursor, GitHub Copilot CLI, Factory Droid, Kiro CLI, Goose, Roo Code, Kilo Code, OpenClaw, Hermes Agent, Grok Build, Kimi Code, Qwen Code, DeepSeek Harness, Cline and ZCode have parsers that haven't been checked against a real install, so they are read only when you ask. Check one with <code>dashd doctor -probe &lt;agent&gt;</code>, then add <code>-unverified-agents cursor,goose</code>, or <code>all</code>, to <code>serve-and-scan</code>, <code>scan</code> or <code>push</code> (or set <code>DASHD_UNVERIFIED_AGENTS</code>).</p>
+      <p>Logs that are found but skipped are named in dashd's log, <code>dashd doctor</code>, <code>dashd status</code> and the dashboard's Sources panel. An agent whose sessions a database or push agent has already read stays on without the flag.</p>
+
       <h3 id="server">Server and push agents</h3>
       <p>Run one server and a push agent on each machine. The agent reads new log lines, sends the calls, and remembers where it stopped. When the server can't be reached it keeps the batches on disk and sends them when it's back, so a laptop that was offline catches up, even if its agents' logs were rotated away meanwhile. The server prices every call itself and buckets days in its own time zone (<code>-tz</code>), so totals don't depend on which machine sent them.</p>
       <p><strong>1. The server.</strong> With the repository's Compose file, which needs two tokens:</p>
@@ -114,7 +118,21 @@ docker compose up -d</code></pre>
       <p><strong>2. Each machine.</strong> Give it the ingest token, never the dashboard token, and install the push agent with the installer above. Or run it directly:</p>
       <pre><code>dashd push -remote https://dashd.example.com -ingest-token-file ~/.config/dashd/ingest.token
 dashd status       <span class="c"># last push, last error, cursors and limit windows</span></code></pre>
-      <p>Each call records its machine (<code>-machine</code>, the hostname by default). The System tab shows each machine's last push, version and errors. To send less, <code>-redact-paths home|basename|hash</code> changes how project paths are sent and <code>-redact-titles</code> leaves out session titles.</p>
+      <p>Each call records its machine (<code>-machine</code>, the hostname by default). The System tab shows each machine's last push, version and errors. To send less, <code>-redact-paths home|basename|hash</code> changes how project paths are sent and <code>-redact-titles</code> leaves out session titles and, with <code>-git</code>, commit subjects and branch names.</p>
+
+      <h3 id="config-file">A config file</h3>
+      <p>Settings can live in a JSON file instead of a long command line, so a service runs just <code>dashd push</code>. Keys are flag names without the dash, and settings under a command's name apply only to that command:</p>
+      <pre><code>{
+  "tz": "Australia/Melbourne",
+  "limits-file": "~/.config/dashd/limits.json",
+  "serve-and-scan": { "backup-every": "24h", "backup-keep": 14 },
+  "push": {
+    "remote": "https://dashd.example.com",
+    "ingest-token-file": "~/.config/dashd/ingest.token",
+    "interval": "1m"
+  }
+}</code></pre>
+      <p>dashd reads <code>~/.config/dashd/config.json</code> on Linux if it exists (<code>~/Library/Application Support/dashd</code> on macOS, <code>%AppData%\dashd</code> on Windows), or the file you name with <code>-config</code> or <code>DASHD_CONFIG</code>. The command line wins, then environment variables, then the file. <code>dashd config</code> prints the settings in effect and where each came from, with secrets hidden; <code>dashd config push</code> does so for <code>push</code>. One-off flags such as <code>-yes</code>, and <code>-insecure-no-auth</code>, work only on the command line. Keep tokens in their own files with the <code>-file</code> settings.</p>
 
       <h3 id="team">A team</h3>
       <p>Several people can push to one server. Usage is attributed to each person, checkouts of the same repository are combined by git remote, and each developer decides whether others see their figures.</p>
@@ -152,19 +170,24 @@ dashd token revoke -id tok_…</code></pre>
       <div class="table-scroll"><table>
         <thead><tr><th scope="col">View</th><th scope="col">What it shows</th></tr></thead>
         <tbody>
-          <tr><td>Overview</td><td>Spend today, over 7 and 30 days and the month, each against the period before; a month-end forecast; daily, weekly or monthly spending by model.</td></tr>
+          <tr><td>Overview</td><td>Spend today, over 7 and 30 days and the month, each against the period before; a month-end forecast; daily, weekly or monthly spending by model; a heatmap of usage by hour and weekday, in totals or averages.</td></tr>
           <tr><td>Insights</td><td>Plain-English findings: limits close to full, spikes, cache savings, models driving cost, tools that fail, and what to do about each.</td></tr>
           <tr><td>Sessions</td><td>Every session, searchable and sortable. Each has a page with its calls, context pressure (with compactions marked) and the subagents it started.</td></tr>
           <tr><td>Breakdowns</td><td>Models, providers, projects, tools, subagents, machines and tags, plus efficiency: cache hit rate, cache savings, cost per thousand output tokens and per call.</td></tr>
           <tr><td>Leaderboard</td><td>Models, agents, projects, repositories, machines or developers ranked by cost, tokens, output, calls or speed, with movement since the previous period.</td></tr>
-          <tr><td>Planning</td><td>Budgets, <a href="#limits">plan-limit windows</a>, what a flat-fee plan bought you, and what your calls would have cost on another model.</td></tr>
+          <tr><td>Compare</td><td>Up to six machines, projects or developers side by side: spend, calls, tokens, cache hit rate, cost per call, top models, projects and agents, and daily spend. The address carries the choice, so it can be shared.</td></tr>
+          <tr><td>Planning</td><td>Budgets, <a href="#limits">plan-limit windows</a>, what a flat-fee plan bought you, what your calls would have cost on another model, and, with <code>-git</code>, an estimate of what each commit, branch and pull request cost.</td></tr>
           <tr><td>Team</td><td>Developers and repositories, as you're allowed to see them. Shown on servers with developers.</td></tr>
           <tr><td>System</td><td>Scan status per agent, each machine's health, prices, and maintenance: reprice, prune, rename a machine.</td></tr>
           <tr><td>Admin</td><td>Tokens, sign-in users and developer sharing. Shown to admins.</td></tr>
         </tbody>
       </table></div>
+      <p><strong>Live updates.</strong> An open dashboard redraws itself in place when new data is stored, and waits while you're typing, selecting or have a menu open. Choose a timed reload or turn it off in the list at the top. Behind a reverse proxy that buffers responses, it checks once a minute instead.</p>
       <p><strong>Notes.</strong> An admin can add a short dated note under the spending chart, such as "switched to Opus", optionally about one project, machine or developer. Its day, week or month gets a flag: hover over it or focus it to read the note, or see the list below the chart. A note about a developer is shown only to people who may see that developer. <code>GET /api/notes</code> lists notes, and a digest includes those of its period.</p>
       <p><strong>Pricing.</strong> Rates come from OpenRouter's catalogue in <code>models.json</code> (<code>dashd update-models</code>, or <code>-models-refresh 24h</code>), with a built-in fallback. Prices are kept as a history, so a change applies from the day it's seen, and <code>dashd reprice</code> re-costs each call at the price in force when it was made. A model with no known rate is marked unpriced rather than shown as free.</p>
+      <h3 id="phone">On your phone</h3>
+      <p><code>/limits</code> is a small page with today's spend and every <a href="#limits">plan-limit window</a>, tightest first, with its percentage and reset time. It uses the dashboard's sign-in and refreshes every minute while it's on screen.</p>
+      <p>To install dashd as an app that opens on that page, choose <strong>Add to Home screen</strong> in Chrome's menu on Android, or <strong>Share → Add to Home Screen</strong> in Safari on iOS. Installing needs HTTPS or <code>localhost</code>: use <code>-tls-cert</code> and <code>-tls-key</code>, or a proxy that terminates TLS. Usage is never stored for offline use, and the home-screen icon doesn't show it.</p>
     </section>
 
     <section id="limits" aria-labelledby="limits-h">
@@ -213,19 +236,60 @@ dashd token revoke -id tok_…</code></pre>
         <li><strong>Antigravity.</strong> Where the <code>agy</code> CLI is installed, dashd runs <code>agy usage --json</code>, which uses agy's own sign-in. Antigravity meters Gemini models and Claude/GPT models separately, each with a weekly and a 5-hour bucket: <code>gemini-weekly</code>, <code>gemini-5h</code>, <code>3p-weekly</code> and <code>3p-5h</code>. Describe each group as its own account with <code>models</code>, as above.</li>
         <li>Codex and Gemini CLI don't publish a reading, so their windows are dashd's estimate.</li>
       </ul>
+
+      <h3 id="wait">Waiting for room</h3>
+      <p><code>dashd wait</code> holds a script back until a plan has room. It exits 0 once every chosen window is at or below <code>-until-limit</code> percent (50 by default). It reads the local database with <code>-limits-file</code>, or a server with <code>-remote</code> and a read token.</p>
+      <pre><code>$ dashd wait -limits-file ~/.config/dashd/limits.json -until-limit 50 &amp;&amp; ./run-my-batch-job
+$ dashd wait -remote https://dashd.example.com -read-token-file ~/.config/dashd/read.token \
+    -account "Claude Max" -window 5-hour -max-wait 6h &amp;&amp; ./run-my-batch-job</code></pre>
+      <p>Narrow it with <code>-account</code>, <code>-agent</code> and <code>-window</code>, using the names in your limits file. <code>-check</code> looks once instead of waiting, <code>-quiet</code> prints only errors, and <code>-json</code> prints the result as JSON.</p>
+      <div class="table-scroll"><table>
+        <thead><tr><th scope="col">Exit code</th><th scope="col">Meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>0</code></td><td>There is room.</td></tr>
+          <tr><td><code>1</code>, <code>2</code></td><td>It can't run (no database or limits, a name that picks no window, a refused token), or the command line is wrong.</td></tr>
+          <tr><td><code>4</code></td><td><code>-max-wait</code> passed first.</td></tr>
+          <tr><td><code>5</code>, <code>6</code></td><td>With <code>-check</code>: a window is above the level, or its usage is unknown.</td></tr>
+          <tr><td><code>130</code></td><td>Interrupted by Ctrl-C or SIGTERM.</td></tr>
+        </tbody>
+      </table></div>
+      <p><strong>Unknown is never room.</strong> A provider reading, or the scan or push behind dashd's estimate, that is older than <code>-max-age</code> (15 minutes) keeps it waiting, and so does a server it can't reach. While the provider's window is running, an old reading isn't replaced by the estimate.</p>
+
+      <h3 id="plan-advisor">Plan advisor</h3>
+      <p>The Planning view, <code>dashd plans</code> and <code>GET /api/plan-advice</code> compare what your last whole months would have cost per token with your subscription and the same provider's other plans.</p>
+      <ul>
+        <li><strong>Fees</strong> come from a built-in table. Each was read from the provider's own pricing page, and the page and date are shown beside it. Change or add to it with <code>-plans-file</code>.</li>
+        <li><strong>Whether your usage would have fitted</strong> is claimed only from your own evidence: a limit in your limits file, or the provider's reading, scaled by a multiple the provider publishes. Otherwise it says unknown, and that plan is never called the cheapest.</li>
+        <li><strong>Every figure is an estimate.</strong> Pay-per-token is your recorded calls at list prices. Months that aren't complete are shown but not compared.</li>
+      </ul>
+      <p>Add the plan you have under Subscription value on the Planning view, or as <code>plan</code> in the limits file.</p>
     </section>
 
     <section id="alerts" aria-labelledby="alerts-h">
       <h2 id="alerts-h">Alerts and digests</h2>
-      <p>With <code>-webhook-url</code> (or <code>DASHD_WEBHOOK_URL</code>), the server posts:</p>
+      <p>With a webhook, an ntfy topic or an email address set, the server sends:</p>
       <ul>
         <li><strong>Plan-limit alerts</strong> when a window reaches each of <code>-limit-alerts</code> (80%, 95% and 100% by default). Each threshold alerts once, and a window re-arms when it falls 10 points below the first threshold, as it does at a reset.</li>
         <li><strong>Budget alerts</strong> for the monthly budgets set on the Planning view, and <code>-daily-budget</code> or <code>-monthly-budget</code>.</li>
         <li><strong>A usage digest</strong> every <code>-digest-every</code>, such as <code>168h</code> for weekly. <code>dashd digest</code> prints one on demand.</li>
       </ul>
-      <p>Any Slack-, Discord- or Mattermost-style webhook works. For <a href="https://ntfy.sh">ntfy</a>, use its template parameters so the message comes from the JSON <code>text</code> field. On a protected server, add <code>auth</code>: the base64url of <code>Bearer tk_…</code>, without padding.</p>
-      <pre><code>DASHD_WEBHOOK_URL='https://ntfy.example.com/dashd-alerts?tpl=yes&amp;t=dashd&amp;md=yes&amp;m=%7B%7B.text%7D%7D'</code></pre>
-      <p>Keep the URL in an environment file, not on the command line: it often carries a secret.</p>
+      <p>Use any mix of the three. Each keeps its own record of what it has sent, so one that is down is retried every 5 minutes without repeating the message on the others.</p>
+      <ul>
+        <li><strong>Webhook.</strong> Any Slack-, Discord- or Mattermost-style one.</li>
+        <li><strong><a href="https://ntfy.sh">ntfy</a>.</strong> Give the topic's URL, and an access token if it needs one. Priority and tags follow severity: a limit reached is urgent, a crossed threshold high, a digest default.</li>
+        <li><strong>Email.</strong> Plain text to one or more addresses. The connection uses TLS on port 465 and STARTTLS on any other, and a server without it is refused. <code>-smtp-tls none</code> allows an unencrypted local relay, but never with a password.</li>
+      </ul>
+      <pre><code>DASHD_WEBHOOK_URL=https://hooks.slack.com/services/...
+
+DASHD_NTFY_URL=https://ntfy.example.com/dashd-alerts
+DASHD_NTFY_TOKEN=tk_...
+
+DASHD_EMAIL_TO=you@example.com,team@example.com
+DASHD_EMAIL_FROM=dashd@example.com
+DASHD_SMTP_SERVER=smtp.example.com:587
+DASHD_SMTP_USERNAME=dashd@example.com
+DASHD_SMTP_PASSWORD=...</code></pre>
+      <p>Keep these in an environment file, not on the command line: a webhook URL often carries a secret. The token and password can also come from <code>-ntfy-token-file</code> and <code>-smtp-password-file</code>. To try your settings, run <code>dashd digest</code> with them: it sends a digest to every channel.</p>
     </section>
 
     <section id="top" aria-labelledby="top-h">
@@ -322,8 +386,12 @@ curl -fsSL https://raw.githubusercontent.com/tonym128/dashd/main/skills/dashd/SK
           <tr><td><code>GET /api/insights</code></td><td>Ordered findings.</td></tr>
           <tr><td><code>GET /api/optimize</code></td><td>Cost-saving recommendations, the last 30 days unless dates or <code>range</code> are given.</td></tr>
           <tr><td><code>GET /api/limits</code></td><td>Plan-limit windows.</td></tr>
+          <tr><td><code>GET /api/plan-advice</code></td><td>The plan advisor's comparison; <code>months</code> sets how many whole months.</td></tr>
           <tr><td><code>GET /api/line</code></td><td>The status line's figures; <code>fields</code>, <code>sep</code>, <code>format</code> and <code>output=text</code> render it.</td></tr>
           <tr><td><code>GET /api/leaderboard</code></td><td>A ranking (<code>by</code>, <code>metric</code>, <code>limit</code>).</td></tr>
+          <tr><td><code>GET /api/commits</code></td><td>Estimated spend by commit, branch or pull request (<code>by</code>, <code>sort</code>, <code>limit</code>), with what is unattributed.</td></tr>
+          <tr><td><code>GET /api/compare</code></td><td>Machines, projects or developers side by side (<code>by</code>, <code>with</code> repeated).</td></tr>
+          <tr><td><code>GET /api/heatmap</code></td><td>Cost, calls and tokens by weekday and hour: totals, averages, and how often each hour occurred in the range.</td></tr>
           <tr><td><code>GET /api/analytics</code></td><td>Session analytics; with <code>session</code>, one session's context pressure.</td></tr>
           <tr><td><code>GET /api/sessions</code></td><td>Sessions, paged (<code>limit</code>, <code>offset</code>, <code>sort</code>, <code>q</code>).</td></tr>
           <tr><td><code>GET /api/digest</code></td><td>A digest, as JSON or <code>format=markdown</code>.</td></tr>
@@ -359,6 +427,7 @@ dashd proxy -upstream http://127.0.0.1:11434 -listen 127.0.0.1:8754 -free \
         <li>It passes streams through untouched: server-sent events, NDJSON and JSON for OpenAI-compatible APIs, Ollama, llama-server and Anthropic.</li>
         <li>Requests from agents dashd already scans (by User-Agent, <code>-skip-agents</code>) or carrying <code>X-Dashd-Skip: 1</code> are forwarded without recording, so nothing is counted twice.</li>
         <li><code>X-Dashd-Project</code>, <code>X-Dashd-Session</code> and <code>X-Dashd-Agent</code> attribute a request. They're removed before it goes upstream.</li>
+        <li>It times each call: how long until the first token of a streamed response, and until the last byte. The Models table shows the median and 95th percentile per model, and on how many calls they were measured. Agent logs have no such timing. Upgrade the server before the proxies, or the older server drops these figures.</li>
       </ul>
       <p><strong>Budgets.</strong> With <code>-budgets-file</code>, the proxy can stop or slow requests once a budget is spent:</p>
       <pre><code>{"budgets": [
@@ -369,12 +438,13 @@ dashd proxy -upstream http://127.0.0.1:11434 -listen 127.0.0.1:8754 -free \
    "soft_percent": 70, "action": "alert"}
 ]}</code></pre>
       <p><code>block</code> answers 429 before the request reaches the provider, in the client's own error format, with a <code>Retry-After</code> for the period's reset. <code>throttle</code> delays requests or caps their rate. <code>alert</code> only alerts. Scopes are <code>all</code>, <code>agent</code>, <code>model</code>, <code>machine</code>, <code>developer</code>, <code>project</code> and <code>tag</code>. With <code>-admin-token</code>, an admin can lift a budget for a while through <code>/_dashd/budgets/override</code>, and the override is logged with its reason. Budgets apply only to traffic through the proxy: agents that call their provider directly still count toward a budget, but can only be alerted on.</p>
+      <p>You can edit these budgets in the dashboard's Admin view instead of by hand: start the server with the same <code>-budgets-file</code> as a proxy on that machine. The proxy takes a change within about 10 seconds. A proxy on another machine reads its own file, so edit that one there. The Admin view also sets the overall daily and monthly budgets, unless <code>-daily-budget</code> or <code>-monthly-budget</code> does.</p>
     </section>
 
     <section id="security" aria-labelledby="security-h">
       <h2 id="security-h">Security</h2>
       <ul>
-        <li><strong>What's stored.</strong> Token counts, cost, model, timing, tool names and flags. The only free text is each session's title, which can quote the start of a conversation. Push agents can leave titles out (<code>-redact-titles</code>) and shorten or hash paths (<code>-redact-paths</code>).</li>
+        <li><strong>What's stored.</strong> Token counts, cost, model, timing, tool names and flags. The only free text is each session's title, which can quote the start of a conversation, and with <code>-git</code>, commit subjects and branch names. Push agents can leave these out (<code>-redact-titles</code>) and shorten or hash paths (<code>-redact-paths</code>).</li>
         <li><strong>Local by default.</strong> dashd listens on <code>127.0.0.1</code>, refuses cross-site writes and DNS-rebinding requests, and doesn't accept pushes. A network address without a token is refused at startup unless you pass <code>-insecure-no-auth</code>.</li>
         <li><strong>Tokens by job.</strong> <code>-ingest-token</code> can only push. <code>-read-token</code> can read the dashboard, APIs, SQL and MCP. <code>-auth-token</code> is for people. <code>-admin-token</code> runs maintenance. Issued tokens add per-developer and per-machine binding. Browsers sign in at <code>/login</code> with a cookie; API clients send a bearer token.</li>
         <li><strong>Keep secrets out of argv.</strong> Every token has a <code>-…-file</code> flag and an environment variable, so it doesn't appear in <code>ps</code>.</li>
@@ -393,8 +463,10 @@ docker compose pull &amp;&amp; docker compose up -d     <span class="c"># a Dock
       <ul>
         <li>Upgrade the server before the push agents when a release adds fields that agents send. An older server ignores what it doesn't know.</li>
         <li>Push agents can update themselves with <code>-auto-update 24h</code>, or <code>install.sh --auto-update 24h</code>.</li>
-        <li>A release that changes the schema backs the database up first, to <code>dashboard.db.bak-v&lt;old version&gt;</code>. An older build refuses a newer schema, so to roll back, restore that backup.</li>
+        <li>A release that changes the schema backs the database up first, to <code>dashboard.db.bak-v&lt;old version&gt;</code>. An older build refuses a newer schema, so to roll back, restore that backup and start the older release.</li>
         <li><code>dashd backup -out file.db</code> writes a consistent copy while dashd is running. <code>-backup-every 24h</code> keeps rotating backups.</li>
+        <li>To restore, stop dashd and run <code>dashd restore file.db</code>. It checks the backup, shows it next to the current database, asks, and saves the current one beside it before replacing it. <code>dashd restore -list</code> shows the backups there are, and <code>-validate</code> only validates one.</li>
+        <li>After a restore, the next scan reads what the logs gained since the backup, and push agents resend their history. Tokens and sign-on users also go back, so revoke again any you had revoked since.</li>
       </ul>
     </section>
 
@@ -403,7 +475,7 @@ docker compose pull &amp;&amp; docker compose up -d     <span class="c"># a Dock
       <div class="table-scroll"><table>
         <thead><tr><th scope="col">If</th><th scope="col">Try</th></tr></thead>
         <tbody>
-          <tr><td>An agent's usage is missing</td><td><code>dashd doctor</code> lists the logs it found. <code>dashd doctor -probe &lt;agent&gt;</code> parses one agent's logs without storing anything.</td></tr>
+          <tr><td>An agent's usage is missing</td><td><code>dashd doctor</code> lists the logs it found, and any <a href="#unverified">unverified agents</a> it isn't scanning. <code>dashd doctor -probe &lt;agent&gt;</code> parses one agent's logs without storing anything.</td></tr>
           <tr><td>A machine stopped pushing</td><td><code>dashd status</code> on that machine shows its last push and last error. The server's System tab shows when each machine was last seen.</td></tr>
           <tr><td>Costs look wrong after a price change</td><td><code>dashd update-models</code>, then <code>dashd reprice</code>.</td></tr>
           <tr><td>A model shows as unpriced</td><td>Refresh <code>models.json</code>, or set its price on the System tab.</td></tr>
