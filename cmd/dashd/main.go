@@ -120,6 +120,7 @@ func run(o options, command string, stdout io.Writer) error {
 	if o.webhookURL == "" {
 		o.webhookURL = os.Getenv("DASHD_WEBHOOK_URL")
 	}
+	notifyEnv(&o)
 	if o.tz == "" {
 		o.tz = os.Getenv("DASHD_TZ")
 	}
@@ -463,7 +464,11 @@ func run(o options, command string, stdout io.Writer) error {
 	if o.backupEvery > 0 {
 		go runBackups(ctx, st, o.db, o.backupDir, o.backupEvery, o.backupKeep, log)
 	}
-	if o.webhookURL != "" {
+	channels, err := notifiers(o, log)
+	if err != nil {
+		return err
+	}
+	if len(channels) > 0 {
 		thresholds, err := web.ParseLimitThresholds(o.limitAlerts)
 		if err != nil {
 			return err
@@ -471,7 +476,7 @@ func run(o options, command string, stdout io.Writer) error {
 		go web.RunNotifier(ctx, st, web.NotifierConfig{
 			Limits:          srv.Limits,
 			LimitThresholds: thresholds,
-			WebhookURL:      o.webhookURL,
+			Notifiers:       channels,
 			DailyBudget:     o.dailyBudget,
 			MonthlyBudget:   o.monthlyBudget,
 			DigestEvery:     o.digestEvery,

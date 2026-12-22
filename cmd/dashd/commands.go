@@ -122,15 +122,7 @@ func runDigest(ctx context.Context, o options, st *store.Store, out io.Writer) e
 	if err != nil {
 		return err
 	}
-	if o.webhookURL != "" {
-		if err := web.PostWebhook(ctx, &http.Client{Timeout: 20 * time.Second}, o.webhookURL, md); err != nil {
-			return err
-		}
-		fmt.Fprintln(out, "digest sent")
-		return nil
-	}
-	_, err = io.WriteString(out, md)
-	return err
+	return deliverDigest(ctx, o, md, out)
 }
 
 // pushStatus is what `dashd status` reports.
