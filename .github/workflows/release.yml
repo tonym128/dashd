@@ -26,9 +26,49 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
-      - name: Build the image for the host architecture
-        run: docker build -t dashd:verify .
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The image the release job would push, made the way it makes it: a
+      # snapshot builds everything, both platforms included, and pushes
+      # nothing. `docker build .` would test a different binary, compiled in
+      # the Dockerfile; CI's container job covers that path.
+      - name: Build the release without publishing it
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean --skip=publish,sign
+
+      # A snapshot tags one image per platform instead of a manifest list.
+      - name: Pick the host architecture's image
+        run: docker tag ghcr.io/tonym128/dashd:latest-amd64 dashd:verify
+
+      - name: The image holds the binary from the checksummed archive
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum --check --ignore-missing checksums.txt)
+          archived=$(tar -xzOf dist/dashd_*_linux_amd64.tar.gz --wildcards '*/dashd' | sha256sum | cut -d' ' -f1)
+          shipped=$(docker run --rm --entrypoint sha256sum dashd:verify /usr/local/lib/dashd/dashd | cut -d' ' -f1)
+          echo "archive: $archived"
+          echo "image:   $shipped"
+          if [ "$archived" != "$shipped" ]; then
+            echo "::error::the image's binary is not the one in the release archive"
+            exit 1
+          fi
 
       - name: The image finds its baked-in price dump
         # The failure this guards against is quiet. dashd carries a ~41-model
@@ -147,8 +187,9 @@ jobs:
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Set up QEMU
-        # dockers_v2 builds linux/arm64 too. Without an emulator the arm64 leg
-        # of the buildx run fails on an x86 runner.
+        # dockers_v2 builds linux/arm64 too. The binary is cross-compiled, but
+        # the runtime stage's RUN steps execute arm64 Alpine, so without an
+        # emulator the arm64 leg of the buildx run fails on an x86 runner.
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Set up Docker Buildx
