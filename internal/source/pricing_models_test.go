@@ -1,6 +1,7 @@
 package source
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -122,5 +123,43 @@ func TestReleaseProbeModel(t *testing.T) {
 	}
 	if _, ok := pricers["built-in"].Cost(probe, 1_000_000, 1_000_000, 0, 0); ok {
 		t.Errorf("the fallback table knows %s too, so pricing it proves nothing", probe)
+	}
+}
+
+// Antigravity's logs name Gemini 4 models without the 4, as Google's price list
+// titles them; the catalogue only has the full names.
+func TestShortGeminiNamesHaveAPrice(t *testing.T) {
+	for name, p := range shippedPricers(t) {
+		for _, m := range []string{"carbon", "argon", "neon", "hydrogen"} {
+			for _, at := range []string{"2026-12-23", "2027-02-01"} {
+				day, _ := time.Parse(time.DateOnly, at)
+				short, ok := p.CostCallAt(day, "gemini-"+m, 1e6, 1e6, 1e6, 1e6, 0)
+				full, _ := p.CostCallAt(day, "gemini-4-"+m, 1e6, 1e6, 1e6, 1e6, 0)
+				if !ok || short == 0 || (name == "built-in" && short != full) {
+					t.Errorf("%s: gemini-%s on %s = %v (known: %v), gemini-4-%s = %v", name, m, at, short, ok, m, full)
+				}
+			}
+		}
+	}
+}
+
+func TestBuiltInTableMatchesCatalogue(t *testing.T) {
+	p := shippedPricers(t)
+	for _, m := range []string{"muse-wonder", "muse-spark-1.1", "muse-spark-1.2", "muse-spark-1.3", "muse-ember", "muse-ember-1.1",
+		"gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.4-pro"} {
+		for _, prompt := range []int{100_000, 400_000} {
+			want, _ := p["models.json"].Cost(m, prompt, 1000, 0, 0)
+			got, ok := p["built-in"].Cost(m, prompt, 1000, 0, 0)
+			if !ok || want == 0 || math.Abs(got-want) > 1e-9 {
+				t.Errorf("%s, %d tokens in: built-in %v (known: %v), catalogue %v", m, prompt, got, ok, want)
+			}
+		}
+	}
+	for name, pr := range p {
+		for _, m := range []string{"muse-spark-1.2-contributor-free", "Muse-Glimmer-30B-GGUF-UD-IQ3_M", "muse-ember-1.1:free"} {
+			if c, _ := pr.Cost(m, 1e6, 1e6, 0, 0); c != 0 {
+				t.Errorf("%s charges %v for %s, which is free to call", name, c, m)
+			}
+		}
 	}
 }
