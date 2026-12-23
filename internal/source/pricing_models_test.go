@@ -3,6 +3,7 @@ package source
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 )
@@ -99,5 +100,27 @@ func TestGemini4CacheWritesChargedFromJanuary(t *testing.T) {
 		if got, ok := p.CostCallAt(at, "gemini-4-carbon", 0, 0, 0, 1e6, 0); !ok || !near(got, want) {
 			t.Errorf("12 January boundary, day %d: %v, want %v", day, got, want)
 		}
+	}
+}
+
+// The release workflow proves the image has its price dump by pricing one model
+// that only the dump knows. A refresh that drops the model would otherwise stop
+// the next release.
+func TestReleaseProbeModel(t *testing.T) {
+	workflow, err := os.ReadFile("../../.github/workflows/release.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`"model":"([^"]+)"`).FindSubmatch(workflow)
+	if m == nil {
+		t.Fatal("release.yml no longer prices a model; delete this test")
+	}
+	probe := string(m[1])
+	pricers := shippedPricers(t)
+	if cost, ok := pricers["models.json"].Cost(probe, 1_000_000, 1_000_000, 0, 0); !ok || cost < 0.01 {
+		t.Errorf("models.json prices %s at %v (known: %v); pick a model it has for release.yml", probe, cost, ok)
+	}
+	if _, ok := pricers["built-in"].Cost(probe, 1_000_000, 1_000_000, 0, 0); ok {
+		t.Errorf("the fallback table knows %s too, so pricing it proves nothing", probe)
 	}
 }
