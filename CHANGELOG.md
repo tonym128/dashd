@@ -7,10 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Upgrade the server before the machines that push to it.** Databases move to schema version 21 the first time this version opens them. dashd saves a copy beside the database first, and older versions cannot open the new one.
+
 ### Added
 
+- **Compare view:** machines, projects or developers side by side over the current range and filters, with spend, tokens, cache hit rate, cost per call, top models, projects and agents, and daily spend. Linkable, and at `GET /api/compare`. Developers stay private unless they share.
+- **Cost by commit, branch and pull request:** the Planning view and `GET /api/commits` rank them by estimated cost, with unattributed spend shown and links to known hosts. `-git` now also records branches, pull request numbers and the branch of each Claude Code call.
+- **Budgets in the dashboard:** the Admin view adds, edits and deletes the overall daily and monthly budgets and, on a server started with `-budgets-file`, the proxy's alert, throttle and block budgets, showing each one's current use. `-daily-budget` and `-monthly-budget` override the ones set there.
+- **Plan advisor** on the Planning view, at `GET /api/plan-advice` and as `dashd plans`: compares what the last whole months would have cost per token with your subscription and the provider's other plans. Prices are dated and sourced, `-plans-file` overrides them, and whether usage would have fitted in a plan is claimed only where your own limits or readings support it.
+- **ntfy and email alerts:** budget and plan-limit alerts, proxy budget events and digests can go to an ntfy topic (`-ntfy-url`) and by email (`-email-to`, `-email-from`, `-smtp-server`), alongside or instead of `-webhook-url`. Each channel is retried on its own, so one that is down does not repeat messages on the others.
+- **Live updates:** an open dashboard refreshes in place when new data is stored, and waits while you are using it. This is the default unless you had chosen an auto-refresh setting. `GET /api/events` is the stream behind it; it carries no usage.
+- **Display currency:** `-currency AUD -exchange-rate 1.52` shows amounts in another currency at a rate you set, in the dashboard, alerts, commands, status line and tray app. Stored costs, exports, metrics and the API's figures stay in US dollars.
+- **On your phone:** `/limits` is a small page with today's spend and every plan-limit window, tightest first, and dashd can be installed as an app that opens on it. Installing needs HTTPS or `localhost`.
+- **Usage by hour and weekday:** a heatmap on the Overview by cost, calls or tokens, as totals or averages, in the server's timezone. Also at `GET /api/heatmap`.
+- **Notes on the spending chart:** a short dated note, such as "switched to Opus", flags its day, week or month on the chart. A note can be about one project, machine or developer; one about a private developer is shown only to those who may see them. Admins write them; `GET /api/notes` lists them, and digests include them.
+- **Response time and time to first token** for calls through `dashd proxy`: the Models table, `/api/summary` and exports show the median and 95th percentile per model, with how many calls were measured.
+- **`dashd wait`:** `dashd wait -until-limit 50 && ./job` holds a script until your plan limits have room, locally or with `-remote`. Unknown or stale readings never count as room. `/api/limits` windows report `agents`, `data_at` and `stale_provider`.
+- **`dashd restore FILE`** checks a backup, compares it with the current database, and puts it back after saving the current one beside it. It refuses while dashd has the database open.
+- **Config file:** any setting, shared or per command, in JSON (`-config`, `DASHD_CONFIG`, or `dashd/config.json` in the user config directory). The command line and environment still win. `dashd config` prints the settings in effect and where each came from, with secrets hidden.
+- **Shell completion:** `dashd completion bash`, `zsh` or `fish`.
 - **Homebrew and Scoop for the tray app.** Each release updates a `dashd-tray` cask (`brew install --cask tonym128/tap/dashd-tray`, macOS) and Scoop manifest (`scoop install dashd-tray`, Windows) beside dashd's own. The app still updates itself.
 - The release workflow can sign the macOS tray app with a Developer ID certificate, notarize it and staple the ticket. It does so once the signing secrets are configured; until then the app stays ad-hoc signed.
+
+### Changed
+
+- **Agents with unverified parsers are read only when asked for:** Cursor, GitHub Copilot CLI, Factory Droid, Kiro CLI, Goose, Roo Code, Kilo Code, OpenClaw, Hermes Agent, Grok Build, Kimi Code, Qwen Code, DeepSeek Harness, Cline and ZCode need `-unverified-agents` with `all` or a list (also `DASHD_UNVERIFIED_AGENTS`). Any that your database or push agent has already read stay on, so upgrading loses nothing. Logs that are found but skipped are named in the log, `dashd doctor`, `dashd status` and the Sources panel.
+- **Prices refreshed on 23 December 2026,** with Claude Opus 5.6 and Sonnet 5.6, GPT-6.3 Astra and Gemini Helium.
+- Long counts and rates carry thousands separators everywhere, including chart tooltips, the session page and the commands. Scripts that read figures out of `dashd stats` should use the API or `dashd export`.
+- Cost per commit follows the recorded branch where there is one. `-redact-titles` also hashes branch names.
+- `dashd proxy` re-reads `-budgets-file` while running, so budget changes need no restart. A file that is missing or not valid leaves the previous budgets in force.
+- The container image holds the same binary as the release archives, instead of a second build of the same source.
+- The README is short; its detail moved to pages under [`docs/`](docs/).
+
+### Fixed
+
+- `dashd proxy` no longer cuts short a streamed response when the upstream answers very quickly; those calls also went unrecorded.
+- `dashd proxy` records gzipped responses, and non-streamed ones longer than 64 KB.
+- Models with no fixed price are unpriced instead of free. Without `models.json`, an unknown Claude version is unpriced instead of charged as an older one.
+- Commit subjects of developers who keep their usage private are no longer shown to other viewers.
+- Webhook delivery errors no longer write the webhook URL, which often carries a secret, to the log.
+- On small screens, the search box above tables was 240 pixels tall.
 
 ## [0.22.0] - 2026-12-22
 

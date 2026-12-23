@@ -43,7 +43,7 @@ its own token:
 | Token | Grants | Give it to |
 |---|---|---|
 | `-ingest-token` | `POST /api/ingest`, `GET /api/models` only | push agents (laptops) |
-| `-read-token` | read-only access to the dashboard, read APIs (`/api/summary`, `/api/insights`, `/api/digest`, `/api/stats`, `/api/limits`, `/api/line`, `/api/notes`, `/api/team`, `/api/leaderboard`, `/api/commits`, `/api/analytics`, `/api/sessions`, `/api/export`, `/api/schema`, `/api/query`, `/api/models`) and `/mcp`; cannot ingest or run admin actions | LLMs, MCP clients, scripts, the tray app, external services |
+| `-read-token` | read-only access to the dashboard, read APIs (`/api/summary`, `/api/insights`, `/api/digest`, `/api/stats`, `/api/limits`, `/api/line`, `/api/notes`, `/api/team`, `/api/leaderboard`, `/api/commits`, `/api/compare`, `/api/heatmap`, `/api/plan-advice`, `/api/events`, `/api/analytics`, `/api/sessions`, `/api/export`, `/api/schema`, `/api/query`, `/api/models`) and `/mcp`; cannot ingest or run admin actions | LLMs, MCP clients, scripts, the tray app, external services |
 | `-auth-token` | the dashboard and its read APIs, plus ingest; also admin when no admin token is set | people, Grafana |
 | `-admin-token` | reprice, prune, forget a session, rename a machine, edit chart notes | whoever maintains the server |
 
@@ -240,7 +240,8 @@ returns call and session counts and nothing else — no paths, no models, no
 titles — and its aggregate is cached for five seconds, so an unauthenticated
 endpoint cannot be used to make the server scan its call table on demand.
 `/favicon.svg` and `/favicon.ico` are exempt too, so the sign-in page can show
-the icon. They serve one static, embedded image. So are the web app manifest
+the icon. Without a sign-in they serve one
+fixed image; with one, the icon is coloured by plan-limit usage. Exempt as well are the web app manifest
 (`/manifest.webmanifest`) and the app icons it names, which browsers may fetch
 without cookies: fixed files that never depend on usage. `/limits`, the page an
 installed app opens on, needs the same sign-in as the dashboard.

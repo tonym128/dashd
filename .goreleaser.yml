@@ -281,7 +281,7 @@ release:
     directory above it, or pass `-models /path/to/models.json`.
 
     Container: the image binds loopback by default, so publishing takes both a
-    non-loopback bind and a token — see the README's container section for the
+    non-loopback bind and a token — see docs/install.md for the
     verified invocation. Volume is `/var/lib/dashd`, not `/data`.
 
   # macOS notarization is not done: the binaries are signed only through the

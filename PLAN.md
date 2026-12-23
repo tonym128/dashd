@@ -1,6 +1,6 @@
 # dashd — roadmap (`PLAN.md`)
 
-Status of the full project review (2026-11-18), updated 2026-12-22. Shipped
+Status of the full project review (2026-11-18), updated 2026-12-23. Shipped
 items are described in [CHANGELOG.md](CHANGELOG.md); this file tracks what is
 left.
 
@@ -48,7 +48,20 @@ configurable status line, the leaderboard, and the logo. See
 - A warning when the browser and server timezones differ (#44, v0.21.0).
 - A dashboard and tab icon coloured by plan-limit usage (#45, v0.22.0).
 
+## Done since (v0.23, December 2026)
+
+Compare view, cost by branch and pull request, budgets edited in the
+dashboard, plan advisor, ntfy and email alerts, live updates, display
+currency, an installable phone page, usage heatmap, chart notes, response
+times through the proxy, `dashd wait`, `dashd restore`, a config file, shell
+completion, unverified agents off by default, the tray app's cask and
+manifest, and the README split into `docs/`. See [CHANGELOG.md](CHANGELOG.md).
+
 ## Still open
+
+### Pricing
+- **Fast mode.** Claude Code's logs say which calls used it. It costs twice
+  the standard rate, and dashd prices it at the standard one.
 
 ### Backlog (only if asked for)
 - **More agents:** the proposal's tier 2 agents, and tier 3 agents plus API
@@ -65,12 +78,8 @@ configurable status line, the leaderboard, and the logo. See
   Connect API key, `.p8`), `MACOS_NOTARY_KEY_ID` and `MACOS_NOTARY_ISSUER_ID`.
   They need a paid Apple Developer Program membership. Until then the app is
   ad-hoc signed and a downloaded copy is blocked on first launch. Afterwards,
-  drop that note from the README and the guide.
+  drop that note from docs/status-line.md and the guide.
 - **Windows toast** has been compiled but not yet seen on a real desktop.
-
-### UI / UX
-- **Machine-vs-machine comparison.** The comparison is period-over-period
-  only; the Machines table covers side-by-side totals.
 
 ### Agent
 - **Verify the fifteen newer agents' parsers** against real installs, with

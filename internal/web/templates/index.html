@@ -651,7 +651,7 @@
         <td>{{if not .Active}}&ndash;{{else if .LimitAt}}<span class="c-yellow">{{.LimitAt}}</span>{{else if eq .State "over"}}<span class="c-red">reached</span>{{else}}not before reset{{end}}</td>
       </tr>{{end}}</tbody>
     </table>
-    {{else}}<div class="empty-state"><strong>No plan limits configured.</strong><span>Start dashd with <code>-limits-file</code> to see how much of each 5-hour and weekly window you have used. See the README's Plan limits section.</span></div>{{end}}
+    {{else}}<div class="empty-state"><strong>No plan limits configured.</strong><span>Start dashd with <code>-limits-file</code> to see how much of each 5-hour and weekly window you have used. See docs/limits.md in the dashd repository.</span></div>{{end}}
     </div>
   </div>
 
