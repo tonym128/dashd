@@ -34,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Agents with unverified parsers are read only when asked for:** Cursor, GitHub Copilot CLI, Factory Droid, Kiro CLI, Goose, Roo Code, Kilo Code, OpenClaw, Hermes Agent, Grok Build, Kimi Code, Qwen Code, DeepSeek Harness, Cline and ZCode need `-unverified-agents` with `all` or a list (also `DASHD_UNVERIFIED_AGENTS`). Any that your database or push agent has already read stay on, so upgrading loses nothing. Logs that are found but skipped are named in the log, `dashd doctor`, `dashd status` and the Sources panel.
-- **Prices refreshed on 23 December 2026,** with Claude Opus 5.6 and Sonnet 5.6, GPT-6.3 Astra and Gemini Helium.
+- **Prices refreshed on 23 December 2026,** with Claude Opus 5.6 and Sonnet 5.6, GPT-6.3 Astra and Gemini Helium. Antigravity's short names for Gemini 4 models (Gemini Neon, Hydrogen, Carbon and Argon) have a price, and the built-in table covers Meta's Muse models and GPT-5.4 mini, nano and pro. Run `dashd reprice` for calls recorded without one.
 - Long counts and rates carry thousands separators everywhere, including chart tooltips, the session page and the commands. Scripts that read figures out of `dashd stats` should use the API or `dashd export`.
 - Cost per commit follows the recorded branch where there is one. `-redact-titles` also hashes branch names.
 - `dashd proxy` re-reads `-budgets-file` while running, so budget changes need no restart. A file that is missing or not valid leaves the previous budgets in force.
