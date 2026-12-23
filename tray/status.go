@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -24,6 +25,8 @@ type Client struct {
 // line is GET /api/line.
 type line struct {
 	TodayUSD float64 `json:"today_usd"`
+	// Currency is what the server shows amounts in; nil for US dollars.
+	Currency *currency `json:"currency"`
 	Limit    *struct {
 		Account  string    `json:"account"`
 		Window   string    `json:"window"`
@@ -31,6 +34,13 @@ type line struct {
 		Reset    time.Time `json:"reset"`
 		Provider bool      `json:"provider"`
 	} `json:"limit"`
+}
+
+// currency is how the server writes amounts, which it sends in US dollars.
+type currency struct {
+	Symbol  string  `json:"symbol"`
+	Rate    float64 `json:"rate"`
+	NoCents bool    `json:"no_cents"`
 }
 
 // limitsResponse is GET /api/limits.
@@ -94,6 +104,8 @@ type burnCard struct {
 // Status is everything the tray shows.
 type Status struct {
 	Today float64
+	// Currency is the server's display currency; the zero value is US dollars.
+	Currency currency
 	// Periods are the server's cost cards: today, 7 and 30 days, the month.
 	Periods []burnCard
 	// Limits are every window with a known percentage, tightest first.
@@ -167,6 +179,9 @@ func (c *Client) Fetch(ctx context.Context, now time.Time) Status {
 		return st
 	}
 	st.Today = l.TodayUSD
+	if l.Currency != nil && l.Currency.Rate > 0 {
+		st.Currency = *l.Currency
+	}
 	var lr limitsResponse
 	if err := c.get(ctx, "/api/limits", &lr); err == nil {
 		for _, w := range lr.Windows {
@@ -225,14 +240,28 @@ func resetText(t, now time.Time) string {
 	return t.Format("Jan 2 15:04")
 }
 
-func money(v float64) string {
-	switch {
-	case v >= 1000:
-		return fmt.Sprintf("$%.0f", v)
-	case v >= 100:
-		return fmt.Sprintf("$%.1f", v)
+// text writes US dollars in c.
+func (c currency) text(usd float64) string {
+	if c.Rate <= 0 {
+		c = currency{Symbol: "$", Rate: 1}
 	}
-	return fmt.Sprintf("$%.2f", v)
+	v := usd * c.Rate
+	digits := 2
+	switch {
+	case c.NoCents || v >= 1000:
+		digits = 0
+	case v >= 100:
+		digits = 1
+	}
+	s := strconv.FormatFloat(v, 'f', digits, 64)
+	whole, frac, dot := strings.Cut(s, ".")
+	for i := len(whole) - 3; i > 0; i -= 3 {
+		whole = whole[:i] + "," + whole[i:]
+	}
+	if dot {
+		whole += "." + frac
+	}
+	return c.Symbol + whole
 }
 
 // Title is the short text beside the icon (shown in the macOS menu bar and
@@ -241,7 +270,7 @@ func (s Status) Title() string {
 	if s.Err != nil {
 		return "dashd ?"
 	}
-	t := money(s.Today)
+	t := s.Currency.text(s.Today)
 	if s.HasPct {
 		t += fmt.Sprintf(" · %.0f%%", s.Percent)
 	}
@@ -253,7 +282,7 @@ func (s Status) Tooltip() string {
 	if s.Err != nil {
 		return "dashd: " + s.Err.Error()
 	}
-	t := "dashd: today " + money(s.Today)
+	t := "dashd: today " + s.Currency.text(s.Today)
 	for _, l := range s.Limits {
 		t += "\n" + l.text(s.At)
 	}
@@ -267,7 +296,7 @@ func (s Status) Lines() []string {
 	}
 	var out []string
 	if len(s.Periods) == 0 {
-		out = append(out, "Today: "+money(s.Today))
+		out = append(out, "Today: "+s.Currency.text(s.Today))
 	}
 	for _, p := range s.Periods {
 		e := p.Label + ": " + p.Value

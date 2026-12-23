@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tonym128/dashd/internal/money"
+
 	"github.com/tonym128/dashd/internal/web"
 )
 
@@ -67,7 +69,7 @@ func TestRemoteOptimize(t *testing.T) {
 
 func TestMoneyAndWrap(t *testing.T) {
 	for v, want := range map[float64]string{0: "$0.00", 12.345: "$12.35", 1234567.8: "$1,234,567.80", -1500: "-$1,500.00"} {
-		if got := money(v); got != want {
+		if got := money.Grouped(v, 2); got != want {
 			t.Errorf("money(%v) = %q, want %q", v, got, want)
 		}
 	}

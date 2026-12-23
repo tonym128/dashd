@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/source"
 	"github.com/tonym128/dashd/internal/store"
 )
@@ -108,9 +109,10 @@ func priceChanges(points []store.PricePoint) []priceChangeView {
 	return out
 }
 
+// usd4 writes a list price. Those stay in US dollars, which is what providers
+// quote and what the form beside them takes.
 func usd4(v float64) string {
-	s := strings.TrimRight(strings.TrimRight(groupDollars(sprintf4(v)), "0"), ".")
-	return s
+	return strings.TrimRight(strings.TrimRight(money.USD.Grouped(v, 4), "0"), ".")
 }
 
 func (s *Server) handleAdminPrice(w http.ResponseWriter, r *http.Request) {

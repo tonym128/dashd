@@ -3,7 +3,7 @@
 import { escapeHtml, formatMoney, dashdRefreshers } from './util.js';
 import { dashboardData, refillArray } from './data.js';
 import { emptyRow, sortData, setupSorting, updateSortIcons } from './datatable.js';
-import { formatFullNumber, formatCompactNumber, formatLatency, tokenTitle } from './format.js';
+import { formatFullNumber, formatCompactNumber, formatLatency, tokenTitle, formatRate } from './format.js';
 import { filterLink } from './links.js';
 
 // Columns in the table: the Go test holds the template and the cells to this.
@@ -69,7 +69,7 @@ function renderModels() {
                 <td class="tokens numeric" title="${formatFullNumber(m.cache_read_tokens)}">${formatCompactNumber(m.cache_read_tokens)}</td>
                 <td class="tokens numeric" title="${formatFullNumber(m.cache_write_tokens)}">${formatCompactNumber(m.cache_write_tokens)}</td>
                 <td class="tokens numeric" title="${formatFullNumber(m.reasoning_tokens)}">${formatCompactNumber(m.reasoning_tokens)}</td>
-                <td class="c-blue numeric">${(m.avg_tps || 0).toFixed(1)}</td>
+                <td class="c-blue numeric">${formatRate(m.avg_tps)}</td>
                 <td class="cost numeric">${formatMoney(m.cost)}</td>
                 <td class="numeric" title="average cost per call">${formatMoney(Number(m.per_call || 0), 4)}</td>
                 <td class="numeric" title="cost per 1,000 generated (output + reasoning) tokens">${formatMoney(Number(m.per_1k_output || 0), 4)}</td>

@@ -2,7 +2,7 @@
 
 import { escapeHtml, formatMoney, dashdRefreshers } from './util.js';
 import { emptyRow } from './datatable.js';
-import { formatCompactNumber } from './format.js';
+import { formatCompactNumber, formatFullNumber, formatRate } from './format.js';
 import { currentFilterParams } from './links.js';
 
 const LEADER_NAMES = { model: 'Model', agent: 'Agent', project: 'Project', repo: 'Repository', machine: 'Machine', developer: 'Developer' };
@@ -12,7 +12,7 @@ const leaderState = { by: 'model', metric: 'cost' };
 function leaderValue(metric, v) {
     const n = Number(v) || 0;
     if (metric === 'cost') return formatMoney(n);
-    if (metric === 'tps') return n.toFixed(n < 10 ? 1 : 0);
+    if (metric === 'tps') return n < 10 ? formatRate(n) : formatFullNumber(n);
     return formatCompactNumber(n);
 }
 

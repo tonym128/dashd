@@ -3,7 +3,7 @@
 import { escapeHtml, formatMoney, dashdRefreshers } from './util.js';
 import { dashboardData, refillArray } from './data.js';
 import { emptyRow, sortData, setupSorting, updateSortIcons } from './datatable.js';
-import { formatFullNumber, formatCompactNumber, displayNameFromPath, tokenTitle, tokenDetailText, tokenCellHtml } from './format.js';
+import { formatFullNumber, formatCompactNumber, displayNameFromPath, tokenTitle, tokenDetailText, tokenCellHtml, formatRate } from './format.js';
 
 export const projects = (dashboardData.projects || []).slice();
 let projectSort = { field: 'last_activity', asc: false };
@@ -31,7 +31,7 @@ function renderProjects() {
                 <span class="model-stat" title="${formatFullNumber(m.messages)} msgs">${formatCompactNumber(m.messages)} msgs</span>
                 <span class="model-stat token-wide" title="${escapeHtml(tokenTitle(m))}">${formatCompactNumber(m.tokens)} tok</span>
                 <span class="model-stat token-detail-wide">${escapeHtml(tokenDetailText(m, true))}</span>
-                <span class="model-stat c-blue">${(m.avg_tps || 0).toFixed(1)} tok/s</span>
+                <span class="model-stat c-blue">${formatRate(m.avg_tps)} tok/s</span>
                 <span class="model-stat cost">${formatMoney(m.cost)}</span>
             </div>
         `).join('');
@@ -50,12 +50,12 @@ function renderProjects() {
         return `
             <tr class="expandable-row" data-toggle-project="${rowId}" tabindex="0" aria-expanded="false">
                 <td class="project-name" title="${escapeHtml(p.name)}"><span class="expand-icon">▶</span> ${escapeHtml(shortName)}</td>
-                <td class="numeric">${p.sessions}</td>
+                <td class="numeric">${formatFullNumber(p.sessions)}</td>
                 <td class="numeric" title="${formatFullNumber(p.messages)}">${formatCompactNumber(p.messages)}</td>
                 <td class="tokens numeric">${tokenCellHtml(p)}</td>
                 <td class="c-purple numeric">${p.llm_time_display}</td>
                 <td class="c-yellow numeric">${p.tool_time_display}</td>
-                <td class="c-blue numeric">${(p.avg_tps || 0).toFixed(1)}</td>
+                <td class="c-blue numeric">${formatRate(p.avg_tps)}</td>
                 <td class="cost numeric">${formatMoney(p.cost)}</td>
                 <td class="numeric" title="average cost per session">${formatMoney(Number(p.per_session || 0))}</td>
                 <td class="c-muted">${p.last_activity_display}</td>

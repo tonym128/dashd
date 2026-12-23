@@ -4,7 +4,7 @@
 // averages; this only draws them. The grid is a real table whose every cell
 // says its figures in words, so colour is never the only way to read it.
 
-import { escapeHtml, formatMoney, dashdRefreshers } from './util.js';
+import { currency, escapeHtml, formatMoney, dashdRefreshers } from './util.js';
 import { formatCompactNumber, formatFullNumber, trimOneDecimal } from './format.js';
 import { currentFilterParams } from './links.js';
 
@@ -14,13 +14,13 @@ const HEAT_NARROW = '(max-width: 1160px)';
 const heatState = { metric: 'cost', per: 'total', row: 0, col: 0 };
 
 const HEAT_METRICS = {
-    cost: { key: 'cost_usd', short: heatMoney, unit: '$' },
+    cost: { key: 'cost_usd', short: heatMoney, unit: currency.symbol },
     calls: { key: 'calls', short: heatCount, unit: '' },
     tokens: { key: 'total_tokens', short: heatCount, unit: '' },
 };
 
 // Figures short enough for a cell on a phone, whatever font it has: at most
-// three digits and a point or a suffix. Cells carry no $ for the same reason;
+// three digits and a point or a suffix. Cells carry no currency for the same reason;
 // the scale under them does. A small amount never reads as nothing.
 function heatShort(v) {
     let n = v;
@@ -33,8 +33,10 @@ function heatShort(v) {
     return (n < 9.95 ? trimOneDecimal(n) : String(Math.round(n))) + suffix;
 }
 
-function heatMoney(v) {
-    if (v > 0 && v < 0.01) return '<1¢';
+function heatMoney(usd) {
+    const v = usd * currency.rate;
+    if (currency.noCents) return v > 0 && v < 0.5 ? '<1' : v < 999.5 ? String(Math.round(v)) : heatShort(v);
+    if (v > 0 && v < 0.01) return /[$€]$/.test(currency.symbol) ? '<1¢' : '<.01';
     return v < 9.995 ? v.toFixed(2) : heatShort(v);
 }
 

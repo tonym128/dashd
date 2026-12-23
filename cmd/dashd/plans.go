@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/limits"
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/plans"
 	"github.com/tonym128/dashd/internal/store"
 )
@@ -75,7 +76,7 @@ func printPlans(adv plans.Advice, out io.Writer) error {
 			fmt.Fprintln(out, "  "+l)
 		}
 		for _, m := range s.Months {
-			line := fmt.Sprintf("  %s  %s, %s", m.Month, money(m.CostUSD), callsOf(m.Calls))
+			line := fmt.Sprintf("  %s  %s, %s", m.Month, money.Grouped(m.CostUSD, 2), callsOf(m.Calls))
 			if m.UnpricedCalls > 0 {
 				line += fmt.Sprintf(" (%s with no price)", grouped(m.UnpricedCalls))
 			}
@@ -94,9 +95,9 @@ func printPlans(adv plans.Advice, out io.Writer) error {
 					name += " (yours)"
 				}
 				if s.CompleteMonths > 0 {
-					total = money(p.TotalUSD)
+					total = money.Grouped(p.TotalUSD, 2)
 				}
-				monthly := money(p.MonthlyUSD)
+				monthly := money.Grouped(p.MonthlyUSD, 2)
 				if p.ID == plans.PayPerToken {
 					from = "list prices"
 					if s.CompleteMonths == 0 {

@@ -100,7 +100,7 @@ export function setupChartNotes() {
     load();
     // Set up before the chart, so the chart redraws for a new filter without
     // the last one's notes.
-    dashdRefreshers.push(() => { chartNotes = []; load(); });
+    dashdRefreshers.push(quiet => { if (!quiet) chartNotes = []; load(); });
 
     // ── The bubble ──
     // Its own element rather than the chart tooltip, so that the pointer can

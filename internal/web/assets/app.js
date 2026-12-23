@@ -596,7 +596,7 @@ import { currentFilterParams } from './links.js';
         tagsBody.innerHTML = tags.length ? tags.map(t => {
             const link = t.tag === '(untagged)' ? escapeHtml(t.tag)
                 : `<a href="/?tag=${encodeURIComponent(t.tag)}">${escapeHtml(t.tag)}</a>`;
-            return `<tr><td>${link}</td><td class="numeric">${t.projects}</td><td class="numeric">${t.sessions}</td>` +
+            return `<tr><td>${link}</td><td class="numeric">${Number(t.projects).toLocaleString()}</td><td class="numeric">${Number(t.sessions).toLocaleString()}</td>` +
                 `<td class="numeric">${Number(t.calls).toLocaleString()}</td><td class="numeric cost">${money(t.cost)}</td>` +
                 `<td class="numeric">${money(t.per_session)}</td><td class="numeric">${Number(t.pct || 0).toFixed(1)}%</td></tr>`;
         }).join('') : '<tr><td colspan="7" class="empty-cell">No tagged projects in this view.</td></tr>';

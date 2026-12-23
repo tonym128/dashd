@@ -6,7 +6,7 @@
 // 12.3k, 1h02m, "5m ago" and 41% as quantities, everything else as text.
 // A table marked data-sortable="none" is left alone: the Compare view's rows are
 // different figures, so there is no column to sort them by.
-import { dashdRefreshers } from './util.js';
+import { currency, dashdRefreshers } from './util.js';
 
 (function () {
     'use strict';
@@ -18,7 +18,7 @@ import { dashdRefreshers } from './util.js';
 
     // A number, or null when the text is not a quantity.
     function quantity(text) {
-        const t = text.trim();
+        const t = text.trim().replace(currency.symbol, '$');
         if (t === 'just now' || t === 'live') return 0;
         if (DURATION.test(t)) {
             let total = 0;

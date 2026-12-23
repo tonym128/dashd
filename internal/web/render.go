@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/model"
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -417,7 +418,7 @@ func callViews(calls []store.CallRow) []map[string]any {
 			"Reasoning":  groupInt(c.ReasoningTokens),
 			"Total":      groupInt(c.TotalTokens),
 			"LLMTime":    humanDuration(c.LLMSeconds),
-			"Cost":       fmt.Sprintf("$%.4f", c.Cost),
+			"Cost":       money.Grouped(c.Cost, 4),
 			"Priced":     c.Priced,
 			"Ingested":   ingestLag(c.TS, c.IngestedAt),
 		})
@@ -478,30 +479,7 @@ func groupInt(n int64) string {
 	return groupInt64(n)
 }
 
-func groupInt64(n int64) string {
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	s := fmt.Sprintf("%d", n)
-	if len(s) <= 3 {
-		if neg {
-			return "-" + s
-		}
-		return s
-	}
-	var out []byte
-	for i, d := range []byte(s) {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			out = append(out, ',')
-		}
-		out = append(out, d)
-	}
-	if neg {
-		return "-" + string(out)
-	}
-	return string(out)
-}
+func groupInt64(n int64) string { return money.Count(n) }
 
 // ---------------------------------------------------------------- stat cards
 
@@ -548,7 +526,7 @@ func statCards(t store.Totals) []statCard {
 		},
 		{Label: "LLM Time", Value: humanDuration(t.LLMSeconds), Class: "llm"},
 		{Label: "Tool Time", Value: humanDuration(t.ToolSeconds), Class: "tool"},
-		{Label: "Avg Tokens/s", Value: fmt.Sprintf("%.1f", ratio(float64(t.OutputTokens), t.LLMSeconds)), Class: "tps"},
+		{Label: "Avg Tokens/s", Value: money.Decimal(ratio(float64(t.OutputTokens), t.LLMSeconds), 1), Class: "tps"},
 	}
 
 	// A view whose cost is missing for most calls would otherwise show a
@@ -558,7 +536,7 @@ func statCards(t store.Totals) []statCard {
 			Label: "Unpriced Calls",
 			Value: groupInt64(int64(t.UnpricedCalls)),
 			Detail: []statDetail{{
-				Label: "tokens counted, cost $0 — no rate found for these models",
+				Label: "tokens counted, cost unknown: no rate found for these models",
 			}},
 			DetailClass: "stat-note",
 			Class:       "unpriced",

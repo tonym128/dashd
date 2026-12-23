@@ -3,7 +3,7 @@
 
 import { escapeHtml, formatMoney, dashdRefreshers } from './util.js';
 import { emptyRow, setupSorting, updateSortIcons } from './datatable.js';
-import { formatFullNumber, formatCompactNumber, displayNameFromPath, tokenCellHtml } from './format.js';
+import { formatFullNumber, formatCompactNumber, displayNameFromPath, tokenCellHtml, formatRate } from './format.js';
 import { currentFilterParams, filterLink } from './links.js';
 import { projects } from './projects.js';
 import { buildResumeCmd } from './resume.js';
@@ -106,7 +106,7 @@ function sessionRowHtml(s) {
             <td class="c-muted numeric">${s.duration_display}</td>
             <td class="c-purple numeric">${s.llm_time_display}</td>
             <td class="c-yellow numeric">${s.tool_time_display || '0s'}</td>
-            <td class="c-blue numeric">${(s.avg_tps || 0).toFixed(1)}</td>
+            <td class="c-blue numeric">${formatRate(s.avg_tps)}</td>
             <td class="numeric" title="${formatFullNumber(s.messages)}">${formatCompactNumber(s.messages)}</td>
             <td class="tokens numeric">${tokenCellHtml(s)}</td>
             <td class="cost numeric">${formatMoney(s.cost)}</td>
@@ -149,7 +149,7 @@ function renderSessionGroups() {
             <td></td>
             <td class="c-purple numeric">${p.llm_time_display}</td>
             <td class="c-yellow numeric">${p.tool_time_display}</td>
-            <td class="c-blue numeric">${(p.avg_tps || 0).toFixed(1)}</td>
+            <td class="c-blue numeric">${formatRate(p.avg_tps)}</td>
             <td class="numeric">${formatCompactNumber(p.messages)}</td>
             <td class="tokens numeric">${tokenCellHtml(p)}</td>
             <td class="cost numeric">${formatMoney(p.cost)}</td>

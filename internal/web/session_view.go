@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -87,7 +88,7 @@ func sessionModelSplit(calls []store.CallRow, total float64) []modelSplitRow {
 			pct = a.cost / total * 100
 		}
 		out = append(out, modelSplitRow{Model: n, Calls: a.calls, Tokens: formatCompact(a.tokens),
-			Cost: fmt.Sprintf("$%.4f", a.cost), Pct: fmt.Sprintf("%.1f%%", pct), Width: fmt.Sprintf("%.1f%%", pct)})
+			Cost: money.Grouped(a.cost, 4), Pct: fmt.Sprintf("%.1f%%", pct), Width: fmt.Sprintf("%.1f%%", pct)})
 	}
 	return out
 }
@@ -180,5 +181,5 @@ func sessionSpark(calls []store.CallRow) sparkView {
 		}
 		fmt.Fprintf(&b, "%.1f,%.1f", x, y)
 	}
-	return sparkView{Points: b.String(), Max: fmt.Sprintf("$%.2f", total), OK: true}
+	return sparkView{Points: b.String(), Max: money.Grouped(total, 2), OK: true}
 }

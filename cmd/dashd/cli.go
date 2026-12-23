@@ -123,6 +123,8 @@ type options struct {
 	tlsCert        string
 	tlsKey         string
 	tz             string
+	currency       string
+	exchangeRate   float64
 
 	// prune
 	includeUndated bool
@@ -305,6 +307,10 @@ func newFlagSet(o *options, out io.Writer) *flag.FlagSet {
 	fs.StringVar(&o.tlsKey, "tls-key", "", "serve HTTPS with this key file (with -tls-cert)")
 	fs.StringVar(&o.tz, "tz", "",
 		"IANA timezone used to bucket calls into days (default: the host's local zone; also DASHD_TZ)")
+	fs.StringVar(&o.currency, "currency", "",
+		"show amounts in this currency, such as AUD or EUR, instead of US dollars; needs -exchange-rate (also DASHD_CURRENCY)")
+	fs.Float64Var(&o.exchangeRate, "exchange-rate", 0,
+		"how much of -currency one US dollar buys, such as 1.52; dashd never looks a rate up (also DASHD_EXCHANGE_RATE)")
 	fs.BoolVar(&o.includeUndated, "include-undated", false, "for 'prune', also delete calls with no timestamp")
 	fs.BoolVar(&o.vacuum, "vacuum", true, "for 'prune', VACUUM afterwards to reclaim disk space")
 	fs.StringVar(&o.stateDB, "state-db", filepath.Join(home, ".local/share/dashd/push-state.db"),

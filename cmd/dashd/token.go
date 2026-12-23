@@ -7,6 +7,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -128,7 +129,7 @@ func runDeveloper(ctx context.Context, o options, st *store.Store, out io.Writer
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(out, "Assigned %d calls in %d sessions that named no developer to %s.\n", calls, sessions, o.developer)
+		fmt.Fprintf(out, "Assigned %s calls in %s sessions that named no developer to %s.\n", money.Count(calls), money.Count(sessions), o.developer)
 		return nil
 	}
 	return fmt.Errorf("developer needs one of: list, share, unshare, assign")

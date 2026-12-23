@@ -15,6 +15,7 @@ import (
 
 	"github.com/tonym128/dashd/internal/budget"
 	"github.com/tonym128/dashd/internal/model"
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/proxy"
 	"github.com/tonym128/dashd/internal/source"
 	"github.com/tonym128/dashd/internal/store"
@@ -329,8 +330,8 @@ func runProxy(ctx context.Context, o options, st *store.Store, log *slog.Logger,
 	fmt.Fprintf(stdout, "dashd proxy listening on http://%s -> %s\n", ln.Addr().String(), upstreamURL.String())
 	if o.budgetsFile != "" {
 		for _, b := range engine.Statuses() {
-			fmt.Fprintf(stdout, "budget %q: %s $%.2f of $%.2f this %s (%.0f%%), then %s\n",
-				b.Name, scopeText(b), b.SpentUSD, b.LimitUSD, b.Period, b.Percent, b.Action)
+			fmt.Fprintf(stdout, "budget %q: %s %s of %s this %s (%.0f%%), then %s\n",
+				b.Name, scopeText(b), money.Grouped(b.SpentUSD, 2), money.Grouped(b.LimitUSD, 2), b.Period, b.Percent, b.Action)
 		}
 		if o.adminToken == "" {
 			fmt.Fprintln(stdout, "budget overrides are off: start with -admin-token to allow them")

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/source"
 	"github.com/tonym128/dashd/internal/store"
 	"github.com/tonym128/dashd/internal/web"
@@ -67,9 +68,9 @@ func printOptimize(o options, rep web.OptimizeReport, out io.Writer) error {
 		window = "until " + rep.To
 	}
 	fmt.Fprintf(out, "Cost-saving recommendations, %s\n", window)
-	fmt.Fprintf(out, "Spend %s over %s.", money(rep.SpendUSD), callsOf(rep.Calls))
+	fmt.Fprintf(out, "Spend %s over %s.", money.Grouped(rep.SpendUSD, 2), callsOf(rep.Calls))
 	if rep.SavingsUSD > 0 {
-		fmt.Fprintf(out, " Potential savings: up to %s (findings can overlap).", money(rep.SavingsUSD))
+		fmt.Fprintf(out, " Potential savings: up to %s (findings can overlap).", money.Grouped(rep.SavingsUSD, 2))
 	}
 	fmt.Fprintln(out)
 	if rep.UnpricedCalls > 0 {
@@ -96,7 +97,7 @@ func printOptimize(o options, rep web.OptimizeReport, out io.Writer) error {
 		}
 		line := "  " + it.Title
 		if it.SavingsUSD > 0 {
-			save := "save " + money(it.SavingsUSD)
+			save := "save " + money.Grouped(it.SavingsUSD, 2)
 			if it.Basis != "" {
 				save += " (" + it.Basis + ")"
 			}
@@ -119,29 +120,7 @@ func printOptimize(o options, rep web.OptimizeReport, out io.Writer) error {
 	return nil
 }
 
-// money formats dollars with thousands separators.
-func money(v float64) string {
-	s := fmt.Sprintf("%.2f", v)
-	whole, frac, _ := strings.Cut(s, ".")
-	neg := strings.HasPrefix(whole, "-")
-	whole = strings.TrimPrefix(whole, "-")
-	var b strings.Builder
-	for i, r := range whole {
-		if i > 0 && (len(whole)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteRune(r)
-	}
-	if neg {
-		return "-$" + b.String() + "." + frac
-	}
-	return "$" + b.String() + "." + frac
-}
-
-func grouped(n int) string {
-	s := money(float64(n))
-	return strings.TrimSuffix(strings.TrimPrefix(s, "$"), ".00")
-}
+func grouped(n int) string { return money.Count(n) }
 
 func callsOf(n int) string {
 	if n == 1 {

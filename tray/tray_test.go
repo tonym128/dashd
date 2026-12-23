@@ -66,7 +66,7 @@ func TestFetchAndFormat(t *testing.T) {
 	}))
 	defer srv2.Close()
 	s = (&Client{Base: srv2.URL, HTTP: newHTTPClient()}).Fetch(context.Background(), now)
-	if s.Title() != "$1234" || s.Level() != LevelOK || s.Lines()[0] != "Today: $1234" {
+	if s.Title() != "$1,234" || s.Level() != LevelOK || s.Lines()[0] != "Today: $1,234" {
 		t.Errorf("no limit: %q %v %v", s.Title(), s.Level(), s.Lines())
 	}
 
@@ -98,7 +98,7 @@ func TestResetTextAndMoney(t *testing.T) {
 			t.Errorf("resetText(+%v) = %q, want %q", d, got, want)
 		}
 	}
-	if money(0.5) != "$0.50" || money(150) != "$150.0" {
+	if (currency{}).text(0.5) != "$0.50" || (currency{}).text(150) != "$150.0" {
 		t.Error("money")
 	}
 }

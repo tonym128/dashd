@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -199,8 +200,8 @@ func spikeInsights(days []store.DimDay, now time.Time, query url.Values) []Insig
 				}
 				best = Insight{
 					ID: "spike-" + dim.key + "-" + name + "-" + day, Category: "Cost & Burn", Severity: "warn",
-					Headline:    fmt.Sprintf("%s %s spiked %s: $%.2f", dim.label, label, when, cost),
-					Detail:      fmt.Sprintf("%.1f× its usual active day ($%.2f, median of %d days).", cost/median, median, len(prior)),
+					Headline:    fmt.Sprintf("%s %s spiked %s: %s", dim.label, label, when, money.Grouped(cost, 2)),
+					Detail:      fmt.Sprintf("%.1f× its usual active day (%s, median of %d days).", cost/median, money.Grouped(median, 2), len(prior)),
 					ActionLabel: "Show that day",
 					ActionURL:   withQuery(query, map[string]string{dim.key: name, "date_from": day, "date_to": day, "range": ""}),
 					Impact:      cost - median,
@@ -325,7 +326,7 @@ func rateLimitInsights(week int) []Insight {
 		return nil
 	}
 	return []Insight{{ID: "rate-limits", Category: "Limits", Severity: "tip",
-		Headline:    fmt.Sprintf("Rate limits stopped work %d times in the last 7 days", week),
+		Headline:    fmt.Sprintf("Rate limits stopped work %s times in the last 7 days", money.Count(week)),
 		Detail:      "Each is a request refused for a rate or usage limit. A larger plan, or moving some work to another program, avoids the wait.",
 		ActionLabel: "See when", ActionURL: "/?view=planning"}}
 }

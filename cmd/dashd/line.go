@@ -10,11 +10,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/line"
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -89,6 +91,10 @@ func lineText(ctx context.Context, o options, now time.Time) (string, error) {
 		default:
 			return "", fetchErr
 		}
+	}
+	if sum.Currency != nil && sum.Currency.Rate > 0 && money.Display() == money.USD {
+		// No currency was set here, so the line follows its server.
+		money.SetDisplay(*sum.Currency)
 	}
 	if o.lineFields != "" {
 		names, err := line.ParseFields(o.lineFields)
@@ -318,6 +324,9 @@ func lineCommand(o options, exe string) string {
 	}
 	if o.tz != "" {
 		args = append(args, "-tz", shellQuote(o.tz))
+	}
+	if o.currency != "" {
+		args = append(args, "-currency", shellQuote(o.currency), "-exchange-rate", strconv.FormatFloat(o.exchangeRate, 'f', -1, 64))
 	}
 	return strings.Join(args, " ")
 }

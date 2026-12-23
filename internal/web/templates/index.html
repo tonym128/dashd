@@ -1,5 +1,5 @@
 {{define "index.html"}}<!DOCTYPE html>
-<html lang="en">
+<html lang="en"{{template "currency"}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -627,7 +627,7 @@
       <label class="visually-hidden" for="budget-name">Name</label>
       <input id="budget-name" list="budget-names" placeholder="name" required maxlength="500">
       <datalist id="budget-names"></datalist>
-      <label for="budget-amount">Monthly $</label>
+      <label for="budget-amount">Monthly, in USD</label>
       <input type="number" id="budget-amount" min="0.01" step="any" required>
       <button type="submit" class="btn btn-primary">Set budget</button>
     </form>
@@ -673,7 +673,7 @@
       <input id="plan-name" placeholder="plan name" required maxlength="100">
       <label for="plan-agent">covers</label>
       <select id="plan-agent">{{range .Facets.Agents}}<option value="{{.}}">{{.}}</option>{{end}}</select>
-      <label for="plan-fee">Monthly $</label>
+      <label for="plan-fee">Monthly, in USD</label>
       <input type="number" id="plan-fee" min="0.01" step="any" required>
       <button type="submit" class="btn btn-primary">Add plan</button>
     </form>
@@ -804,7 +804,7 @@
     <div class="section-header"><span>Rate limits</span></div>
     <div data-swap="rate-limits">
     {{if .RateLimits}}
-    <p class="section-note">{{.RateLimitTotal}} in this view. Claude Code records these; other programs do not yet.</p>
+    <p class="section-note">{{count .RateLimitTotal}} in this view. Claude Code records these; other programs do not yet.</p>
     <table id="rate-limits-table">
       <thead><tr><th>When</th><th>Program</th><th>Machine</th><th>Message</th><th></th></tr></thead>
       <tbody>{{range .RateLimits}}<tr><td>{{.When}}</td><td>{{.Agent}}</td><td>{{.Machine}}</td><td class="source-detail">{{.Detail}}</td><td><a class="session-link" href="{{.URL}}">Open &rarr;</a></td></tr>{{end}}</tbody>
@@ -829,8 +829,8 @@
           <td>{{if .LastError}}<span class="scan-error" title="{{.LastError}}">failing ({{.LastErrorAgo}})</span>{{else if .Stale}}<span class="source-state source-missing">quiet</span>{{else}}<span class="source-state source-found">ok</span>{{end}}</td>
           <td>{{.LastSeenAgo}}</td>
           <td>{{if .Version}}{{.Version}}{{else}}&ndash;{{end}}</td>
-          <td class="numeric">{{.SessionsPushed}}</td>
-          <td class="numeric">{{.CallsPushed}}</td>
+          <td class="numeric">{{count .SessionsPushed}}</td>
+          <td class="numeric">{{count .CallsPushed}}</td>
         </tr>
         {{end}}
       </tbody>
@@ -849,14 +849,14 @@
         {{else}}<p>Refresh status is not available.</p>{{end}}
         <p>A price change applies from the day it is seen; earlier calls keep what they cost.</p>
         {{if .Unpriced}}<h3>Unpriced models</h3>
-        <ul class="plain-list">{{range .Unpriced}}<li><button type="button" class="btn-ghost" data-price-model="{{.Model}}">{{.Model}}</button> <span class="muted">{{.Calls}} calls</span></li>{{end}}</ul>{{end}}
+        <ul class="plain-list">{{range .Unpriced}}<li><button type="button" class="btn-ghost" data-price-model="{{.Model}}">{{.Model}}</button> <span class="muted">{{count .Calls}} calls</span></li>{{end}}</ul>{{end}}
       </div>
       <form class="admin-card" id="admin-price-form">
         <h3>Set a price</h3>
         <label for="price-model">Model</label>
         <input id="price-model" list="price-models" required maxlength="200">
         <datalist id="price-models">{{range .Facets.Models}}<option value="{{.}}">{{end}}</datalist>
-        <p>Dollars per million tokens.</p>
+        <p>US dollars per million tokens.</p>
         <div class="price-grid">
           <label>Input <input type="number" id="price-input" min="0" step="any" required></label>
           <label>Output <input type="number" id="price-output" min="0" step="any" required></label>
@@ -1055,7 +1055,7 @@
           <td>{{.LastScanAgo}}</td>
           <td class="numeric">{{.FilesSeen}}</td>
           <td class="numeric">{{.FilesChanged}}</td>
-          <td class="numeric">{{.CallsAdded}}</td>
+          <td class="numeric">{{count .CallsAdded}}</td>
           <td>{{if .Error}}<span class="scan-error">{{.Error}}</span>{{else if .Skipped}}not scanned (unverified){{else}}ok{{end}}</td>
         </tr>
         {{else}}
@@ -1144,7 +1144,7 @@
 {{end}}
 
 {{define "error.html"}}<!DOCTYPE html>
-<html lang="en">
+<html lang="en"{{template "currency"}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -1168,7 +1168,7 @@
 {{end}}
 
 {{define "session.html"}}<!DOCTYPE html>
-<html lang="en">
+<html lang="en"{{template "currency"}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">

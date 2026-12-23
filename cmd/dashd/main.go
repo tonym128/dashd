@@ -20,6 +20,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -28,6 +29,7 @@ import (
 	"github.com/tonym128/dashd/internal/gitlog"
 	"github.com/tonym128/dashd/internal/limits"
 	"github.com/tonym128/dashd/internal/model"
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/plans"
 	"github.com/tonym128/dashd/internal/scan"
 	"github.com/tonym128/dashd/internal/source"
@@ -104,6 +106,25 @@ func runCLI(argv []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// setCurrency applies -currency and -exchange-rate for the whole process.
+func setCurrency(o *options) error {
+	if o.currency == "" {
+		o.currency = os.Getenv("DASHD_CURRENCY")
+	}
+	if env := os.Getenv("DASHD_EXCHANGE_RATE"); o.exchangeRate == 0 && env != "" {
+		var err error
+		if o.exchangeRate, err = strconv.ParseFloat(env, 64); err != nil {
+			return fmt.Errorf("DASHD_EXCHANGE_RATE %q is not a number", env)
+		}
+	}
+	c, err := money.Parse(o.currency, o.exchangeRate)
+	if err != nil {
+		return fmt.Errorf("-currency: %w", err)
+	}
+	money.SetDisplay(c)
+	return nil
+}
+
 func run(o options, command string, stdout io.Writer) error {
 	if command == "config" {
 		return runConfig(o, stdout)
@@ -141,6 +162,9 @@ func run(o options, command string, stdout io.Writer) error {
 		// This machine's own logs are the server's, so they are the default
 		// developer's too.
 		o.developer = o.defaultDeveloper
+	}
+	if err := setCurrency(&o); err != nil {
+		return err
 	}
 	if o.tz != "" {
 		loc, err := time.LoadLocation(o.tz)
@@ -294,7 +318,7 @@ func run(o options, command string, stdout io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "pruned %d calls before %s\n", n, o.before)
+		fmt.Fprintf(stdout, "pruned %s calls before %s\n", money.Count(n), o.before)
 		return nil
 	}
 
@@ -861,16 +885,16 @@ func printStats(st *store.Store, out io.Writer) error {
 	}
 	statuses, _ := st.ScanStatuses()
 	skipped, _ := scan.SkippedUnverified(st)
-	fmt.Fprintf(out, "calls      %d\n", totals.Calls)
-	fmt.Fprintf(out, "sessions   %d\n", totals.Sessions)
-	fmt.Fprintf(out, "projects   %d\n", totals.Projects)
-	fmt.Fprintf(out, "tokens     %d\n", totals.TotalTokens)
-	fmt.Fprintf(out, "cost       $%.2f\n", totals.Cost)
+	fmt.Fprintf(out, "calls      %s\n", money.Count(totals.Calls))
+	fmt.Fprintf(out, "sessions   %s\n", money.Count(totals.Sessions))
+	fmt.Fprintf(out, "projects   %s\n", money.Count(totals.Projects))
+	fmt.Fprintf(out, "tokens     %s\n", money.Count(totals.TotalTokens))
+	fmt.Fprintf(out, "cost       %s\n", money.Grouped(totals.Cost, 2))
 	if totals.UnpricedCalls > 0 {
-		fmt.Fprintf(out, "unpriced   %d calls (no rate found; run `dashd update-models`)\n", totals.UnpricedCalls)
+		fmt.Fprintf(out, "unpriced   %s calls (no rate found; run `dashd update-models`)\n", money.Count(totals.UnpricedCalls))
 		if unpriced, err := st.UnpricedModels(ctx); err == nil {
 			for _, u := range unpriced {
-				fmt.Fprintf(out, "  %-32s %d calls\n", u.Model, u.Calls)
+				fmt.Fprintf(out, "  %-32s %s calls\n", u.Model, money.Count(u.Calls))
 			}
 		}
 	}
@@ -885,8 +909,8 @@ func printStats(st *store.Store, out io.Writer) error {
 		if len(providers) > 0 {
 			fmt.Fprintln(out, "\nproviders:")
 			for _, p := range providers {
-				fmt.Fprintf(out, "  %-12s $%10.2f (%5.1f%%)  %7d calls\n",
-					p.Name, p.Cost, p.Pct, p.Calls)
+				fmt.Fprintf(out, "  %-12s %11s (%5.1f%%)  %9s calls\n",
+					p.Name, money.Grouped(p.Cost, 2), p.Pct, money.Count(p.Calls))
 			}
 		}
 	}
@@ -898,8 +922,8 @@ func printStats(st *store.Store, out io.Writer) error {
 		} else if slices.Contains(skipped, s.Agent) {
 			state = "not scanned (unverified); add " + scan.EnableUnverified(s.Agent)
 		}
-		fmt.Fprintf(out, "%-9s %6d files  %6d changed  %6d calls  %s\n",
-			s.Agent, s.FilesSeen, s.FilesChanged, s.CallsIngested, state)
+		fmt.Fprintf(out, "%-9s %7s files  %7s changed  %9s calls  %s\n",
+			s.Agent, money.Count(s.FilesSeen), money.Count(s.FilesChanged), money.Count(s.CallsIngested), state)
 	}
 	return nil
 }

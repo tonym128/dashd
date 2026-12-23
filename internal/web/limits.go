@@ -92,6 +92,7 @@ func (s *Server) handleLineAPI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "could not compute the summary", http.StatusInternalServerError)
 		return
 	}
+	sum.Currency = shownCurrency()
 	text := ""
 	switch {
 	case names != nil:

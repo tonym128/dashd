@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tonym128/dashd/internal/limits"
+	"github.com/tonym128/dashd/internal/money"
 	"github.com/tonym128/dashd/internal/store"
 )
 
@@ -829,10 +830,4 @@ func count(n int, noun string) string {
 
 func trim(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
-func usd(v float64) string {
-	s := strconv.FormatFloat(v, 'f', 2, 64)
-	for i := len(s) - 6; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	return "$" + s
-}
+func usd(v float64) string { return money.Grouped(v, 2) }
