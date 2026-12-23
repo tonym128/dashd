@@ -88,7 +88,7 @@ It needs no extra library: raw mode is a few system calls on Linux, macOS, the B
   - The menu lists today, the last 7 and 30 days and the month to date, each with its change against the period before. Below them, every limit window, tightest first, each with a 🟢, 🟡 or 🔴 dot and when it resets. Windows use the provider's own reading where there is one.
   - It also has **Open dashboard**, **Refresh now**, **Start at login** and **Quit**.
   - It shows a desktop notification when any window turns amber (80%) or red (100%), once per rise for each window; `-notify=false` turns this off. Linux uses `notify-send`, macOS `osascript` and Windows a PowerShell toast.
-- **Install:** with Homebrew or Scoop, from the first release after v0.22.0:
+- **Install:** with Homebrew or Scoop, from v0.23.0:
 
   ```bash
   brew install --cask tonym128/tap/dashd-tray                               # macOS

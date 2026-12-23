@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-23
+
 **Upgrade the server before the machines that push to it.** Databases move to schema version 21 the first time this version opens them. dashd saves a copy beside the database first, and older versions cannot open the new one.
 
 ### Added
