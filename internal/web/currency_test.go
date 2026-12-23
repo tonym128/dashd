@@ -5,7 +5,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/tonym128/dashd/internal/model"
 	"github.com/tonym128/dashd/internal/money"
 )
 
@@ -22,7 +24,22 @@ func showIn(t *testing.T, code string, rate float64) {
 }
 
 func TestDisplayCurrencyChangesOnlyWhatIsShown(t *testing.T) {
-	h := browserServer(t)
+	srv, st := newTestServer(t)
+	// Midday, so that "today" holds the call whenever the test runs.
+	noon := time.Date(2026, 12, 16, 12, 0, 0, 0, time.Local)
+	srv.Generated = func() time.Time { return noon }
+	ts := noon.Add(-time.Hour)
+	if err := st.ReplaceSession(model.SessionWrite{
+		Session: model.Session{UID: "s", Agent: "claude", Project: "/w", Machine: "box", Title: "t"},
+		Calls: []model.Call{{CallKey: "1", SessionUID: "s", Agent: "claude", Model: "m", Time: ts, Day: ts.Format("2006-01-02"),
+			InputTokens: 10, TotalTokens: 10, CostUSD: 2469, Priced: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecomputeSession("s"); err != nil {
+		t.Fatal(err)
+	}
+	h := srv.Handler()
 	get := func(path string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
